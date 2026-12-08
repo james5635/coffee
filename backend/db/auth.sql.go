@@ -245,6 +245,23 @@ func (q *Queries) RevokeRefreshToken(ctx context.Context, id int64) error {
 	return err
 }
 
+const revokeRefreshTokenIfActive = `-- name: RevokeRefreshTokenIfActive :execrows
+UPDATE refresh_tokens
+SET revoked_at = now()
+WHERE id = $1 AND revoked_at IS NULL
+`
+
+// Compare-and-swap used by refresh-token rotation: it revokes the presented
+// token only while it is still active. Zero rows affected means the token was
+// already revoked (a replay), so the caller must refuse to mint a new session.
+func (q *Queries) RevokeRefreshTokenIfActive(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, revokeRefreshTokenIfActive, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const setUserActive = `-- name: SetUserActive :execrows
 UPDATE users
 SET is_active = $2, updated_at = now()

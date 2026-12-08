@@ -272,3 +272,48 @@ func TestRotateRefreshTokenIntegration(t *testing.T) {
 		t.Fatalf("expected rotated token present and not revoked: %+v", gotNew)
 	}
 }
+
+// TestRotateRefreshTokenRejectsAlreadyRevokedToken is the regression test for
+// refresh-token replay: rotating a token that was already rotated must fail
+// instead of minting a second live session. The presented token is the only
+// proof the caller holds, so the rotation has to be a compare-and-swap.
+func TestRotateRefreshTokenRejectsAlreadyRevokedToken(t *testing.T) {
+	ctx := context.Background()
+	p := authIntegrationDB(t)
+
+	email := fmt.Sprintf("alice.replay.%d@example.com", time.Now().UnixNano())
+	user, err := p.queries.CreateUser(ctx, db.CreateUserParams{
+		Email:        email,
+		PasswordHash: "$2a$10$integrationtestdummyhash",
+		DisplayName:  "Alice Replay",
+	})
+	if err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = p.conn.ExecContext(ctx, "DELETE FROM refresh_tokens WHERE user_id = $1", user.ID)
+		_, _ = p.conn.ExecContext(ctx, "DELETE FROM users WHERE id = $1", user.ID)
+	})
+
+	originalHash := fmt.Sprintf("original-hash-%d", time.Now().UnixNano())
+	original, err := p.InsertRefreshToken(ctx, originalHash, user.ID, time.Now().Add(24*time.Hour))
+	if err != nil {
+		t.Fatalf("InsertRefreshToken: %v", err)
+	}
+
+	firstHash := fmt.Sprintf("first-hash-%d", time.Now().UnixNano())
+	if _, err := p.RotateRefreshToken(ctx, original.ID, firstHash, user.ID, time.Now().Add(24*time.Hour)); err != nil {
+		t.Fatalf("first RotateRefreshToken: %v", err)
+	}
+
+	// Replaying the already-rotated token must be rejected.
+	secondHash := fmt.Sprintf("second-hash-%d", time.Now().UnixNano())
+	if _, err := p.RotateRefreshToken(ctx, original.ID, secondHash, user.ID, time.Now().Add(24*time.Hour)); !errors.Is(err, ErrConflict) {
+		t.Fatalf("replaying a rotated token: expected ErrConflict, got %v", err)
+	}
+
+	// The replay must not have created a usable token.
+	if _, err := p.GetRefreshTokenByHash(ctx, secondHash); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("replayed rotation must not insert a token: got %v", err)
+	}
+}

@@ -95,6 +95,11 @@ func (p *Postgres) RevokeRefreshToken(ctx context.Context, tokenID int64) error 
 // new refresh token for the user in a single transaction. If either operation
 // fails the transaction is rolled back, so a user is never left with a revoked
 // token and no replacement.
+//
+// The revoke is a compare-and-swap: it only applies while the token is still
+// active. Replaying an already-rotated token revokes nothing and returns
+// ErrConflict, so a stolen token cannot be exchanged for a second live
+// session.
 func (p *Postgres) RotateRefreshToken(ctx context.Context, tokenID int64, tokenHash string, userID int64, expiresAt time.Time) (RefreshToken, error) {
 	tx, err := p.conn.BeginTx(ctx, nil)
 	if err != nil {
@@ -102,8 +107,12 @@ func (p *Postgres) RotateRefreshToken(ctx context.Context, tokenID int64, tokenH
 	}
 	defer tx.Rollback()
 	qtx := p.queries.WithTx(tx)
-	if err := qtx.RevokeRefreshToken(ctx, tokenID); err != nil {
+	revoked, err := qtx.RevokeRefreshTokenIfActive(ctx, tokenID)
+	if err != nil {
 		return RefreshToken{}, fmt.Errorf("revoke refresh token: %w", err)
+	}
+	if revoked == 0 {
+		return RefreshToken{}, ErrConflict
 	}
 	row, err := qtx.InsertRefreshToken(ctx, db.InsertRefreshTokenParams{
 		UserID:    userID,

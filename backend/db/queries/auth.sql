@@ -61,3 +61,11 @@ RETURNING id, user_id, token_hash, expires_at, revoked_at, created_at;
 UPDATE refresh_tokens
 SET revoked_at = now()
 WHERE id = $1 AND revoked_at IS NULL;
+
+-- name: RevokeRefreshTokenIfActive :execrows
+-- Compare-and-swap used by refresh-token rotation: it revokes the presented
+-- token only while it is still active. Zero rows affected means the token was
+-- already revoked (a replay), so the caller must refuse to mint a new session.
+UPDATE refresh_tokens
+SET revoked_at = now()
+WHERE id = $1 AND revoked_at IS NULL;

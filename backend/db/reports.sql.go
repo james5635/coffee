@@ -53,10 +53,11 @@ func (q *Queries) HourlyOrderCounts(ctx context.Context, arg HourlyOrderCountsPa
 }
 
 const paymentMethodTotals = `-- name: PaymentMethodTotals :many
-SELECT method, COUNT(*)::int AS count, COALESCE(SUM(amount),0)::numeric(14,2)::text AS amount
-FROM payments
-WHERE kind='payment' AND status='succeeded' AND created_at >= $1 AND created_at < $2
-GROUP BY method ORDER BY method
+SELECT p.method, COUNT(*)::int AS count, COALESCE(SUM(p.amount),0)::numeric(14,2)::text AS amount
+FROM payments p JOIN orders o ON o.id = p.order_id
+WHERE p.kind='payment' AND p.status='succeeded' AND p.created_at >= $1 AND p.created_at < $2
+  AND o.status <> 'cancelled'
+GROUP BY p.method ORDER BY p.method
 `
 
 type PaymentMethodTotalsParams struct {
@@ -112,11 +113,11 @@ func (q *Queries) PeriodOrderCount(ctx context.Context, arg PeriodOrderCountPara
 }
 
 const periodTotals = `-- name: PeriodTotals :one
-SELECT COALESCE(SUM(amount) FILTER (WHERE kind='payment' AND status='succeeded'),0)::numeric(14,2)::text AS gross,
-       COALESCE(SUM(amount) FILTER (WHERE kind='refund'  AND status='succeeded'),0)::numeric(14,2)::text AS refunds,
-       COUNT(*) FILTER (WHERE kind='refund' AND status='succeeded')::int AS refund_count
-FROM payments
-WHERE created_at >= $1 AND created_at < $2
+SELECT COALESCE(SUM(p.amount) FILTER (WHERE p.kind='payment' AND p.status='succeeded'),0)::numeric(14,2)::text AS gross,
+       COALESCE(SUM(p.amount) FILTER (WHERE p.kind='refund'  AND p.status='succeeded'),0)::numeric(14,2)::text AS refunds,
+       COUNT(*) FILTER (WHERE p.kind='refund' AND p.status='succeeded')::int AS refund_count
+FROM payments p JOIN orders o ON o.id = p.order_id
+WHERE p.created_at >= $1 AND p.created_at < $2 AND o.status <> 'cancelled'
 `
 
 type PeriodTotalsParams struct {
@@ -130,6 +131,9 @@ type PeriodTotalsRow struct {
 	RefundCount int32
 }
 
+// Cancelled orders are not sales: their payments and refunds are excluded so
+// the money totals agree with the order counts (which already skip cancelled
+// orders). Without this, a paid-then-cancelled order inflates gross/net sales.
 func (q *Queries) PeriodTotals(ctx context.Context, arg PeriodTotalsParams) (PeriodTotalsRow, error) {
 	row := q.db.QueryRowContext(ctx, periodTotals, arg.CreatedAt, arg.CreatedAt_2)
 	var i PeriodTotalsRow
@@ -140,7 +144,7 @@ func (q *Queries) PeriodTotals(ctx context.Context, arg PeriodTotalsParams) (Per
 const recentRefunds = `-- name: RecentRefunds :many
 SELECT o.order_number, p.amount::numeric(14,2)::text AS amount, p.created_at
 FROM payments p JOIN orders o ON o.id = p.order_id
-WHERE p.kind='refund' AND p.status='succeeded'
+WHERE p.kind='refund' AND p.status='succeeded' AND o.status <> 'cancelled'
 ORDER BY p.created_at DESC LIMIT $1
 `
 
@@ -174,9 +178,10 @@ func (q *Queries) RecentRefunds(ctx context.Context, limit int32) ([]RecentRefun
 }
 
 const refundTotals = `-- name: RefundTotals :one
-SELECT COUNT(*)::int AS count, COALESCE(SUM(amount),0)::numeric(14,2)::text AS total
-FROM payments
-WHERE kind='refund' AND status='succeeded' AND created_at >= $1 AND created_at < $2
+SELECT COUNT(*)::int AS count, COALESCE(SUM(p.amount),0)::numeric(14,2)::text AS total
+FROM payments p JOIN orders o ON o.id = p.order_id
+WHERE p.kind='refund' AND p.status='succeeded' AND p.created_at >= $1 AND p.created_at < $2
+  AND o.status <> 'cancelled'
 `
 
 type RefundTotalsParams struct {
@@ -203,10 +208,10 @@ WITH days AS (
         date_trunc('day', now() AT TIME ZONE $1::text),
         interval '1 day')::date AS d)
 SELECT to_char(d.d, 'YYYY-MM-DD') AS day,
-       (SELECT (COALESCE(SUM(amount) FILTER (WHERE kind='payment' AND status='succeeded'),0)
-              - COALESCE(SUM(amount) FILTER (WHERE kind='refund' AND status='succeeded'),0))
-            ::numeric(14,2) FROM payments
-        WHERE (created_at AT TIME ZONE $1::text)::date = d.d)::text AS net_sales,
+       (SELECT (COALESCE(SUM(p.amount) FILTER (WHERE p.kind='payment' AND p.status='succeeded'),0)
+              - COALESCE(SUM(p.amount) FILTER (WHERE p.kind='refund' AND p.status='succeeded'),0))
+            ::numeric(14,2) FROM payments p JOIN orders o ON o.id = p.order_id
+        WHERE (p.created_at AT TIME ZONE $1::text)::date = d.d AND o.status <> 'cancelled')::text AS net_sales,
        (SELECT COUNT(*) FROM orders
          WHERE (created_at AT TIME ZONE $1::text)::date = d.d AND status <> 'cancelled')::int AS order_count
 FROM days d

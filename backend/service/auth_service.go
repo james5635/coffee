@@ -104,8 +104,13 @@ func (s *authService) Refresh(ctx context.Context, refreshToken string) (TokenPa
 	expiresAt := time.Now().Add(RefreshTokenTTL)
 	// Revoke the presented token and insert the rotated token atomically. If
 	// either operation fails the transaction rolls back, so the user is never
-	// left with a revoked token and no replacement.
+	// left with a revoked token and no replacement. A compare-and-swap conflict
+	// means the presented token was already rotated (a replay/race loser), so
+	// it is rejected as an invalid refresh token, never as an internal error.
 	if _, err := s.repository.RotateRefreshToken(ctx, token.ID, tokenHash, user.ID, expiresAt); err != nil {
+		if errors.Is(err, repository.ErrConflict) {
+			return TokenPair{}, ErrInvalidRefreshToken
+		}
 		return TokenPair{}, fmt.Errorf("rotate refresh token: %w", err)
 	}
 	return TokenPair{

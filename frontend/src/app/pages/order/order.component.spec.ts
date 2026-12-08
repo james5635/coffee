@@ -389,4 +389,34 @@ describe('OrderComponent', () => {
       'valid payment amount',
     );
   });
+
+  it('rejects a payment when the typed order ID does not match the loaded order', async () => {
+    authenticated.set(true);
+    permissions.set(['payment.accept']);
+    orderService.getOrder.mockResolvedValue(placedOrder);
+    orderService.recordPayment.mockResolvedValue(payment);
+    const fixture = await createComponent();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    // Look up order-1: the amount is prefilled from its balance.
+    setInput(fixture, '[data-payment-order-id]', 'order-1');
+    compiled.querySelector<HTMLButtonElement>('[data-lookup-order]')!.click();
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+    expect(
+      compiled.querySelector<HTMLInputElement>('[data-payment-amount]')?.value,
+    ).toBe('4.25');
+
+    // The staff member then types a different order ID into the free-text
+    // field: the prefilled amount belongs to order-1 and must not be charged
+    // to order-2.
+    setInput(fixture, '[data-payment-order-id]', 'order-2');
+    await submit(fixture, '[data-payment-form]');
+
+    expect(orderService.recordPayment).not.toHaveBeenCalled();
+    expect(compiled.querySelector('[data-payment-error]')?.textContent).toContain(
+      'does not match',
+    );
+  });
 });

@@ -1,5 +1,5 @@
 ---
-name: Coffee Shop
+name: koffchak
 description: A warm-utilitarian, self-hosted coffee-shop operations app — counter-first, single shop, no vendor lock-in.
 colors:
   honey-50: "#fffbeb"
@@ -100,7 +100,7 @@ components:
     padding: "1rem"
 ---
 
-# Design System: Coffee Shop
+# Design System: koffchak
 
 ## Overview
 
@@ -229,7 +229,7 @@ Depth is **tonal layering first**: the dark Roast 950 sidebar against the Roast 
 - **Info:** Honey 50/900/200 — used for shop-state callouts; never for decoration.
 
 ### Navigation (Workspace Sidebar)
-- **Ground:** Roast 950; brand block = Honey 400 rounded-square with Roast 950 cup glyph + "Coffee Shop / WORKSPACE" wordmark (Label style).
+- **Ground:** Roast 950; brand block = Honey 400 rounded-square with Roast 950 cup glyph + "koffchak / WORKSPACE" wordmark (Label style).
 - **Link:** 12px radius, `text-sm font-medium`, Roast 300 default; hover `white/5` ground + Roast 50 text; active = `amber-400/10` ground + Honey 300 text.
 - **Icon:** stone-500 default, inherits state color on active.
 - **Footer:** Log out ghost row, separated by a 1px `white/5` hairline.

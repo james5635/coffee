@@ -612,6 +612,18 @@ export class OrderComponent implements OnInit {
       return;
     }
 
+    // The amount field is prefilled from the loaded order's balance, so the
+    // payment is only valid for that exact order. A hand-edited order ID would
+    // otherwise charge one order's prefilled amount to a different order
+    // (the backend only rejects amounts above the balance, not below it).
+    const loaded = this.currentOrder();
+    if (!loaded || loaded.id !== id) {
+      this.paymentError.set(
+        'The order ID does not match the loaded order. Look up the order again to pay it.',
+      );
+      return;
+    }
+
     const amountCents = parseDecimalToCents(amount);
     if (amountCents === null || amountCents <= 0) {
       this.paymentError.set('Enter a valid payment amount, for example 4.25.');

@@ -137,12 +137,25 @@ func (f *fakeAuthRepository) RevokeRefreshToken(ctx context.Context, tokenID int
 func (f *fakeAuthRepository) RotateRefreshToken(ctx context.Context, tokenID int64, tokenHash string, userID int64, expiresAt time.Time) (repository.RefreshToken, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	// Revoke the presented token.
-	for _, token := range f.tokens {
+	// Compare-and-swap mirroring the real repository: the presented token must
+	// still be active, otherwise the rotation is a replay and fails.
+	var presented *repository.RefreshToken
+	for hash, token := range f.tokens {
 		if token.ID == tokenID {
-			now := time.Now()
-			token.RevokedAt = &now
-			f.tokens[token.TokenHash] = token
+			copy := token
+			presented = &copy
+			_ = hash
+			break
+		}
+	}
+	if presented == nil || presented.RevokedAt != nil {
+		return repository.RefreshToken{}, repository.ErrConflict
+	}
+	now := time.Now()
+	presented.RevokedAt = &now
+	for hash, token := range f.tokens {
+		if token.ID == tokenID {
+			f.tokens[hash] = *presented
 			break
 		}
 	}
@@ -286,6 +299,79 @@ func TestRefreshRotatesToken(t *testing.T) {
 	userID, err := auth.VerifyAccessToken("test-secret", "coffee-test", "coffee-test", second.AccessToken)
 	if err != nil || userID != 1 {
 		t.Fatalf("rotated access token subject = %d (%v), want 1", userID, err)
+	}
+}
+
+// TestRefreshRejectsReplayedToken is the regression test for refresh-token
+// replay: a token that was already rotated once must be rejected with
+// ErrInvalidRefreshToken (never surfaced as an internal error), because the
+// repository's compare-and-swap rotation refuses it with ErrConflict.
+func TestRefreshRejectsReplayedToken(t *testing.T) {
+	repo := newFakeAuthRepository()
+	svc := newAuthService(t, repo)
+
+	first, err := svc.Login(context.Background(), "alice@example.com", testPassword)
+	if err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+	if _, err := svc.Refresh(context.Background(), first.RefreshToken); err != nil {
+		t.Fatalf("first Refresh: %v", err)
+	}
+
+	// Replay the original token: the rotation must fail closed.
+	if _, err := svc.Refresh(context.Background(), first.RefreshToken); !errors.Is(err, ErrInvalidRefreshToken) {
+		t.Fatalf("replayed Refresh: expected %v, got %v", ErrInvalidRefreshToken, err)
+	}
+}
+
+// conflictOnRotateRepository simulates the concurrent-replay race: reads of
+// the token still see it as active (both racers read before either writes),
+// but the compare-and-swap revoke loses and returns ErrConflict.
+type conflictOnRotateRepository struct {
+	*fakeAuthRepository
+	conflicted bool
+}
+
+func (f *conflictOnRotateRepository) GetRefreshTokenByHash(ctx context.Context, tokenHash string) (repository.RefreshToken, error) {
+	token, err := f.fakeAuthRepository.GetRefreshTokenByHash(ctx, tokenHash)
+	if err != nil {
+		return repository.RefreshToken{}, err
+	}
+	// Simulate the race window: the row was read before the winning rotation
+	// revoked it, so the loser still sees an active token.
+	token.RevokedAt = nil
+	return token, nil
+}
+
+func (f *conflictOnRotateRepository) RotateRefreshToken(ctx context.Context, tokenID int64, tokenHash string, userID int64, expiresAt time.Time) (repository.RefreshToken, error) {
+	if f.conflicted {
+		return repository.RefreshToken{}, repository.ErrConflict
+	}
+	f.conflicted = true
+	return f.fakeAuthRepository.RotateRefreshToken(ctx, tokenID, tokenHash, userID, expiresAt)
+}
+
+// TestRefreshMapsRotationConflictToInvalidRefreshToken covers the race window:
+// when the repository's compare-and-swap loses (ErrConflict), the service must
+// surface ErrInvalidRefreshToken — the client then clears the session — and
+// never wrap it as an opaque internal error.
+func TestRefreshMapsRotationConflictToInvalidRefreshToken(t *testing.T) {
+	inner := newFakeAuthRepository()
+	repo := &conflictOnRotateRepository{fakeAuthRepository: inner}
+	svc := newAuthService(t, repo)
+
+	pair, err := svc.Login(context.Background(), "alice@example.com", testPassword)
+	if err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+	// First rotation succeeds and marks the repo as "already rotated".
+	if _, err := svc.Refresh(context.Background(), pair.RefreshToken); err != nil {
+		t.Fatalf("first Refresh: %v", err)
+	}
+	// Second attempt: the fake repo returns ErrConflict, simulating losing the
+	// compare-and-swap race even though the token row read as active.
+	if _, err := svc.Refresh(context.Background(), pair.RefreshToken); !errors.Is(err, ErrInvalidRefreshToken) {
+		t.Fatalf("raced Refresh: expected %v, got %v", ErrInvalidRefreshToken, err)
 	}
 }
 

@@ -51,7 +51,7 @@ Explicitly undecided / not built (future work must not fabricate):
 - Profit/margin reporting — cost prices do not exist; sales reports deliberately show revenue/volume, not margin.
 - Inventory operations, staff administration (users/roles), menu CRUD, shop settings UI.
 - Ready→completed order retrieval; persistent order tracking for guests (immediate confirmation only).
-- The product name is a placeholder ("Coffee Shop"); no external brand commitment exists yet.
+- The product name is "koffchak"; no external brand commitment exists yet.
 
 ## Brand Commitments
 

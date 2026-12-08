@@ -2,8 +2,12 @@
 
 ## Project shape
 
+- **Project name:** koffchak — a coffee shop management system
 - `backend/` is a Go GraphQL API backed by PostgreSQL. `frontend/` is an Angular app (Apollo Client + GraphQL Code Generator for the GraphQL transport).
 - A tracked `pre-push` hook (`.githooks/`, installed with `task hooks:install` via `core.hooksPath`) runs `task verify` before every push; skip with `--no-verify` when needed.
+- Commit messages follow the format: `<type>(<scope>): <description>` — e.g., `feat(backend): add order cancellation`, `fix(frontend): resolve prep queue race`, `chore(deps): update go modules`.
+- **Spec-Driven Development (SDD)**: Write specs first (`docs/specs/` or `docs/superpowers/specs/`), then implement. Specs define the what and why; code follows.
+- **Test-Driven Development (TDD)**: Red → Green → Refactor. Write a failing test, make it pass, then clean up. Applies to backend (Go tests) and frontend (Vitest/Angular tests).
 - Object storage is SeaweedFS (`compose.yaml`, service `seaweedfs`, `weed mini`, S3 API on `:8333`): `my-bucket/products/` holds product images seeded from `assets/products/` via `task objects:seed` (also run as part of `task seed`). The Angular dev proxy rewrites `/products/*` to the bucket (see `frontend/proxy.conf.json`); production hosts need the same path-style rewrite. `seaweedfs/s3.json` carries anonymous Read plus dev-only admin credentials.
 - Keep backend dependencies flowing from GraphQL resolvers to `service/` to `repository/` to generated `db/` queries. Services own business rules; `repository/` defines the shared types and translates persistence rows into them.
 - Put shared business types in `backend/repository/` and request identity helpers in `backend/utils/auth/`.
@@ -28,5 +32,5 @@
 - `README.md` — runbook, shipped scope, product roles and permission model; `docs/plans.md` records broader product planning. Consult them when changing role behavior or product scope.
 - `PRODUCT.md` — durable product truth (users, positioning, constraints, principles). Read before changing scope, positioning, or anything user-facing in a way that outlives the task.
 - `DESIGN.md` — the visual design system (North Star "The Counter at Dawn"; Brewed Honey accent on Roast Stone neutrals). Read before UI work; `.impeccable/design.json` is its sidecar.
-- `docs/superpowers/specs/` and `docs/superpowers/plans/` — design docs and implementation plans for past phases.
+- `docs/superpowers/` is gitignored — local agent workspace with design docs and implementation plans for past phases.
 - The seed is idempotent (`notes='report-demo'` rows) — `task seed` may be run repeatedly; demo accounts use password `password123`. `task unseed` removes all seed data (DB rows and the SeaweedFS bucket) — destructive in intent.
