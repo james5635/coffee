@@ -7,6 +7,7 @@ import (
 
 	"github.com/james5635/coffee/backend/db"
 	"github.com/james5635/coffee/backend/repository"
+	"github.com/james5635/coffee/backend/utils"
 )
 
 // nowFunc is the injected clock, swappable in tests.
@@ -145,11 +146,11 @@ func (s *reportService) periodTotals(ctx context.Context, start, end time.Time) 
 	if err != nil {
 		return PeriodTotals{}, err
 	}
-	gross, err := ParseMoney(row.Gross)
+	gross, err := utils.ParseMoney(row.Gross)
 	if err != nil {
 		return PeriodTotals{}, fmt.Errorf("period totals gross: %w", err)
 	}
-	refunded, err := ParseMoney(row.Refunds)
+	refunded, err := utils.ParseMoney(row.Refunds)
 	if err != nil {
 		return PeriodTotals{}, fmt.Errorf("period totals refunds: %w", err)
 	}
@@ -162,7 +163,7 @@ func (s *reportService) periodTotals(ctx context.Context, start, end time.Time) 
 func mapTrend(rows []db.SalesTrendRow) ([]DayPoint, error) {
 	points := make([]DayPoint, 0, len(rows))
 	for _, row := range rows {
-		netSales, err := ParseMoney(row.NetSales)
+		netSales, err := utils.ParseMoney(row.NetSales)
 		if err != nil {
 			return nil, fmt.Errorf("sales trend day %q: %w", row.Day, err)
 		}
@@ -174,7 +175,7 @@ func mapTrend(rows []db.SalesTrendRow) ([]DayPoint, error) {
 func mapTopItems(rows []db.TopItemsRow) ([]TopItem, error) {
 	items := make([]TopItem, 0, len(rows))
 	for _, row := range rows {
-		revenue, err := ParseMoney(row.Revenue)
+		revenue, err := utils.ParseMoney(row.Revenue)
 		if err != nil {
 			return nil, fmt.Errorf("top item %q: %w", row.ProductName, err)
 		}
@@ -186,7 +187,7 @@ func mapTopItems(rows []db.TopItemsRow) ([]TopItem, error) {
 func mapPaymentMethodPoints(rows []db.PaymentMethodTotalsRow) ([]PaymentMethodPoint, error) {
 	points := make([]PaymentMethodPoint, 0, len(rows))
 	for _, row := range rows {
-		amount, err := ParseMoney(row.Amount)
+		amount, err := utils.ParseMoney(row.Amount)
 		if err != nil {
 			return nil, fmt.Errorf("payment method %q: %w", row.Method, err)
 		}
@@ -196,7 +197,7 @@ func mapPaymentMethodPoints(rows []db.PaymentMethodTotalsRow) ([]PaymentMethodPo
 }
 
 func mapRefundTotals(row db.RefundTotalsRow) (RefundTotals, error) {
-	total, err := ParseMoney(row.Total)
+	total, err := utils.ParseMoney(row.Total)
 	if err != nil {
 		return RefundTotals{}, fmt.Errorf("refund totals: %w", err)
 	}
@@ -206,7 +207,7 @@ func mapRefundTotals(row db.RefundTotalsRow) (RefundTotals, error) {
 func mapRecentRefunds(rows []db.RecentRefundsRow) ([]RefundLine, error) {
 	lines := make([]RefundLine, 0, len(rows))
 	for _, row := range rows {
-		amount, err := ParseMoney(row.Amount)
+		amount, err := utils.ParseMoney(row.Amount)
 		if err != nil {
 			return nil, fmt.Errorf("recent refund: %w", err)
 		}
@@ -265,4 +266,69 @@ func expandHours(rows []db.HourlyOrderCountsRow) []HourPoint {
 		out[h] = HourPoint{Hour: h, OrderCount: counts[h]}
 	}
 	return out
+}
+
+// Report aggregates assembled from generated sqlc rows.
+
+type PeriodTotals struct {
+	GrossSales  Money
+	Refunds     Money
+	RefundCount int
+	OrderCount  int
+}
+
+type RefundTotals struct {
+	Count int
+	Total Money
+}
+
+type DayPoint struct {
+	Day        string
+	NetSales   Money
+	OrderCount int
+}
+
+type TopItem struct {
+	ProductName string
+	Quantity    int
+	Revenue     Money
+}
+
+type HourPoint struct {
+	Hour       int
+	OrderCount int
+}
+
+type PaymentMethodPoint struct {
+	Method string
+	Count  int
+	Amount Money
+}
+
+type RefundLine struct {
+	OrderNumber int64
+	Amount      Money
+	CreatedAt   time.Time
+}
+
+type SalesSnapshot struct {
+	NetSales          Money
+	GrossSales        Money
+	OrderCount        int
+	AverageOrderValue Money
+	RefundCount       int
+	RefundTotal       Money
+}
+
+type SalesSummary struct {
+	Currency      string
+	Timezone      string
+	Today         SalesSnapshot
+	Yesterday     SalesSnapshot
+	Trend         []DayPoint
+	TopItems      []TopItem
+	Hours         []HourPoint
+	Split         []PaymentMethodPoint
+	Refunds       RefundTotals
+	RecentRefunds []RefundLine
 }

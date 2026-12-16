@@ -10,6 +10,7 @@ import (
 	"github.com/james5635/coffee/backend/db"
 	"github.com/james5635/coffee/backend/graphql/model"
 	"github.com/james5635/coffee/backend/service"
+	"github.com/james5635/coffee/backend/utils"
 )
 
 func graphID(id int64) string { return strconv.FormatInt(id, 10) }
@@ -23,7 +24,7 @@ func parseGraphID(value string) (int64, error) {
 }
 
 func parseGraphMoney(value string) (service.Money, error) {
-	money, err := service.ParseMoney(value)
+	money, err := utils.ParseMoney(value)
 	if err != nil {
 		return 0, fmt.Errorf("%w: invalid amount", service.ErrInvalidInput)
 	}
@@ -32,11 +33,11 @@ func parseGraphMoney(value string) (service.Money, error) {
 
 // graphMoney normalizes a decimal string from the database to two decimals.
 func graphMoney(value string) string {
-	money, err := service.ParseMoney(value)
+	money, err := utils.ParseMoney(value)
 	if err != nil {
 		return value
 	}
-	return service.FormatMoney(money)
+	return utils.FormatMoney(money)
 }
 
 func nullableString(value sql.NullString) *string {
@@ -147,19 +148,19 @@ func graphPayment(payment db.Payment) *model.Payment {
 
 func graphSalesSnapshot(s service.SalesSnapshot) *model.SalesSnapshot {
 	return &model.SalesSnapshot{
-		NetSales:          service.FormatMoney(s.NetSales),
-		GrossSales:        service.FormatMoney(s.GrossSales),
+		NetSales:          utils.FormatMoney(s.NetSales),
+		GrossSales:        utils.FormatMoney(s.GrossSales),
 		OrderCount:        int32(s.OrderCount),
-		AverageOrderValue: service.FormatMoney(s.AverageOrderValue),
+		AverageOrderValue: utils.FormatMoney(s.AverageOrderValue),
 		RefundCount:       int32(s.RefundCount),
-		RefundTotal:       service.FormatMoney(s.RefundTotal),
+		RefundTotal:       utils.FormatMoney(s.RefundTotal),
 	}
 }
 
 func graphDayPoint(p service.DayPoint) *model.DayPoint {
 	return &model.DayPoint{
 		Day:        p.Day,
-		NetSales:   service.FormatMoney(p.NetSales),
+		NetSales:   utils.FormatMoney(p.NetSales),
 		OrderCount: int32(p.OrderCount),
 	}
 }
@@ -168,7 +169,7 @@ func graphTopItem(i service.TopItem) *model.TopItem {
 	return &model.TopItem{
 		ProductName: i.ProductName,
 		Quantity:    int32(i.Quantity),
-		Revenue:     service.FormatMoney(i.Revenue),
+		Revenue:     utils.FormatMoney(i.Revenue),
 	}
 }
 
@@ -183,14 +184,14 @@ func graphPaymentMethodPoint(p service.PaymentMethodPoint) *model.PaymentMethodP
 	return &model.PaymentMethodPoint{
 		Method: model.PaymentMethod(strings.ToUpper(p.Method)),
 		Count:  int32(p.Count),
-		Amount: service.FormatMoney(p.Amount),
+		Amount: utils.FormatMoney(p.Amount),
 	}
 }
 
 func graphRefundLine(r service.RefundLine) *model.RefundLine {
 	return &model.RefundLine{
 		OrderNumber: graphID(r.OrderNumber),
-		Amount:      service.FormatMoney(r.Amount),
+		Amount:      utils.FormatMoney(r.Amount),
 		CreatedAt:   r.CreatedAt,
 	}
 }
@@ -202,7 +203,7 @@ func graphRefundSummary(r service.RefundTotals, recent []service.RefundLine) *mo
 	}
 	return &model.RefundSummary{
 		Count:  int32(r.Count),
-		Total:  service.FormatMoney(r.Total),
+		Total:  utils.FormatMoney(r.Total),
 		Recent: recentLines,
 	}
 }

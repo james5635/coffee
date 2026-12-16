@@ -64,7 +64,7 @@ func (f *fakeReportsRepository) PeriodTotals(ctx context.Context, start, end tim
 	}
 	v := f.periodTotals[keyFor(start, end)]
 	return db.PeriodTotalsRow{
-		Gross: FormatMoney(v.GrossSales), Refunds: FormatMoney(v.Refunds),
+		Gross: utils.FormatMoney(v.GrossSales), Refunds: utils.FormatMoney(v.Refunds),
 		RefundCount: int32(v.RefundCount),
 	}, nil
 }
@@ -83,7 +83,7 @@ func (f *fakeReportsRepository) SalesTrend(ctx context.Context, tzName string, d
 	}
 	out := make([]db.SalesTrendRow, 0, len(f.trendRows))
 	for _, row := range f.trendRows {
-		out = append(out, db.SalesTrendRow{Day: row.Day, NetSales: FormatMoney(row.NetSales), OrderCount: int32(row.OrderCount)})
+		out = append(out, db.SalesTrendRow{Day: row.Day, NetSales: utils.FormatMoney(row.NetSales), OrderCount: int32(row.OrderCount)})
 	}
 	return out, nil
 }
@@ -95,7 +95,7 @@ func (f *fakeReportsRepository) TopItems(ctx context.Context, start, end time.Ti
 	f.lastTopLimit = limit
 	out := make([]db.TopItemsRow, 0, len(f.topItems))
 	for _, row := range f.topItems {
-		out = append(out, db.TopItemsRow{ProductName: row.ProductName, Quantity: int32(row.Quantity), Revenue: FormatMoney(row.Revenue)})
+		out = append(out, db.TopItemsRow{ProductName: row.ProductName, Quantity: int32(row.Quantity), Revenue: utils.FormatMoney(row.Revenue)})
 	}
 	return out, nil
 }
@@ -121,7 +121,7 @@ func (f *fakeReportsRepository) PaymentMethodTotals(ctx context.Context, start, 
 	f.lastSplitStart, f.lastSplitEnd = start, end
 	out := make([]db.PaymentMethodTotalsRow, 0, len(f.splitRows))
 	for _, row := range f.splitRows {
-		out = append(out, db.PaymentMethodTotalsRow{Method: row.Method, Count: int32(row.Count), Amount: FormatMoney(row.Amount)})
+		out = append(out, db.PaymentMethodTotalsRow{Method: row.Method, Count: int32(row.Count), Amount: utils.FormatMoney(row.Amount)})
 	}
 	return out, nil
 }
@@ -134,7 +134,7 @@ func (f *fakeReportsRepository) RefundTotals(ctx context.Context, start, end tim
 		return db.RefundTotalsRow{}, f.err
 	}
 	v := f.refundTotals[keyFor(start, end)]
-	return db.RefundTotalsRow{Count: int32(v.Count), Total: FormatMoney(v.Total)}, nil
+	return db.RefundTotalsRow{Count: int32(v.Count), Total: utils.FormatMoney(v.Total)}, nil
 }
 
 func (f *fakeReportsRepository) RecentRefunds(ctx context.Context, limit int32) ([]db.RecentRefundsRow, error) {
@@ -144,7 +144,7 @@ func (f *fakeReportsRepository) RecentRefunds(ctx context.Context, limit int32) 
 	for _, row := range f.recentRefunds {
 		out = append(out, db.RecentRefundsRow{
 			OrderNumber: sql.NullInt64{Int64: row.OrderNumber, Valid: row.OrderNumber != 0},
-			Amount:      FormatMoney(row.Amount), CreatedAt: row.CreatedAt,
+			Amount:      utils.FormatMoney(row.Amount), CreatedAt: row.CreatedAt,
 		})
 	}
 	return out, nil

@@ -70,3 +70,20 @@ func modifierGroupsFromRows(rows []db.ListProductModifierGroupsRow) []ModifierGr
 	}
 	return groups
 }
+
+// ProductView is a product row with its modifier groups assembled.
+type ProductView struct {
+	db.Product
+	Groups []ModifierGroupView
+}
+
+// ModifierGroupView is a modifier group with its selectable options.
+type ModifierGroupView struct {
+	ID            int64
+	Name          string
+	MinSelections int32
+	MaxSelections int32
+	IsRequired    bool
+	SortOrder     int32
+	Options       []db.Modifier
+}

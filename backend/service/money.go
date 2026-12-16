@@ -3,6 +3,8 @@ package service
 import (
 	"fmt"
 	"math/big"
+
+	"github.com/james5635/coffee/backend/utils"
 )
 
 func multiplyMoney(value Money, quantity int32) (Money, error) {
@@ -34,3 +36,9 @@ func moneyFromBig(value *big.Int) (Money, error) {
 	}
 	return Money(value.Int64()), nil
 }
+
+// Money and TaxRate are money primitives owned by utils; the aliases keep
+// service signatures readable.
+type Money = utils.Money
+
+type TaxRate = utils.TaxRate

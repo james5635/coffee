@@ -46,7 +46,7 @@ func (s *orderService) PlaceOrder(ctx context.Context, input PlaceOrderInput) (O
 		if err != nil {
 			return fmt.Errorf("get shop settings: %w", err)
 		}
-		taxRate, err := ParseTaxRate(settings.TaxRate)
+		taxRate, err := utils.ParseTaxRate(settings.TaxRate)
 		if err != nil {
 			return err
 		}
@@ -80,7 +80,7 @@ func (s *orderService) PlaceOrder(ctx context.Context, input PlaceOrderInput) (O
 			if err != nil {
 				return err
 			}
-			unitPrice, err := ParseMoney(product.Price)
+			unitPrice, err := utils.ParseMoney(product.Price)
 			if err != nil {
 				return err
 			}
@@ -112,8 +112,8 @@ func (s *orderService) PlaceOrder(ctx context.Context, input PlaceOrderInput) (O
 		}
 		params := db.CreateOrderParams{
 			OrderType: input.OrderType, Notes: strings.TrimSpace(input.Notes),
-			Subtotal: FormatMoney(subtotal), TaxAmount: FormatMoney(tax),
-			Total: FormatMoney(total), Currency: settings.Currency,
+			Subtotal: utils.FormatMoney(subtotal), TaxAmount: utils.FormatMoney(tax),
+			Total: utils.FormatMoney(total), Currency: settings.Currency,
 		}
 		if customer != nil {
 			params.CustomerID = nullInt64(&customer.ID)
@@ -135,7 +135,7 @@ func (s *orderService) PlaceOrder(ctx context.Context, input PlaceOrderInput) (O
 			item, err := tx.AddOrderItem(ctx, db.AddOrderItemParams{
 				OrderID: order.ID, ProductID: nullInt64(&line.product.ID),
 				ProductName: line.product.Name, Quantity: line.quantity,
-				UnitPrice: line.product.Price, LineTotal: FormatMoney(line.lineTotal),
+				UnitPrice: line.product.Price, LineTotal: utils.FormatMoney(line.lineTotal),
 				SpecialInstructions: line.note,
 			})
 			if err != nil {
@@ -325,7 +325,7 @@ func priceModifiers(groups []ModifierGroupView, selectedIDs []int64) ([]db.Order
 			}
 			delete(selected, option.ID)
 			count++
-			priceDelta, err := ParseMoney(option.PriceDelta)
+			priceDelta, err := utils.ParseMoney(option.PriceDelta)
 			if err != nil {
 				return nil, 0, err
 			}
@@ -406,4 +406,47 @@ func serviceRepositoryError(err error) error {
 		return ErrNotFound
 	}
 	return err
+}
+
+// Order statuses and types stored as TEXT (see the CHECK constraints in the
+// migrations).
+const (
+	OrderPending   = "pending"
+	OrderAccepted  = "accepted"
+	OrderPreparing = "preparing"
+	OrderReady     = "ready"
+	OrderCompleted = "completed"
+	OrderCancelled = "cancelled"
+
+	OrderTakeaway = "takeaway"
+	OrderDineIn   = "dine_in"
+	OrderDelivery = "delivery"
+)
+
+// OrderView is an order row with its items and payments assembled.
+type OrderView struct {
+	db.Order
+	Items    []OrderItemView
+	Payments []db.Payment
+}
+
+// OrderItemView is an order item row with its modifier selections assembled.
+type OrderItemView struct {
+	db.OrderItem
+	Modifiers []db.OrderItemModifier
+}
+
+type PlaceOrderInput struct {
+	OrderType     string
+	CustomerName  *string
+	CustomerEmail *string
+	Notes         string
+	Items         []PlaceOrderItemInput
+}
+
+type PlaceOrderItemInput struct {
+	ProductID           int64
+	Quantity            int32
+	ModifierIDs         []int64
+	SpecialInstructions string
 }
