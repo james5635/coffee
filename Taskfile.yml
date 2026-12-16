@@ -1,38 +1,33 @@
 version: '3'
 
+includes:
+  backend:
+    taskfile: ./backend/Taskfile.yml
+    dir: ./backend
+  frontend:
+    taskfile: ./frontend/Taskfile.yml
+    dir: ./frontend
+
+
 tasks:
   default:
     desc: Start the frontend and backend
     cmds:
-      - task --parallel backend frontend
+      - task --list-all
 
   dev:
     desc: Start the frontend and backend
     cmds:
-      - task --parallel backend frontend
+      - task --parallel backend:dev frontend:dev
 
   install:
     desc: Install frontend and backend dependencies
     cmds:
-      - task --parallel install:backend install:frontend
-
-  install:frontend:
-    desc: Install frontend dependencies
-    dir: frontend
-    cmds:
-      - npm install
-
-  install:backend:
-    desc: Download backend Go modules
-    dir: backend
-    cmds:
-      - go mod download
+      - task --parallel backend:install frontend:install
 
   generate:
-    desc: Generate Go database code from SQL queries and schema
-    dir: backend
     cmds:
-      - sqlc generate
+      - task --parallel backend:generate
 
   migrate:
     desc: Apply database migrations to the local Compose PostgreSQL database
@@ -56,24 +51,18 @@ tasks:
   postgres:
     desc: Start PostgreSQL from Docker Compose
     cmds:
-      - docker compose up postgres
-
-  postgres:detached:
-    desc: Start PostgreSQL from Docker Compose in the background
-    cmds:
       - docker compose up --detach postgres
 
-  seaweedfs:detached:
-    desc: Start SeaweedFS (S3 object storage) from Docker Compose in the background
+  seaweedfs:
+    desc: Start SeaweedFS (S3 object storage) from Docker Compose 
     cmds:
       - docker compose up --detach seaweedfs
       - docker compose ps seaweedfs
 
   infra-up:
-    desc: Start infrastructure (Postgres + SeaweedFS) in the background and wait until healthy
     cmds:
-      - docker compose up --detach --wait postgres seaweedfs
-      - docker compose ps postgres seaweedfs
+      - task postgres
+      - task seaweedfs
 
   infra-down:
     desc: Stop infrastructure (postgres and seaweedfs containers, keeps volumes and images)
@@ -117,29 +106,16 @@ tasks:
     cmds:
       - goose -dir db/seeds -no-versioning postgres "{{.DATABASE_URL | default `postgres://coffee:coffee@localhost:5432/coffee?sslmode=disable`}}" reset
 
-  frontend:
-    desc: Start the Angular development server
-    dir: frontend
-    cmds:
-      - npm start
-
-  backend:
-    desc: Start the Go API server
-    dir: backend
-    env:
-      DATABASE_URL: '{{.DATABASE_URL | default `postgres://coffee:coffee@localhost:5432/coffee?sslmode=disable`}}'
-    cmds:
-      - go run .
 
   build:
     desc: Build the frontend and backend
     cmds:
-      - task --parallel build:backend build:frontend
+      - task --parallel backend:build frontend:build
 
   clean:
     desc: Remove build outputs (Go binary, frontend dist, Angular cache)
     cmds:
-      - rm -f backend/backend
+      - rm -f backend/coffee-api
       - rm -rf frontend/dist frontend/.angular
 
   hooks:install:
@@ -181,12 +157,3 @@ tasks:
       - npm run build
       - npm run codegen:check
 
-  build:frontend:
-    dir: frontend
-    cmds:
-      - npm run build
-
-  build:backend:
-    dir: backend
-    cmds:
-      - go build ./...

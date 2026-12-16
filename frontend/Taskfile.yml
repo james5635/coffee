@@ -1,0 +1,16 @@
+version: '3'
+
+tasks:
+  dev:
+    desc: Start the Angular development server
+    cmds:
+      - npm start
+  build:
+    desc: Build the Angular application for production
+    cmds:
+      - npm run build
+  install:
+    desc: Install frontend dependencies
+    cmds:
+      - npm install
+

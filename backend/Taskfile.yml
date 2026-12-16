@@ -1,0 +1,20 @@
+version: '3'
+
+tasks:
+  dev:
+    desc: Start the Go API server
+    env:
+      DATABASE_URL: '{{.DATABASE_URL | default `postgres://coffee:coffee@localhost:5432/coffee?sslmode=disable`}}'
+    cmds:
+      - go run .
+  build:
+    cmds:
+      - go build -o coffee-api .
+  install:
+    desc: Download Go modules
+    cmds:
+      - go mod download
+  generate:
+    desc: Generate Go database code from SQL queries and schema
+    cmds:
+      - sqlc generate
