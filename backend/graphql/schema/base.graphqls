@@ -1,0 +1,7 @@
+scalar Decimal
+scalar Time
+
+# Root operation types are extended by the domain schema files.
+type Query
+
+type Mutation

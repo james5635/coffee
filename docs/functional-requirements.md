@@ -120,7 +120,7 @@
 ## 9. API Layer
 
 ### 9.1 GraphQL
-- FR-API-01: Schema defined in backend/graphql/schema/schema.graphqls
+- FR-API-01: Schema defined in backend/graphql/schema/*.graphqls (per-domain)
 - FR-API-02: gqlgen generates resolvers and models
 - FR-API-03: Resolvers delegate to service layer
 

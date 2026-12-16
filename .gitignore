@@ -3,3 +3,6 @@
 
 # Superpowers agent workspace (local plans/specs, not for commit)
 /docs/superpowers
+.impeccable
+.opencode
+.superpowers

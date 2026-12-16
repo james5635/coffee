@@ -1,0 +1,77 @@
+enum OrderStatus {
+  PENDING
+  ACCEPTED
+  PREPARING
+  READY
+  COMPLETED
+  CANCELLED
+}
+
+enum OrderType {
+  TAKEAWAY
+  DINE_IN
+  DELIVERY
+}
+
+type Order {
+  id: ID!
+  orderNumber: ID!
+  status: OrderStatus!
+  orderType: OrderType!
+  customerName: String
+  customerEmail: String
+  notes: String!
+  subtotal: Decimal!
+  discountAmount: Decimal!
+  taxAmount: Decimal!
+  total: Decimal!
+  currency: String!
+  createdAt: Time!
+  updatedAt: Time!
+  completedAt: Time
+  items: [OrderItem!]!
+  payments: [Payment!]!
+}
+
+type OrderItem {
+  id: ID!
+  productId: ID
+  productName: String!
+  quantity: Int!
+  unitPrice: Decimal!
+  lineTotal: Decimal!
+  specialInstructions: String!
+  modifiers: [OrderItemModifier!]!
+}
+
+type OrderItemModifier {
+  id: ID!
+  modifierId: ID
+  modifierName: String!
+  priceDelta: Decimal!
+}
+
+input PlaceOrderInput {
+  orderType: OrderType!
+  customerName: String
+  customerEmail: String
+  notes: String
+  items: [PlaceOrderItemInput!]!
+}
+
+input PlaceOrderItemInput {
+  productId: ID!
+  quantity: Int!
+  modifierIds: [ID!]
+  specialInstructions: String
+}
+
+extend type Query {
+  order(id: ID!): Order!
+  preparationQueue: [Order!]!
+}
+
+extend type Mutation {
+  placeOrder(input: PlaceOrderInput!): Order!
+  advanceOrderStatus(orderId: ID!, status: OrderStatus!): Order!
+}

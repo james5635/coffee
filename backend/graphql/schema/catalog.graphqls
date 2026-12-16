@@ -1,0 +1,39 @@
+type Category {
+  id: ID!
+  name: String!
+  description: String!
+  sortOrder: Int!
+}
+
+type Product {
+  id: ID!
+  categoryId: ID
+  name: String!
+  description: String!
+  price: Decimal!
+  sku: String
+  imageUrl: String!
+  modifierGroups: [ModifierGroup!]!
+}
+
+type ModifierGroup {
+  id: ID!
+  name: String!
+  minSelections: Int!
+  maxSelections: Int!
+  isRequired: Boolean!
+  sortOrder: Int!
+  modifiers: [Modifier!]!
+}
+
+type Modifier {
+  id: ID!
+  name: String!
+  priceDelta: Decimal!
+  sortOrder: Int!
+}
+
+extend type Query {
+  categories: [Category!]!
+  products(categoryId: ID): [Product!]!
+}

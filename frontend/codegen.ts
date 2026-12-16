@@ -12,7 +12,7 @@ import type { CodegenConfig } from '@graphql-codegen/cli';
  * automatically as the `pretest` step so stale output fails `npm test`.
  */
 const config: CodegenConfig = {
-  schema: '../backend/graphql/schema/schema.graphqls',
+  schema: '../backend/graphql/schema/*.graphqls',
   documents: 'src/graphql/operations/**/*.graphql',
   generates: {
     // Schema types live in their own file. The operations plugin regenerates any

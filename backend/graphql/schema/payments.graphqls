@@ -1,0 +1,48 @@
+enum PaymentMethod {
+  CASH
+  CARD
+  ONLINE
+  OTHER
+}
+
+enum PaymentKind {
+  PAYMENT
+  REFUND
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+type Payment {
+  id: ID!
+  kind: PaymentKind!
+  status: PaymentStatus!
+  method: PaymentMethod!
+  amount: Decimal!
+  externalReference: String
+  createdAt: Time!
+  settledAt: Time
+}
+
+input RecordPaymentInput {
+  orderId: ID!
+  method: PaymentMethod!
+  amount: Decimal!
+  externalReference: String
+}
+
+input IssueRefundInput {
+  orderId: ID!
+  method: PaymentMethod!
+  amount: Decimal!
+  externalReference: String
+}
+
+extend type Mutation {
+  recordPayment(input: RecordPaymentInput!): Payment!
+  issueRefund(input: IssueRefundInput!): Payment!
+}

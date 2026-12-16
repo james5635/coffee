@@ -1,0 +1,23 @@
+type AuthPayload {
+  accessToken: String!
+  refreshToken: String!
+  tokenType: String!
+  expiresIn: Int!
+}
+
+type Viewer {
+  id: ID!
+  email: String!
+  displayName: String!
+  roles: [String!]!
+}
+
+extend type Query {
+  me: Viewer!
+}
+
+extend type Mutation {
+  login(email: String!, password: String!): AuthPayload!
+  refreshToken: AuthPayload!
+  logout: Boolean!
+}

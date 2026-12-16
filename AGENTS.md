@@ -16,14 +16,14 @@
 ## Backend data and API changes
 
 - Treat `backend/db/migrations/` as the schema source of truth and use Goose migrations for schema changes. Update sqlc queries in `backend/db/queries/`; generated `backend/db/*.sql.go` files are outputs.
-- Treat `backend/graphql/schema/schema.graphqls` as the GraphQL schema source of truth. `backend/graphql/generated/generated.go` and `backend/graphql/model/models_gen.go` are generated outputs; keep resolver behavior in `backend/graphql/resolver/schema.resolvers.go`.
+- Treat `backend/graphql/schema/*.graphqls` as the GraphQL schema source of truth (split by domain). `backend/graphql/generated/generated.go` and `backend/graphql/model/models_gen.go` are generated outputs; keep resolver behavior in the matching `backend/graphql/resolver/*.resolvers.go` files.
 - Money is represented as integer cents by `repository.Money`. Keep calculations decimal-safe and source prices/totals from server-side logic.
 - Read `Taskfile.yml` for the canonical local development, generation, migration, seed, and build tasks. `task backend`/`task dev` default `DATABASE_URL` to the local Compose DSN (override by exporting `DATABASE_URL`); `task verify` runs the full gate (backend `go test ./...` + build; frontend tests, build, and codegen freshness). Backend-specific generator configuration lives in `backend/sqlc.yaml` and `backend/gqlgen.yml`.
 
 ## Frontend changes
 
 - Follow the existing Angular structure under `frontend/src/` and use the scripts in `frontend/package.json` for frontend workflows.
-- Keep API-facing UI behavior consistent with the GraphQL schema in `backend/graphql/schema/schema.graphqls`.
+- Keep API-facing UI behavior consistent with the GraphQL schema in `backend/graphql/schema/*.graphqls`.
 - GraphQL documents live in `frontend/src/graphql/operations/*.graphql`; `frontend/src/graphql/generated/` is committed output of `npm run codegen` (from the backend SDL). `npm test` fails when generated output is stale. Never hand-edit generated files.
 - Staff screens hide actions the current user cannot perform, from decoded access-token claims (`report.sales.read`, `payment.accept`, `payment.refund`, `order.read.preparation_queue`, `order.update_status`), with an authentication-only fallback when the claim is absent; the backend service layer remains the permission boundary.
 
