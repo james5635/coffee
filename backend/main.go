@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -24,35 +25,66 @@ import (
 	"github.com/james5635/coffee/backend/repository"
 	"github.com/james5635/coffee/backend/service"
 	"github.com/james5635/coffee/backend/utils/auth"
+	"github.com/spf13/cobra"
 	"github.com/vektah/gqlparser/v2/ast"
 )
 
 func main() {
+	if err := newRootCommand().Execute(); err != nil {
+		os.Exit(1)
+	}
+}
+
+// newRootCommand builds the CLI. --host and --port override BACKEND_HOST and
+// BACKEND_PORT, which override the built-in defaults.
+func newRootCommand() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "koffchak",
+		Short: "Coffee shop management API",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runServer(cmd)
+		},
+	}
+	cmd.Flags().String("host", "", "HTTP listen host (overrides BACKEND_HOST)")
+	cmd.Flags().String("port", "", "HTTP listen port (overrides BACKEND_PORT)")
+	return cmd
+}
+
+func runServer(cmd *cobra.Command) error {
+	flagHost, err := cmd.Flags().GetString("host")
+	if err != nil {
+		return err
+	}
+	flagPort, err := cmd.Flags().GetString("port")
+	if err != nil {
+		return err
+	}
+	config, err := resolveServerConfig(flagHost, flagPort, os.Getenv)
+	if err != nil {
+		return err
+	}
+
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	databaseURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
 	if databaseURL == "" {
-		logger.Error("DATABASE_URL is required")
-		os.Exit(1)
+		return errors.New("DATABASE_URL is required")
 	}
 
 	database, err := sql.Open("pgx", databaseURL)
 	if err != nil {
-		logger.Error("open database", "error", err)
-		os.Exit(1)
+		return fmt.Errorf("open database: %w", err)
 	}
 	defer database.Close()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := database.PingContext(ctx); err != nil {
-		logger.Error("connect to database", "error", err)
-		os.Exit(1)
+		return fmt.Errorf("connect to database: %w", err)
 	}
 
 	store, err := repository.NewPostgres(database)
 	if err != nil {
-		logger.Error("initialize database repositories", "error", err)
-		os.Exit(1)
+		return fmt.Errorf("initialize database repositories: %w", err)
 	}
 
 	// Auth service: JWT secret/issuer/audience from env with development defaults.
@@ -81,10 +113,10 @@ func main() {
 	router := gin.Default()
 	router.POST("/query", bearerMiddleware(authService, logger), graphqlHandler(resolvers, logger))
 	router.GET("/", playgroundHandler())
-	if err := router.Run(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		logger.Error("run HTTP server", "error", err)
-		os.Exit(1)
+	if err := router.Run(config.Addr()); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("run HTTP server: %w", err)
 	}
+	return nil
 }
 
 // bearerMiddleware authenticates bearer access tokens and populates the request

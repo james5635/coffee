@@ -29,9 +29,9 @@ type fakeReportsRepository struct {
 
 	// captured args, used to pin the service's window arguments.
 	lastTopStart, lastTopEnd       time.Time
-	lastTopLimit                  int32
-	lastHourStart, lastHourEnd    time.Time
-	lastHourTZ                    string
+	lastTopLimit                   int32
+	lastHourStart, lastHourEnd     time.Time
+	lastHourTZ                     string
 	lastRefundStart, lastRefundEnd time.Time
 	lastSplitStart, lastSplitEnd   time.Time
 }

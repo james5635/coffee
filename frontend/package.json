@@ -4,6 +4,7 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
+    "prestart": "node --env-file-if-exists=../.env scripts/proxy-config.mjs",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "pretest": "npm run codegen:check",

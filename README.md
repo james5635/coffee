@@ -43,7 +43,7 @@ Task `backend` defaults `DATABASE_URL` to `postgres://coffee:coffee@localhost:54
 task dev
 ```
 
-The frontend is served at [http://localhost:4200](http://localhost:4200). The GraphQL endpoint is [http://localhost:8080/query](http://localhost:8080/query), with the GraphQL playground at [http://localhost:8080](http://localhost:8080).
+The frontend is served at [http://localhost:4200](http://localhost:4200). The GraphQL endpoint is [http://127.0.0.1:8030/query](http://127.0.0.1:8030/query), with the GraphQL playground at [http://127.0.0.1:8030](http://127.0.0.1:8030). Copy [`.env.example`](.env.example) to `.env` to override the listen address (`BACKEND_HOST`/`BACKEND_PORT`, or the `--host`/`--port` flags) and the frontend proxy target (`BACKEND_URL`).
 
 The local seed creates a shop settings row, sample categories/products, modifier choices, and demo inventory. Its tax rate is zero. Migrations and seeds are in `backend/db/migrations/` and `backend/db/seeds/`.
 
