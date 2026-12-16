@@ -1,4 +1,4 @@
-package graph
+package resolver
 
 import "github.com/james5635/coffee/backend/service"
 

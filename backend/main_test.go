@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/james5635/coffee/backend/graph"
+	"github.com/james5635/coffee/backend/graphql/resolver"
 	"github.com/james5635/coffee/backend/service"
 	"github.com/james5635/coffee/backend/utils/auth"
 	"log/slog"
@@ -295,7 +295,7 @@ func TestGraphQLHandlerLoginSetsRefreshCookie(t *testing.T) {
 			ExpiresIn:    900,
 		},
 	}
-	resolvers := &graph.Resolver{Auth: svc}
+	resolvers := &resolver.Resolver{Auth: svc}
 	h := graphqlHandler(resolvers, testLogger())
 
 	body := `{"query":"mutation { login(email: \"alice@example.com\", password: \"password\") { accessToken refreshToken tokenType expiresIn } }"}`
@@ -338,7 +338,7 @@ func TestGraphQLHandlerLoginSetsRefreshCookie(t *testing.T) {
 
 func TestGraphQLHandlerLogoutClearsRefreshCookie(t *testing.T) {
 	svc := &stubAuthService{}
-	resolvers := &graph.Resolver{Auth: svc}
+	resolvers := &resolver.Resolver{Auth: svc}
 	h := graphqlHandler(resolvers, testLogger())
 
 	body := `{"query":"mutation { logout }"}`
@@ -365,7 +365,7 @@ func TestGraphQLHandlerLogoutClearsRefreshCookie(t *testing.T) {
 
 // testAuthRouter builds a gin engine wiring bearerMiddleware ahead of the
 // graphqlHandler, mirroring the production route in main.go.
-func testAuthRouter(authSvc service.AuthService, resolvers *graph.Resolver) *gin.Engine {
+func testAuthRouter(authSvc service.AuthService, resolvers *resolver.Resolver) *gin.Engine {
 	router := gin.New()
 	router.POST("/query", bearerMiddleware(authSvc, testLogger()), graphqlHandler(resolvers, testLogger()))
 	return router
@@ -434,7 +434,7 @@ func TestGraphQLHandlerExpiredBearerWithRefreshCookieRefreshProceeds(t *testing.
 			ExpiresIn:    900,
 		},
 	}
-	resolvers := &graph.Resolver{Auth: svc}
+	resolvers := &resolver.Resolver{Auth: svc}
 	router := testAuthRouter(svc, resolvers)
 
 	body := `{"query":"mutation { refreshToken { accessToken refreshToken tokenType expiresIn } }"}`
@@ -465,7 +465,7 @@ func TestGraphQLHandlerExpiredBearerWithRefreshCookieLogoutClearsCookie(t *testi
 	svc := &stubAuthService{
 		authenticateErr: service.ErrTokenExpired,
 	}
-	resolvers := &graph.Resolver{Auth: svc}
+	resolvers := &resolver.Resolver{Auth: svc}
 	router := testAuthRouter(svc, resolvers)
 
 	body := `{"query":"mutation { logout }"}`

@@ -11,7 +11,7 @@ A coffee shop management system with a Go GraphQL API, PostgreSQL storage, and a
 
 ## Current API
 
-The GraphQL schema is in [`backend/graph/schema.graphqls`](backend/graph/schema.graphqls). The API supports:
+The GraphQL schema is in [`backend/graphql/schema/schema.graphqls`](backend/graphql/schema/schema.graphqls). The API supports:
 
 - Public category and available-product browsing, including modifier choices.
 - Guest order placement and authenticated customer/staff order placement. Prices, line totals, and tax are calculated by the server and saved as order snapshots.
@@ -90,7 +90,7 @@ go run github.com/99designs/gqlgen generate
 ```text
 backend/
 ├── db/                 # migrations, seeds, SQL queries, generated sqlc code
-├── graph/              # GraphQL schema, resolvers, scalar and error mapping
+├── graphql/            # GraphQL schema, generated code/models, resolvers, scalar and error mapping
 ├── repository/         # PostgreSQL adapters and transaction-scoped interfaces
 ├── service/             # menu, order, payment workflows and domain types
 └── utils/auth/          # request principal and context helpers

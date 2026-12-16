@@ -8,8 +8,6 @@ import (
 	"io"
 	"strconv"
 	"time"
-
-	"github.com/james5635/coffee/backend/graph/scalar"
 )
 
 type AuthPayload struct {
@@ -27,9 +25,9 @@ type Category struct {
 }
 
 type DayPoint struct {
-	Day        string         `json:"day"`
-	NetSales   scalar.Decimal `json:"netSales"`
-	OrderCount int32          `json:"orderCount"`
+	Day        string `json:"day"`
+	NetSales   string `json:"netSales"`
+	OrderCount int32  `json:"orderCount"`
 }
 
 type HourPoint struct {
@@ -38,17 +36,17 @@ type HourPoint struct {
 }
 
 type IssueRefundInput struct {
-	OrderID           string         `json:"orderId"`
-	Method            PaymentMethod  `json:"method"`
-	Amount            scalar.Decimal `json:"amount"`
-	ExternalReference *string        `json:"externalReference,omitempty"`
+	OrderID           string        `json:"orderId"`
+	Method            PaymentMethod `json:"method"`
+	Amount            string        `json:"amount"`
+	ExternalReference *string       `json:"externalReference,omitempty"`
 }
 
 type Modifier struct {
-	ID         string         `json:"id"`
-	Name       string         `json:"name"`
-	PriceDelta scalar.Decimal `json:"priceDelta"`
-	SortOrder  int32          `json:"sortOrder"`
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	PriceDelta string `json:"priceDelta"`
+	SortOrder  int32  `json:"sortOrder"`
 }
 
 type ModifierGroup struct {
@@ -65,23 +63,23 @@ type Mutation struct {
 }
 
 type Order struct {
-	ID             string         `json:"id"`
-	OrderNumber    string         `json:"orderNumber"`
-	Status         OrderStatus    `json:"status"`
-	OrderType      OrderType      `json:"orderType"`
-	CustomerName   *string        `json:"customerName,omitempty"`
-	CustomerEmail  *string        `json:"customerEmail,omitempty"`
-	Notes          string         `json:"notes"`
-	Subtotal       scalar.Decimal `json:"subtotal"`
-	DiscountAmount scalar.Decimal `json:"discountAmount"`
-	TaxAmount      scalar.Decimal `json:"taxAmount"`
-	Total          scalar.Decimal `json:"total"`
-	Currency       string         `json:"currency"`
-	CreatedAt      time.Time      `json:"createdAt"`
-	UpdatedAt      time.Time      `json:"updatedAt"`
-	CompletedAt    *time.Time     `json:"completedAt,omitempty"`
-	Items          []*OrderItem   `json:"items"`
-	Payments       []*Payment     `json:"payments"`
+	ID             string       `json:"id"`
+	OrderNumber    string       `json:"orderNumber"`
+	Status         OrderStatus  `json:"status"`
+	OrderType      OrderType    `json:"orderType"`
+	CustomerName   *string      `json:"customerName,omitempty"`
+	CustomerEmail  *string      `json:"customerEmail,omitempty"`
+	Notes          string       `json:"notes"`
+	Subtotal       string       `json:"subtotal"`
+	DiscountAmount string       `json:"discountAmount"`
+	TaxAmount      string       `json:"taxAmount"`
+	Total          string       `json:"total"`
+	Currency       string       `json:"currency"`
+	CreatedAt      time.Time    `json:"createdAt"`
+	UpdatedAt      time.Time    `json:"updatedAt"`
+	CompletedAt    *time.Time   `json:"completedAt,omitempty"`
+	Items          []*OrderItem `json:"items"`
+	Payments       []*Payment   `json:"payments"`
 }
 
 type OrderItem struct {
@@ -89,34 +87,34 @@ type OrderItem struct {
 	ProductID           *string              `json:"productId,omitempty"`
 	ProductName         string               `json:"productName"`
 	Quantity            int32                `json:"quantity"`
-	UnitPrice           scalar.Decimal       `json:"unitPrice"`
-	LineTotal           scalar.Decimal       `json:"lineTotal"`
+	UnitPrice           string               `json:"unitPrice"`
+	LineTotal           string               `json:"lineTotal"`
 	SpecialInstructions string               `json:"specialInstructions"`
 	Modifiers           []*OrderItemModifier `json:"modifiers"`
 }
 
 type OrderItemModifier struct {
-	ID           string         `json:"id"`
-	ModifierID   *string        `json:"modifierId,omitempty"`
-	ModifierName string         `json:"modifierName"`
-	PriceDelta   scalar.Decimal `json:"priceDelta"`
+	ID           string  `json:"id"`
+	ModifierID   *string `json:"modifierId,omitempty"`
+	ModifierName string  `json:"modifierName"`
+	PriceDelta   string  `json:"priceDelta"`
 }
 
 type Payment struct {
-	ID                string         `json:"id"`
-	Kind              PaymentKind    `json:"kind"`
-	Status            PaymentStatus  `json:"status"`
-	Method            PaymentMethod  `json:"method"`
-	Amount            scalar.Decimal `json:"amount"`
-	ExternalReference *string        `json:"externalReference,omitempty"`
-	CreatedAt         time.Time      `json:"createdAt"`
-	SettledAt         *time.Time     `json:"settledAt,omitempty"`
+	ID                string        `json:"id"`
+	Kind              PaymentKind   `json:"kind"`
+	Status            PaymentStatus `json:"status"`
+	Method            PaymentMethod `json:"method"`
+	Amount            string        `json:"amount"`
+	ExternalReference *string       `json:"externalReference,omitempty"`
+	CreatedAt         time.Time     `json:"createdAt"`
+	SettledAt         *time.Time    `json:"settledAt,omitempty"`
 }
 
 type PaymentMethodPoint struct {
-	Method PaymentMethod  `json:"method"`
-	Count  int32          `json:"count"`
-	Amount scalar.Decimal `json:"amount"`
+	Method PaymentMethod `json:"method"`
+	Count  int32         `json:"count"`
+	Amount string        `json:"amount"`
 }
 
 type PlaceOrderInput struct {
@@ -139,7 +137,7 @@ type Product struct {
 	CategoryID     *string          `json:"categoryId,omitempty"`
 	Name           string           `json:"name"`
 	Description    string           `json:"description"`
-	Price          scalar.Decimal   `json:"price"`
+	Price          string           `json:"price"`
 	Sku            *string          `json:"sku,omitempty"`
 	ImageURL       string           `json:"imageUrl"`
 	ModifierGroups []*ModifierGroup `json:"modifierGroups"`
@@ -149,31 +147,31 @@ type Query struct {
 }
 
 type RecordPaymentInput struct {
-	OrderID           string         `json:"orderId"`
-	Method            PaymentMethod  `json:"method"`
-	Amount            scalar.Decimal `json:"amount"`
-	ExternalReference *string        `json:"externalReference,omitempty"`
+	OrderID           string        `json:"orderId"`
+	Method            PaymentMethod `json:"method"`
+	Amount            string        `json:"amount"`
+	ExternalReference *string       `json:"externalReference,omitempty"`
 }
 
 type RefundLine struct {
-	OrderNumber string         `json:"orderNumber"`
-	Amount      scalar.Decimal `json:"amount"`
-	CreatedAt   time.Time      `json:"createdAt"`
+	OrderNumber string    `json:"orderNumber"`
+	Amount      string    `json:"amount"`
+	CreatedAt   time.Time `json:"createdAt"`
 }
 
 type RefundSummary struct {
-	Count  int32          `json:"count"`
-	Total  scalar.Decimal `json:"total"`
-	Recent []*RefundLine  `json:"recent"`
+	Count  int32         `json:"count"`
+	Total  string        `json:"total"`
+	Recent []*RefundLine `json:"recent"`
 }
 
 type SalesSnapshot struct {
-	NetSales          scalar.Decimal `json:"netSales"`
-	GrossSales        scalar.Decimal `json:"grossSales"`
-	OrderCount        int32          `json:"orderCount"`
-	AverageOrderValue scalar.Decimal `json:"averageOrderValue"`
-	RefundCount       int32          `json:"refundCount"`
-	RefundTotal       scalar.Decimal `json:"refundTotal"`
+	NetSales          string `json:"netSales"`
+	GrossSales        string `json:"grossSales"`
+	OrderCount        int32  `json:"orderCount"`
+	AverageOrderValue string `json:"averageOrderValue"`
+	RefundCount       int32  `json:"refundCount"`
+	RefundTotal       string `json:"refundTotal"`
 }
 
 type SalesSummary struct {
@@ -189,9 +187,9 @@ type SalesSummary struct {
 }
 
 type TopItem struct {
-	ProductName string         `json:"productName"`
-	Quantity    int32          `json:"quantity"`
-	Revenue     scalar.Decimal `json:"revenue"`
+	ProductName string `json:"productName"`
+	Quantity    int32  `json:"quantity"`
+	Revenue     string `json:"revenue"`
 }
 
 type Viewer struct {

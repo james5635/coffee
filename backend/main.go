@@ -19,7 +19,8 @@ import (
 	"github.com/99designs/gqlgen/graphql/playground"
 	"github.com/gin-gonic/gin"
 	_ "github.com/jackc/pgx/v5/stdlib"
-	"github.com/james5635/coffee/backend/graph"
+	"github.com/james5635/coffee/backend/graphql/generated"
+	"github.com/james5635/coffee/backend/graphql/resolver"
 	"github.com/james5635/coffee/backend/repository"
 	"github.com/james5635/coffee/backend/service"
 	"github.com/james5635/coffee/backend/utils/auth"
@@ -69,7 +70,7 @@ func main() {
 	}
 	authService := service.NewAuthService(store, secret, issuer, audience)
 
-	resolvers := &graph.Resolver{
+	resolvers := &resolver.Resolver{
 		Menu:     service.NewMenuService(store),
 		Orders:   service.NewOrderService(store),
 		Payments: service.NewPaymentService(store),
@@ -184,13 +185,13 @@ func (w *bufferWriter) WriteHeader(code int) {
 // cookie is issued or cleared based on the GraphQL response: a successful
 // login or refresh sets the cookie from the returned refresh token; a
 // successful logout clears it.
-func graphqlHandler(resolvers *graph.Resolver, logger *slog.Logger) gin.HandlerFunc {
-	h := handler.New(graph.NewExecutableSchema(graph.Config{Resolvers: resolvers}))
+func graphqlHandler(resolvers *resolver.Resolver, logger *slog.Logger) gin.HandlerFunc {
+	h := handler.New(generated.NewExecutableSchema(generated.Config{Resolvers: resolvers}))
 	h.AddTransport(transport.Options{})
 	h.AddTransport(transport.GET{})
 	h.AddTransport(transport.POST{})
 	h.SetQueryCache(lru.New[*ast.QueryDocument](1000))
-	h.SetErrorPresenter(graph.ErrorPresenter(logger))
+	h.SetErrorPresenter(resolver.ErrorPresenter(logger))
 	h.Use(extension.Introspection{})
 	h.Use(extension.AutomaticPersistedQuery{Cache: lru.New[string](100)})
 	return func(c *gin.Context) {

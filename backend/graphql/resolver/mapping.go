@@ -1,12 +1,11 @@
-package graph
+package resolver
 
 import (
 	"fmt"
 	"strconv"
 	"strings"
 
-	"github.com/james5635/coffee/backend/graph/model"
-	"github.com/james5635/coffee/backend/graph/scalar"
+	"github.com/james5635/coffee/backend/graphql/model"
 	"github.com/james5635/coffee/backend/repository"
 	"github.com/james5635/coffee/backend/service"
 )
@@ -21,7 +20,7 @@ func parseGraphID(value string) (int64, error) {
 	return id, nil
 }
 
-func parseGraphMoney(value scalar.Decimal) (repository.Money, error) {
+func parseGraphMoney(value string) (repository.Money, error) {
 	money, err := repository.ParseMoney(string(value))
 	if err != nil {
 		return 0, fmt.Errorf("%w: invalid amount", service.ErrInvalidInput)
@@ -39,7 +38,7 @@ func graphCategory(category repository.Category) *model.Category {
 func graphProduct(product repository.Product) *model.Product {
 	result := &model.Product{
 		ID: graphID(product.ID), Name: product.Name, Description: product.Description,
-		Price: scalar.Decimal(repository.FormatMoney(product.Price)), Sku: product.SKU,
+		Price: repository.FormatMoney(product.Price), Sku: product.SKU,
 		ImageURL: product.ImageURL,
 		ModifierGroups: make([]*model.ModifierGroup, 0, len(product.Groups)),
 	}
@@ -56,7 +55,7 @@ func graphProduct(product repository.Product) *model.Product {
 		for _, modifier := range group.Options {
 			mappedGroup.Modifiers = append(mappedGroup.Modifiers, &model.Modifier{
 				ID: graphID(modifier.ID), Name: modifier.Name,
-				PriceDelta: scalar.Decimal(repository.FormatMoney(modifier.PriceDelta)),
+				PriceDelta: repository.FormatMoney(modifier.PriceDelta),
 				SortOrder:  modifier.SortOrder,
 			})
 		}
@@ -71,10 +70,10 @@ func graphOrder(order repository.Order) *model.Order {
 		Status:       model.OrderStatus(strings.ToUpper(string(order.Status))),
 		OrderType:    model.OrderType(strings.ToUpper(string(order.Type))),
 		CustomerName: order.CustomerName, CustomerEmail: order.CustomerEmail, Notes: order.Notes,
-		Subtotal:       scalar.Decimal(repository.FormatMoney(order.Subtotal)),
-		DiscountAmount: scalar.Decimal(repository.FormatMoney(order.DiscountAmount)),
-		TaxAmount:      scalar.Decimal(repository.FormatMoney(order.TaxAmount)),
-		Total:          scalar.Decimal(repository.FormatMoney(order.Total)), Currency: order.Currency,
+		Subtotal:       repository.FormatMoney(order.Subtotal),
+		DiscountAmount: repository.FormatMoney(order.DiscountAmount),
+		TaxAmount:      repository.FormatMoney(order.TaxAmount),
+		Total:          repository.FormatMoney(order.Total), Currency: order.Currency,
 		CreatedAt: order.CreatedAt, UpdatedAt: order.UpdatedAt,
 		CompletedAt: order.CompletedAt, Items: make([]*model.OrderItem, 0, len(order.Items)),
 		Payments: make([]*model.Payment, 0, len(order.Payments)),
@@ -82,8 +81,8 @@ func graphOrder(order repository.Order) *model.Order {
 	for _, item := range order.Items {
 		mappedItem := &model.OrderItem{
 			ID: graphID(item.ID), ProductName: item.ProductName, Quantity: item.Quantity,
-			UnitPrice:           scalar.Decimal(repository.FormatMoney(item.UnitPrice)),
-			LineTotal:           scalar.Decimal(repository.FormatMoney(item.LineTotal)),
+			UnitPrice:           repository.FormatMoney(item.UnitPrice),
+			LineTotal:           repository.FormatMoney(item.LineTotal),
 			SpecialInstructions: item.SpecialInstructions,
 			Modifiers:           make([]*model.OrderItemModifier, 0, len(item.Modifiers)),
 		}
@@ -94,7 +93,7 @@ func graphOrder(order repository.Order) *model.Order {
 		for _, modifier := range item.Modifiers {
 			mappedModifier := &model.OrderItemModifier{
 				ID: graphID(modifier.ID), ModifierName: modifier.ModifierName,
-				PriceDelta: scalar.Decimal(repository.FormatMoney(modifier.PriceDelta)),
+				PriceDelta: repository.FormatMoney(modifier.PriceDelta),
 			}
 			if modifier.ModifierID != nil {
 				id := graphID(*modifier.ModifierID)
@@ -115,7 +114,7 @@ func graphPayment(payment repository.Payment) *model.Payment {
 		ID: graphID(payment.ID), Kind: model.PaymentKind(strings.ToUpper(string(payment.Kind))),
 		Status:            model.PaymentStatus(strings.ToUpper(string(payment.Status))),
 		Method:            model.PaymentMethod(strings.ToUpper(string(payment.Method))),
-		Amount:            scalar.Decimal(repository.FormatMoney(payment.Amount)),
+		Amount:            repository.FormatMoney(payment.Amount),
 		ExternalReference: payment.ExternalReference, CreatedAt: payment.CreatedAt,
 		SettledAt: payment.SettledAt,
 	}
@@ -123,19 +122,19 @@ func graphPayment(payment repository.Payment) *model.Payment {
 
 func graphSalesSnapshot(s repository.SalesSnapshot) *model.SalesSnapshot {
 	return &model.SalesSnapshot{
-		NetSales:          scalar.Decimal(repository.FormatMoney(s.NetSales)),
-		GrossSales:        scalar.Decimal(repository.FormatMoney(s.GrossSales)),
+		NetSales:          repository.FormatMoney(s.NetSales),
+		GrossSales:        repository.FormatMoney(s.GrossSales),
 		OrderCount:        int32(s.OrderCount),
-		AverageOrderValue: scalar.Decimal(repository.FormatMoney(s.AverageOrderValue)),
+		AverageOrderValue: repository.FormatMoney(s.AverageOrderValue),
 		RefundCount:       int32(s.RefundCount),
-		RefundTotal:       scalar.Decimal(repository.FormatMoney(s.RefundTotal)),
+		RefundTotal:       repository.FormatMoney(s.RefundTotal),
 	}
 }
 
 func graphDayPoint(p repository.DayPoint) *model.DayPoint {
 	return &model.DayPoint{
 		Day:        p.Day,
-		NetSales:   scalar.Decimal(repository.FormatMoney(p.NetSales)),
+		NetSales:   repository.FormatMoney(p.NetSales),
 		OrderCount: int32(p.OrderCount),
 	}
 }
@@ -144,7 +143,7 @@ func graphTopItem(i repository.TopItem) *model.TopItem {
 	return &model.TopItem{
 		ProductName: i.ProductName,
 		Quantity:    int32(i.Quantity),
-		Revenue:     scalar.Decimal(repository.FormatMoney(i.Revenue)),
+		Revenue:     repository.FormatMoney(i.Revenue),
 	}
 }
 
@@ -159,14 +158,14 @@ func graphPaymentMethodPoint(p repository.PaymentMethodPoint) *model.PaymentMeth
 	return &model.PaymentMethodPoint{
 		Method: model.PaymentMethod(strings.ToUpper(string(p.Method))),
 		Count:  int32(p.Count),
-		Amount: scalar.Decimal(repository.FormatMoney(p.Amount)),
+		Amount: repository.FormatMoney(p.Amount),
 	}
 }
 
 func graphRefundLine(r repository.RefundLine) *model.RefundLine {
 	return &model.RefundLine{
 		OrderNumber: graphID(r.OrderNumber),
-		Amount:      scalar.Decimal(repository.FormatMoney(r.Amount)),
+		Amount:      repository.FormatMoney(r.Amount),
 		CreatedAt:   r.CreatedAt,
 	}
 }
@@ -178,7 +177,7 @@ func graphRefundSummary(r repository.RefundTotals, recent []repository.RefundLin
 	}
 	return &model.RefundSummary{
 		Count:  int32(r.Count),
-		Total:  scalar.Decimal(repository.FormatMoney(r.Total)),
+		Total:  repository.FormatMoney(r.Total),
 		Recent: recentLines,
 	}
 }

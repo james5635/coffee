@@ -1,4 +1,4 @@
-package graph
+package resolver
 
 // This file will be automatically regenerated based on the schema, any resolver
 // implementations
@@ -9,7 +9,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/james5635/coffee/backend/graph/model"
+	"github.com/james5635/coffee/backend/graphql/generated"
+	"github.com/james5635/coffee/backend/graphql/model"
 	"github.com/james5635/coffee/backend/repository"
 	"github.com/james5635/coffee/backend/service"
 	"github.com/james5635/coffee/backend/utils/auth"
@@ -223,11 +224,11 @@ func (r *queryResolver) Me(ctx context.Context) (*model.Viewer, error) {
 	return viewer(v), nil
 }
 
-// Mutation returns MutationResolver implementation.
-func (r *Resolver) Mutation() MutationResolver { return &mutationResolver{r} }
+// Mutation returns generated.MutationResolver implementation.
+func (r *Resolver) Mutation() generated.MutationResolver { return &mutationResolver{r} }
 
-// Query returns QueryResolver implementation.
-func (r *Resolver) Query() QueryResolver { return &queryResolver{r} }
+// Query returns generated.QueryResolver implementation.
+func (r *Resolver) Query() generated.QueryResolver { return &queryResolver{r} }
 
 type (
 	mutationResolver struct{ *Resolver }
