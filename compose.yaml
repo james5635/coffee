@@ -19,14 +19,14 @@ services:
     # Object storage for images/files (product photos, future uploads).
     # All-in-one `weed mini`; S3 endpoint on 8333, path-style URLs.
     # Credentials: anonymous Read (public product images) + admin/secret
-    # (signed writes, dev-only) — see seaweedfs/s3.json.
+    # (signed writes, dev-only) — see config/s3.json.
     image: chrislusf/seaweedfs
     command: mini -dir=/data -s3.config=/etc/seaweedfs/s3.json
     ports:
       - "8333:8333"
     volumes:
       - weed-data:/data
-      - ./seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+      - ./config/s3.json:/etc/seaweedfs/s3.json:ro
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS -o /dev/null -w '%{http_code}\\n' http://localhost:8333/ | grep -qE '200|403|404'"]
       interval: 5s
@@ -43,6 +43,9 @@ services:
       DATABASE_URL: postgres://coffee:coffee@postgres:5432/coffee?sslmode=disable
       BACKEND_HOST: 0.0.0.0
       BACKEND_PORT: 8030
+      S3_ENDPOINT: http://seaweedfs:8333
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-admin}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-secret}
     ports:
       - "8030:8030"
     volumes:

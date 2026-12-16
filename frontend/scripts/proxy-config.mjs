@@ -4,8 +4,9 @@
 import { writeFileSync } from 'node:fs';
 
 const backendUrl = process.env.BACKEND_URL || 'http://127.0.0.1:8030';
-const productsUrl = process.env.PRODUCTS_URL || 'http://127.0.0.1:8333';
 
+// Media is served by the backend (which reads it from SeaweedFS), so both
+// paths go to the same origin.
 const proxy = {
   '/query': {
     target: backendUrl,
@@ -13,12 +14,9 @@ const proxy = {
     secure: false,
   },
   '/products': {
-    target: productsUrl,
+    target: backendUrl,
     changeOrigin: true,
     secure: false,
-    pathRewrite: {
-      '^/products': '/my-bucket/products',
-    },
   },
 };
 

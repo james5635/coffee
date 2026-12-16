@@ -24,6 +24,7 @@ import (
 	"github.com/james5635/coffee/backend/graphql/resolver"
 	"github.com/james5635/coffee/backend/repository"
 	"github.com/james5635/coffee/backend/service"
+	"github.com/james5635/coffee/backend/storage"
 	"github.com/james5635/coffee/backend/utils/auth"
 	"github.com/spf13/cobra"
 	"github.com/vektah/gqlparser/v2/ast"
@@ -110,8 +111,18 @@ func runServer(cmd *cobra.Command) error {
 		Reports:  service.NewReportService(store),
 	}
 
+	// Public product media is served from object storage through this API so
+	// clients never talk to SeaweedFS directly.
+	var media objectStore
+	if storageConfig, err := storage.ConfigFromEnv(os.Getenv); err != nil {
+		logger.Warn("object storage is not configured; /products will be unavailable", "error", err)
+	} else {
+		media = storage.New(storageConfig)
+	}
+
 	router := gin.Default()
 	router.POST("/query", bearerMiddleware(authService, logger), graphqlHandler(resolvers, logger))
+	router.GET("/products/*path", mediaHandler(media))
 	router.GET("/", playgroundHandler())
 	if err := router.Run(config.Addr()); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("run HTTP server: %w", err)
