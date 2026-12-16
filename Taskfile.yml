@@ -24,11 +24,12 @@ tasks:
   install:
     desc: Install frontend and backend dependencies
     cmds:
-      - task --parallel backend:install frontend:install
+      - task: backend:install
+      - task: frontend:install
 
   generate:
     cmds:
-      - task --parallel backend:generate
+      - task: backend:generate
 
   migrate:
     desc: Apply database migrations to the local Compose PostgreSQL database
@@ -62,8 +63,8 @@ tasks:
 
   infra-up:
     cmds:
-      - task postgres
-      - task seaweedfs
+      - task: postgres
+      - task: seaweedfs
 
   infra-down:
     desc: Stop infrastructure (postgres and seaweedfs containers, keeps volumes and images)
