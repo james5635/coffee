@@ -9,7 +9,7 @@ import (
 
 	"github.com/james5635/coffee/backend/db"
 	"github.com/james5635/coffee/backend/repository"
-	"github.com/james5635/coffee/backend/utils/auth"
+	"github.com/james5635/coffee/backend/utils"
 )
 
 type orderService struct{ repository repository.OrderRepository }
@@ -33,7 +33,7 @@ func (s *orderService) PlaceOrder(ctx context.Context, input PlaceOrderInput) (O
 	if !validOrderType(input.OrderType) {
 		return OrderView{}, fmt.Errorf("%w: unsupported order type", ErrInvalidInput)
 	}
-	principal, authenticated := auth.PrincipalFromContext(ctx)
+	principal, authenticated := utils.PrincipalFromContext(ctx)
 	if authenticated {
 		if err := requirePermission(principal, "order.create"); err != nil {
 			return OrderView{}, err
@@ -292,7 +292,7 @@ func (s *orderService) loadOrder(ctx context.Context, id int64) (OrderView, erro
 	return view, nil
 }
 
-func redactPreparationOrder(principal auth.Principal, order OrderView) OrderView {
+func redactPreparationOrder(principal utils.Principal, order OrderView) OrderView {
 	preparationOnly := principal.HasPermission("order.read.preparation_queue") &&
 		!principal.HasPermission("order.read.all") &&
 		!principal.HasPermission("order.read.assigned") &&

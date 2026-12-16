@@ -25,7 +25,7 @@ import (
 	"github.com/james5635/coffee/backend/repository"
 	"github.com/james5635/coffee/backend/service"
 	"github.com/james5635/coffee/backend/storage"
-	"github.com/james5635/coffee/backend/utils/auth"
+	"github.com/james5635/coffee/backend/utils"
 	"github.com/spf13/cobra"
 	"github.com/vektah/gqlparser/v2/ast"
 )
@@ -40,8 +40,9 @@ func main() {
 // BACKEND_PORT, which override the built-in defaults.
 func newRootCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "koffchak",
-		Short: "Coffee shop management API",
+		Use:          "koffchak",
+		Short:        "Coffee shop management API",
+		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runServer(cmd)
 		},
@@ -147,7 +148,7 @@ func bearerMiddleware(authService service.AuthService, logger *slog.Logger) gin.
 		// Refresh token travels in an HttpOnly cookie; expose it to resolvers
 		// via context without taking it as a GraphQL argument.
 		if refreshToken, err := c.Cookie("refresh_token"); err == nil && refreshToken != "" {
-			ctx = auth.WithRefreshToken(ctx, refreshToken)
+			ctx = utils.WithRefreshToken(ctx, refreshToken)
 		}
 
 		token := bearerToken(c.Request)
@@ -184,7 +185,7 @@ func bearerMiddleware(authService service.AuthService, logger *slog.Logger) gin.
 			c.AbortWithStatus(http.StatusInternalServerError)
 			return
 		}
-		ctx = auth.WithPrincipal(ctx, principal)
+		ctx = utils.WithPrincipal(ctx, principal)
 		c.Request = c.Request.WithContext(ctx)
 		c.Next()
 	}

@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/james5635/coffee/backend/service"
-	"github.com/james5635/coffee/backend/utils/auth"
+	"github.com/james5635/coffee/backend/utils"
 )
 
 // fakeAuthService is a test double for service.AuthService used by the GraphQL
@@ -39,8 +39,8 @@ func (f *fakeAuthService) Logout(ctx context.Context, refreshToken string) error
 	return f.logoutErr
 }
 
-func (f *fakeAuthService) Authenticate(ctx context.Context, accessToken string) (auth.Principal, error) {
-	return auth.Principal{}, nil
+func (f *fakeAuthService) Authenticate(ctx context.Context, accessToken string) (utils.Principal, error) {
+	return utils.Principal{}, nil
 }
 
 func (f *fakeAuthService) Viewer(ctx context.Context) (service.Viewer, error) {
@@ -94,7 +94,7 @@ func TestRefreshTokenResolverReadsContextAndRotates(t *testing.T) {
 	}
 	r := &mutationResolver{&Resolver{Auth: svc}}
 
-	ctx := auth.WithRefreshToken(context.Background(), "old-refresh-token")
+	ctx := utils.WithRefreshToken(context.Background(), "old-refresh-token")
 	payload, err := r.RefreshToken(ctx)
 	if err != nil {
 		t.Fatalf("RefreshToken: %v", err)
@@ -123,7 +123,7 @@ func TestLogoutResolverRevokesAndReturnsTrue(t *testing.T) {
 	svc := &fakeAuthService{}
 	r := &mutationResolver{&Resolver{Auth: svc}}
 
-	ctx := auth.WithRefreshToken(context.Background(), "refresh-token")
+	ctx := utils.WithRefreshToken(context.Background(), "refresh-token")
 	ok, err := r.Logout(ctx)
 	if err != nil {
 		t.Fatalf("Logout: %v", err)

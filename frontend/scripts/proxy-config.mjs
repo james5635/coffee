@@ -24,4 +24,4 @@ writeFileSync(
   new URL('../proxy.conf.generated.json', import.meta.url),
   `${JSON.stringify(proxy, null, 2)}\n`,
 );
-console.log(`proxy: /query -> ${backendUrl}, /products -> ${productsUrl}`);
+console.log(`proxy: /query and /products -> ${backendUrl}`);

@@ -10,7 +10,7 @@ import (
 	"database/sql"
 
 	"github.com/james5635/coffee/backend/db"
-	"github.com/james5635/coffee/backend/utils/auth"
+	"github.com/james5635/coffee/backend/utils"
 )
 
 // fakeReportsRepository is an in-memory ReportsRepository following the
@@ -150,12 +150,12 @@ func (f *fakeReportsRepository) RecentRefunds(ctx context.Context, limit int32) 
 	return out, nil
 }
 
-func principalWith(perms ...string) auth.Principal {
-	return auth.NewPrincipal(1, []string{"owner_admin"}, perms)
+func principalWith(perms ...string) utils.Principal {
+	return utils.NewPrincipal(1, []string{"owner_admin"}, perms)
 }
 
-func principalNoPerms() auth.Principal {
-	return auth.NewPrincipal(1, []string{"owner_admin"}, []string{"order.read.all"})
+func principalNoPerms() utils.Principal {
+	return utils.NewPrincipal(1, []string{"owner_admin"}, []string{"order.read.all"})
 }
 
 func TestGetSalesSummaryAnonymous(t *testing.T) {
@@ -173,13 +173,13 @@ func TestGetSalesSummaryRequiresPermission(t *testing.T) {
 	svc := NewReportService(repo)
 
 	// order.read.all only → forbidden
-	_, err := svc.GetSalesSummary(auth.WithPrincipal(context.Background(), principalNoPerms()))
+	_, err := svc.GetSalesSummary(utils.WithPrincipal(context.Background(), principalNoPerms()))
 	if !errors.Is(err, ErrForbidden) {
 		t.Fatalf("expected ErrForbidden, got %v", err)
 	}
 
 	// report.sales.read → success
-	ctx := auth.WithPrincipal(context.Background(), principalWith("report.sales.read"))
+	ctx := utils.WithPrincipal(context.Background(), principalWith("report.sales.read"))
 	_, err = svc.GetSalesSummary(ctx)
 	if err != nil {
 		t.Fatalf("expected success, got %v", err)
@@ -209,7 +209,7 @@ func TestNetSalesSubtractsRefunds(t *testing.T) {
 		GrossSales: 4000, Refunds: 0, RefundCount: 0, OrderCount: 2,
 	}
 
-	ctx := auth.WithPrincipal(context.Background(), principalWith("report.sales.read"))
+	ctx := utils.WithPrincipal(context.Background(), principalWith("report.sales.read"))
 	summary, err := svc.GetSalesSummary(ctx)
 	if err != nil {
 		t.Fatalf("GetSalesSummary: %v", err)
@@ -241,7 +241,7 @@ func TestAverageOrderValueHalfUp(t *testing.T) {
 		GrossSales: 1000, Refunds: 650, RefundCount: 1, OrderCount: 3,
 	}
 
-	ctx := auth.WithPrincipal(context.Background(), principalWith("report.sales.read"))
+	ctx := utils.WithPrincipal(context.Background(), principalWith("report.sales.read"))
 	summary, err := svc.GetSalesSummary(ctx)
 	if err != nil {
 		t.Fatalf("GetSalesSummary: %v", err)
@@ -285,7 +285,7 @@ func TestTimezoneBucketingRespected(t *testing.T) {
 		{Day: "2026-11-07", NetSales: 0, OrderCount: 0},
 	}
 
-	ctx := auth.WithPrincipal(context.Background(), principalWith("report.sales.read"))
+	ctx := utils.WithPrincipal(context.Background(), principalWith("report.sales.read"))
 	summary, err := svc.GetSalesSummary(ctx)
 	if err != nil {
 		t.Fatalf("GetSalesSummary: %v", err)
@@ -316,7 +316,7 @@ func TestHoursAllZeroFill(t *testing.T) {
 	defer func() { nowFunc = time.Now }()
 
 	// no orders ⇒ Hours expands to 24 zero entries
-	ctx := auth.WithPrincipal(context.Background(), principalWith("report.sales.read"))
+	ctx := utils.WithPrincipal(context.Background(), principalWith("report.sales.read"))
 	summary, err := svc.GetSalesSummary(ctx)
 	if err != nil {
 		t.Fatalf("GetSalesSummary: %v", err)
@@ -348,7 +348,7 @@ func TestTopItemsPopulated(t *testing.T) {
 	wantStart7 := todayStart.AddDate(0, 0, -6)
 	wantTomorrow := todayStart.AddDate(0, 0, 1)
 
-	ctx := auth.WithPrincipal(context.Background(), principalWith("report.sales.read"))
+	ctx := utils.WithPrincipal(context.Background(), principalWith("report.sales.read"))
 	summary, err := svc.GetSalesSummary(ctx)
 	if err != nil {
 		t.Fatalf("GetSalesSummary: %v", err)
@@ -391,7 +391,7 @@ func TestHoursTrailingSevenDaysWindow(t *testing.T) {
 	wantStart7 := todayStart.AddDate(0, 0, -6)
 	wantTomorrow := todayStart.AddDate(0, 0, 1)
 
-	ctx := auth.WithPrincipal(context.Background(), principalWith("report.sales.read"))
+	ctx := utils.WithPrincipal(context.Background(), principalWith("report.sales.read"))
 	summary, err := svc.GetSalesSummary(ctx)
 	if err != nil {
 		t.Fatalf("GetSalesSummary: %v", err)
@@ -458,7 +458,7 @@ func TestAverageOrderValueNegativeNetViaService(t *testing.T) {
 		GrossSales: 1000, Refunds: 1500, RefundCount: 2, OrderCount: 3,
 	}
 
-	ctx := auth.WithPrincipal(context.Background(), principalWith("report.sales.read"))
+	ctx := utils.WithPrincipal(context.Background(), principalWith("report.sales.read"))
 	summary, err := svc.GetSalesSummary(ctx)
 	if err != nil {
 		t.Fatalf("GetSalesSummary: %v", err)
@@ -484,7 +484,7 @@ func TestThirtyDayCalendarWindow(t *testing.T) {
 	wantStart30 := todayStart.AddDate(0, 0, -29)
 	wantTomorrow := todayStart.AddDate(0, 0, 1)
 
-	ctx := auth.WithPrincipal(context.Background(), principalWith("report.sales.read"))
+	ctx := utils.WithPrincipal(context.Background(), principalWith("report.sales.read"))
 	if _, err := svc.GetSalesSummary(ctx); err != nil {
 		t.Fatalf("GetSalesSummary: %v", err)
 	}

@@ -9,7 +9,7 @@ import (
 	"context"
 
 	"github.com/james5635/coffee/backend/graphql/model"
-	"github.com/james5635/coffee/backend/utils/auth"
+	"github.com/james5635/coffee/backend/utils"
 )
 
 // Login is the resolver for the login field.
@@ -25,7 +25,7 @@ func (r *mutationResolver) Login(ctx context.Context, email string, password str
 // taken from the request context (populated by the auth middleware from the
 // refresh-token cookie) rather than a GraphQL argument.
 func (r *mutationResolver) RefreshToken(ctx context.Context) (*model.AuthPayload, error) {
-	refreshToken, _ := auth.RefreshTokenFromContext(ctx)
+	refreshToken, _ := utils.RefreshTokenFromContext(ctx)
 	pair, err := r.Auth.Refresh(ctx, refreshToken)
 	if err != nil {
 		return nil, err
@@ -37,7 +37,7 @@ func (r *mutationResolver) RefreshToken(ctx context.Context) (*model.AuthPayload
 // the request context; logout is idempotent for unknown or already-revoked
 // tokens.
 func (r *mutationResolver) Logout(ctx context.Context) (bool, error) {
-	refreshToken, _ := auth.RefreshTokenFromContext(ctx)
+	refreshToken, _ := utils.RefreshTokenFromContext(ctx)
 	if err := r.Auth.Logout(ctx, refreshToken); err != nil {
 		return false, err
 	}

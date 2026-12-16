@@ -12,7 +12,7 @@ import (
 
 	"github.com/james5635/coffee/backend/db"
 	"github.com/james5635/coffee/backend/repository"
-	"github.com/james5635/coffee/backend/utils/auth"
+	"github.com/james5635/coffee/backend/utils"
 )
 
 const testPassword = "secret-password"
@@ -194,7 +194,7 @@ func TestLoginIssuesPairAndPersistsHashedRefreshToken(t *testing.T) {
 		t.Fatalf("Login ExpiresIn = %d, want %d", pair.ExpiresIn, 15*60)
 	}
 
-	userID, err := auth.VerifyAccessToken("test-secret", "coffee-test", "coffee-test", pair.AccessToken)
+	userID, err := utils.VerifyAccessToken("test-secret", "coffee-test", "coffee-test", pair.AccessToken)
 	if err != nil {
 		t.Fatalf("access token does not verify: %v", err)
 	}
@@ -205,7 +205,7 @@ func TestLoginIssuesPairAndPersistsHashedRefreshToken(t *testing.T) {
 	repo.mu.Lock()
 	var stored *db.RefreshToken
 	for _, token := range repo.tokens {
-		if token.UserID == 1 && token.TokenHash == auth.HashRefreshToken(pair.RefreshToken) && !token.RevokedAt.Valid {
+		if token.UserID == 1 && token.TokenHash == utils.HashRefreshToken(pair.RefreshToken) && !token.RevokedAt.Valid {
 			stored = &token
 		}
 	}
@@ -274,10 +274,10 @@ func TestRefreshRotatesToken(t *testing.T) {
 	var oldToken, newToken *db.RefreshToken
 	for _, token := range repo.tokens {
 		if token.UserID == 1 {
-			if token.TokenHash == auth.HashRefreshToken(first.RefreshToken) {
+			if token.TokenHash == utils.HashRefreshToken(first.RefreshToken) {
 				oldToken = &token
 			}
-			if token.TokenHash == auth.HashRefreshToken(second.RefreshToken) {
+			if token.TokenHash == utils.HashRefreshToken(second.RefreshToken) {
 				newToken = &token
 			}
 		}
@@ -298,7 +298,7 @@ func TestRefreshRotatesToken(t *testing.T) {
 		t.Fatalf("Refresh revoked token: expected %v, got %v", ErrInvalidRefreshToken, err)
 	}
 
-	userID, err := auth.VerifyAccessToken("test-secret", "coffee-test", "coffee-test", second.AccessToken)
+	userID, err := utils.VerifyAccessToken("test-secret", "coffee-test", "coffee-test", second.AccessToken)
 	if err != nil || userID != 1 {
 		t.Fatalf("rotated access token subject = %d (%v), want 1", userID, err)
 	}
@@ -417,7 +417,7 @@ func TestAuthenticateRejectsExpiredToken(t *testing.T) {
 	repo := newFakeAuthRepository()
 	svc := newAuthService(t, repo)
 
-	expiredToken, err := auth.SignAccessTokenWithTTL("test-secret", "coffee-test", "coffee-test", 1, nil, nil, -time.Second)
+	expiredToken, err := utils.SignAccessTokenWithTTL("test-secret", "coffee-test", "coffee-test", 1, nil, nil, -time.Second)
 	if err != nil {
 		t.Fatalf("SignAccessTokenWithTTL: %v", err)
 	}
@@ -429,7 +429,7 @@ func TestAuthenticateRejectsExpiredToken(t *testing.T) {
 
 func TestViewerReturnsCurrentUserProfile(t *testing.T) {
 	svc := newAuthService(t, newFakeAuthRepository())
-	ctx := auth.WithPrincipal(context.Background(), auth.NewPrincipal(1, []string{"owner_admin"}, []string{"menu.read"}))
+	ctx := utils.WithPrincipal(context.Background(), utils.NewPrincipal(1, []string{"owner_admin"}, []string{"menu.read"}))
 
 	viewer, err := svc.Viewer(ctx)
 	if err != nil {

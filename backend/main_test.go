@@ -12,13 +12,13 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/james5635/coffee/backend/graphql/resolver"
 	"github.com/james5635/coffee/backend/service"
-	"github.com/james5635/coffee/backend/utils/auth"
+	"github.com/james5635/coffee/backend/utils"
 	"log/slog"
 )
 
 // stubAuthService is a test double for service.AuthService.
 type stubAuthService struct {
-	authenticatePrincipal auth.Principal
+	authenticatePrincipal utils.Principal
 	authenticateErr       error
 	loginPair             service.TokenPair
 	loginErr              error
@@ -39,7 +39,7 @@ func (s *stubAuthService) Logout(ctx context.Context, refreshToken string) error
 	return s.logoutErr
 }
 
-func (s *stubAuthService) Authenticate(ctx context.Context, token string) (auth.Principal, error) {
+func (s *stubAuthService) Authenticate(ctx context.Context, token string) (utils.Principal, error) {
 	return s.authenticatePrincipal, s.authenticateErr
 }
 
@@ -69,13 +69,13 @@ func TestBearerMiddlewareNoTokenProceedsAnonymously(t *testing.T) {
 	if c.IsAborted() {
 		t.Errorf("middleware aborted without a bearer token")
 	}
-	if _, ok := auth.PrincipalFromContext(c.Request.Context()); ok {
+	if _, ok := utils.PrincipalFromContext(c.Request.Context()); ok {
 		t.Errorf("expected anonymous principal without a bearer token")
 	}
 }
 
 func TestBearerMiddlewareValidTokenSetsPrincipal(t *testing.T) {
-	principal := auth.NewPrincipal(1, []string{"owner"}, []string{"order.manage"})
+	principal := utils.NewPrincipal(1, []string{"owner"}, []string{"order.manage"})
 	svc := &stubAuthService{authenticatePrincipal: principal}
 	mw := bearerMiddleware(svc, testLogger())
 	req := httptest.NewRequest("POST", "/query", nil)
@@ -87,7 +87,7 @@ func TestBearerMiddlewareValidTokenSetsPrincipal(t *testing.T) {
 	if c.IsAborted() {
 		t.Errorf("middleware aborted for a valid bearer token")
 	}
-	got, ok := auth.PrincipalFromContext(c.Request.Context())
+	got, ok := utils.PrincipalFromContext(c.Request.Context())
 	if !ok {
 		t.Fatalf("expected principal in context")
 	}
@@ -148,7 +148,7 @@ func TestBearerMiddlewareNonBearerHeaderProceedsAnonymously(t *testing.T) {
 	if c.IsAborted() {
 		t.Errorf("middleware aborted for a non-bearer authorization header")
 	}
-	if _, ok := auth.PrincipalFromContext(c.Request.Context()); ok {
+	if _, ok := utils.PrincipalFromContext(c.Request.Context()); ok {
 		t.Errorf("expected anonymous principal for a non-bearer header")
 	}
 }
@@ -162,7 +162,7 @@ func TestBearerMiddlewareRefreshCookieStoredInContext(t *testing.T) {
 
 	mw(c)
 
-	got, ok := auth.RefreshTokenFromContext(c.Request.Context())
+	got, ok := utils.RefreshTokenFromContext(c.Request.Context())
 	if !ok {
 		t.Fatalf("expected refresh token in context from cookie")
 	}
@@ -391,10 +391,10 @@ func TestBearerMiddlewareExpiredWithRefreshCookieProceedsAnonymously(t *testing.
 	if c.Writer.Status() == http.StatusUnauthorized {
 		t.Errorf("status = %d, expected not 401 (request proceeded anonymously)", c.Writer.Status())
 	}
-	if _, ok := auth.PrincipalFromContext(c.Request.Context()); ok {
+	if _, ok := utils.PrincipalFromContext(c.Request.Context()); ok {
 		t.Errorf("expected anonymous principal (no user) for expired token")
 	}
-	got, ok := auth.RefreshTokenFromContext(c.Request.Context())
+	got, ok := utils.RefreshTokenFromContext(c.Request.Context())
 	if !ok {
 		t.Fatalf("expected refresh token in context from cookie")
 	}

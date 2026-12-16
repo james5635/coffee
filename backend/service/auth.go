@@ -11,7 +11,7 @@ import (
 
 	"github.com/james5635/coffee/backend/db"
 	"github.com/james5635/coffee/backend/repository"
-	"github.com/james5635/coffee/backend/utils/auth"
+	"github.com/james5635/coffee/backend/utils"
 )
 
 const (
@@ -20,7 +20,7 @@ const (
 	// Max-Age from a single source of truth instead of a second hardcoded value.
 	RefreshTokenTTL = 30 * 24 * time.Hour
 	// accessTokenExpiresIn is the access token lifetime in seconds (15 minutes),
-	// matching auth.AccessTokenTTL in the token helpers.
+	// matching utils.AccessTokenTTL in the token helpers.
 	accessTokenExpiresIn = 15 * 60
 )
 
@@ -45,7 +45,7 @@ type AuthService interface {
 	Login(ctx context.Context, email, password string) (TokenPair, error)
 	Refresh(ctx context.Context, refreshToken string) (TokenPair, error)
 	Logout(ctx context.Context, refreshToken string) error
-	Authenticate(ctx context.Context, accessToken string) (auth.Principal, error)
+	Authenticate(ctx context.Context, accessToken string) (utils.Principal, error)
 	Viewer(ctx context.Context) (Viewer, error)
 }
 
@@ -93,15 +93,15 @@ func (s *authService) Refresh(ctx context.Context, refreshToken string) (TokenPa
 	if err != nil {
 		return TokenPair{}, err
 	}
-	accessToken, err := auth.SignAccessToken(s.secret, s.issuer, s.audience, user.ID, roleNames, permissionCodes)
+	accessToken, err := utils.SignAccessToken(s.secret, s.issuer, s.audience, user.ID, roleNames, permissionCodes)
 	if err != nil {
 		return TokenPair{}, fmt.Errorf("sign access token: %w", err)
 	}
-	rawToken, err := auth.GenerateRefreshToken()
+	rawToken, err := utils.GenerateRefreshToken()
 	if err != nil {
 		return TokenPair{}, fmt.Errorf("generate refresh token: %w", err)
 	}
-	tokenHash := auth.HashRefreshToken(rawToken)
+	tokenHash := utils.HashRefreshToken(rawToken)
 	expiresAt := time.Now().Add(RefreshTokenTTL)
 	// Revoke the presented token and insert the rotated token atomically. If
 	// either operation fails the transaction rolls back, so the user is never
@@ -132,23 +132,23 @@ func (s *authService) Logout(ctx context.Context, refreshToken string) error {
 	return s.repository.RevokeRefreshToken(ctx, token.ID)
 }
 
-func (s *authService) Authenticate(ctx context.Context, accessToken string) (auth.Principal, error) {
-	userID, err := auth.VerifyAccessToken(s.secret, s.issuer, s.audience, accessToken)
+func (s *authService) Authenticate(ctx context.Context, accessToken string) (utils.Principal, error) {
+	userID, err := utils.VerifyAccessToken(s.secret, s.issuer, s.audience, accessToken)
 	if err != nil {
-		if errors.Is(err, auth.ErrExpired) {
-			return auth.Principal{}, ErrTokenExpired
+		if errors.Is(err, utils.ErrExpired) {
+			return utils.Principal{}, ErrTokenExpired
 		}
-		return auth.Principal{}, ErrUnauthenticated
+		return utils.Principal{}, ErrUnauthenticated
 	}
 	user, err := s.loadActiveUser(ctx, userID)
 	if err != nil {
-		return auth.Principal{}, err
+		return utils.Principal{}, err
 	}
 	roleNames, permissionCodes, err := s.loadRoleNamesAndPermissionCodes(ctx, user.ID)
 	if err != nil {
-		return auth.Principal{}, err
+		return utils.Principal{}, err
 	}
-	return auth.NewPrincipal(user.ID, roleNames, permissionCodes), nil
+	return utils.NewPrincipal(user.ID, roleNames, permissionCodes), nil
 }
 
 // Viewer returns the authenticated principal's profile. Anonymous callers
@@ -179,15 +179,15 @@ func (s *authService) issueTokenPair(ctx context.Context, user db.User) (TokenPa
 	if err != nil {
 		return TokenPair{}, err
 	}
-	accessToken, err := auth.SignAccessToken(s.secret, s.issuer, s.audience, user.ID, roleNames, permissionCodes)
+	accessToken, err := utils.SignAccessToken(s.secret, s.issuer, s.audience, user.ID, roleNames, permissionCodes)
 	if err != nil {
 		return TokenPair{}, fmt.Errorf("sign access token: %w", err)
 	}
-	rawToken, err := auth.GenerateRefreshToken()
+	rawToken, err := utils.GenerateRefreshToken()
 	if err != nil {
 		return TokenPair{}, fmt.Errorf("generate refresh token: %w", err)
 	}
-	tokenHash := auth.HashRefreshToken(rawToken)
+	tokenHash := utils.HashRefreshToken(rawToken)
 	expiresAt := time.Now().Add(RefreshTokenTTL)
 	if _, err := s.repository.InsertRefreshToken(ctx, tokenHash, user.ID, expiresAt); err != nil {
 		return TokenPair{}, fmt.Errorf("insert refresh token: %w", err)
@@ -218,7 +218,7 @@ func (s *authService) loadActiveUser(ctx context.Context, userID int64) (db.User
 // findRefreshToken looks up a raw refresh token by its hash and rejects
 // missing, revoked and expired tokens with ErrInvalidRefreshToken.
 func (s *authService) findRefreshToken(ctx context.Context, refreshToken string) (db.RefreshToken, error) {
-	tokenHash := auth.HashRefreshToken(refreshToken)
+	tokenHash := utils.HashRefreshToken(refreshToken)
 	token, err := s.repository.GetRefreshTokenByHash(ctx, tokenHash)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
