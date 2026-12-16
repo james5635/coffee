@@ -17,8 +17,9 @@ tasks:
 
   dev:
     desc: Start the frontend and backend
-    cmds:
-      - task --parallel backend:dev frontend:dev
+    deps:
+      - backend:dev
+      - frontend:dev
 
   install:
     desc: Install frontend and backend dependencies
@@ -110,7 +111,8 @@ tasks:
   build:
     desc: Build the frontend and backend
     cmds:
-      - task --parallel backend:build frontend:build
+      - task: backend:build
+      - task: frontend:build
 
   clean:
     desc: Remove build outputs (Go binary, frontend dist, Angular cache)
@@ -127,12 +129,16 @@ tasks:
   test:
     desc: Run the frontend and backend test suites
     cmds:
-      - task --parallel backend:test frontend:test
+      - task: backend:test
+      - task: frontend:test
   check:
     cmds:
-      - task --parallel backend:check frontend:check
+      - task: backend:check
+      - task: frontend:check
 
   verify:
     cmds:
-      - task check test build
+      - task: check 
+      - task: test 
+      - task: build
  
