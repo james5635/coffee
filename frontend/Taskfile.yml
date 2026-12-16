@@ -13,4 +13,11 @@ tasks:
     desc: Install frontend dependencies
     cmds:
       - npm install
-
+  test:
+    desc: Run the frontend test suite
+    cmds:
+      - npm test
+  check:
+    desc: Run the frontend type checker
+    cmds:
+      - npm run typecheck

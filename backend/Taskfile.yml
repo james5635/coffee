@@ -18,3 +18,10 @@ tasks:
     desc: Generate Go database code from SQL queries and schema
     cmds:
       - sqlc generate
+  test:
+    desc: Run the backend test suite
+    cmds:
+      - go test ./...
+  check:
+    cmds:
+      - go vet ./...

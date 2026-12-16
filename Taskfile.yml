@@ -124,36 +124,15 @@ tasks:
       - git config core.hooksPath .githooks
       - echo "Git hooks installed (.githooks). pre-push runs 'task verify'; skip with --no-verify."
 
-  backend-test:
-    desc: Run the backend test suite
-    dir: backend
+  test:
+    desc: Run the frontend and backend test suites
     cmds:
-      - go test ./...
-
-  frontend-test:
-    desc: Run the frontend test suite
-    dir: frontend
+      - task --parallel backend:test frontend:test
+  check:
     cmds:
-      - npm test
+      - task --parallel backend:check frontend:check
 
   verify:
-    desc: Verify the backend and frontend (tests, build, codegen freshness)
     cmds:
-      - task verify:backend
-      - task verify:frontend
-
-  verify:backend:
-    desc: Verify the backend (tests and build)
-    dir: backend
-    cmds:
-      - go test ./...
-      - go build ./...
-
-  verify:frontend:
-    desc: Verify the frontend (tests, build, codegen freshness)
-    dir: frontend
-    cmds:
-      - npm test
-      - npm run build
-      - npm run codegen:check
-
+      - task check test build
+ 

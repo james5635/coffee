@@ -8,6 +8,7 @@
     "watch": "ng build --watch --configuration development",
     "pretest": "npm run codegen:check",
     "test": "ng test --watch=false",
+    "typecheck": "tsc --noEmit",
     "codegen": "graphql-codegen --config codegen.ts",
     "codegen:watch": "graphql-codegen --config codegen.ts --watch",
     "codegen:check": "graphql-codegen --config codegen.ts --check",

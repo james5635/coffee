@@ -34,7 +34,7 @@ Every implementation ships with tests in the same change. There is no "tests lat
 ## Verification
 
 - Run `task verify` only when the change can affect shipped behavior, or when you are about to declare a non-trivial change done or push it.
-- While iterating, run the focused tests instead: `task backend-test`, `task frontend-test`, or a single test file (e.g. `cd backend && go test ./service -run TestName`).
+- While iterating, run the focused tests instead: `task backend:test`, `task frontend:test`, or a single test file (e.g. `cd backend && go test ./service -run TestName`).
 
 ## Safety
 
