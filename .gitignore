@@ -5,4 +5,7 @@
 /docs/superpowers
 .impeccable
 .opencode
-.superpowers/.env
+.superpowers
+
+# Local environment (copy from .env.example)
+/.env
