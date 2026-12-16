@@ -2,49 +2,55 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/james5635/coffee/backend/db"
 	"github.com/james5635/coffee/backend/repository"
 	"github.com/james5635/coffee/backend/utils/auth"
 )
 
 type orderService struct{ repository repository.OrderRepository }
 
-func NewOrderService(repository repository.OrderRepository) OrderService {
-	return &orderService{repository: repository}
+func NewOrderService(repo repository.OrderRepository) OrderService {
+	return &orderService{repository: repo}
 }
 
 type pricedLine struct {
-	product   repository.Product
+	product   db.GetSellableProductRow
 	quantity  int32
-	lineTotal repository.Money
-	modifiers []repository.OrderItemModifier
+	lineTotal Money
+	modifiers []db.OrderItemModifier
 	note      string
 }
 
-func (s *orderService) PlaceOrder(ctx context.Context, input repository.PlaceOrderInput) (repository.Order, error) {
+func (s *orderService) PlaceOrder(ctx context.Context, input PlaceOrderInput) (OrderView, error) {
 	if len(input.Items) == 0 {
-		return repository.Order{}, fmt.Errorf("%w: order must contain at least one item", ErrInvalidInput)
+		return OrderView{}, fmt.Errorf("%w: order must contain at least one item", ErrInvalidInput)
 	}
 	if !validOrderType(input.OrderType) {
-		return repository.Order{}, fmt.Errorf("%w: unsupported order type", ErrInvalidInput)
+		return OrderView{}, fmt.Errorf("%w: unsupported order type", ErrInvalidInput)
 	}
 	principal, authenticated := auth.PrincipalFromContext(ctx)
 	if authenticated {
 		if err := requirePermission(principal, "order.create"); err != nil {
-			return repository.Order{}, err
+			return OrderView{}, err
 		}
 	}
 
-	var created repository.Order
+	var created OrderView
 	err := s.repository.WithinOrderTx(ctx, func(tx repository.OrderTx) error {
 		settings, err := tx.GetShopSettings(ctx)
 		if err != nil {
 			return fmt.Errorf("get shop settings: %w", err)
 		}
-		var customer *repository.Customer
+		taxRate, err := ParseTaxRate(settings.TaxRate)
+		if err != nil {
+			return err
+		}
+		var customer *db.Customer
 		if authenticated && principal.HasRole("customer") {
 			resolved, err := tx.GetOrCreateCustomer(ctx, principal.UserID)
 			if err != nil {
@@ -54,7 +60,7 @@ func (s *orderService) PlaceOrder(ctx context.Context, input repository.PlaceOrd
 		}
 
 		lines := make([]pricedLine, 0, len(input.Items))
-		var subtotal repository.Money
+		var subtotal Money
 		for _, lineInput := range input.Items {
 			if lineInput.Quantity <= 0 {
 				return fmt.Errorf("%w: item quantity must be positive", ErrInvalidInput)
@@ -66,11 +72,19 @@ func (s *orderService) PlaceOrder(ctx context.Context, input repository.PlaceOrd
 			if err != nil {
 				return fmt.Errorf("load product: %w", err)
 			}
-			modifiers, modifierTotal, err := priceModifiers(product, lineInput.ModifierIDs)
+			groupRows, err := tx.ListProductModifierGroups(ctx, product.ID)
+			if err != nil {
+				return fmt.Errorf("load product modifiers: %w", err)
+			}
+			modifiers, modifierTotal, err := priceModifiers(modifierGroupsFromRows(groupRows), lineInput.ModifierIDs)
 			if err != nil {
 				return err
 			}
-			unitTotal, err := addMoney(product.Price, modifierTotal)
+			unitPrice, err := ParseMoney(product.Price)
+			if err != nil {
+				return err
+			}
+			unitTotal, err := addMoney(unitPrice, modifierTotal)
 			if err != nil || unitTotal < 0 {
 				return fmt.Errorf("%w: item price is out of range", ErrInvalidInput)
 			}
@@ -88,7 +102,7 @@ func (s *orderService) PlaceOrder(ctx context.Context, input repository.PlaceOrd
 			})
 		}
 
-		tax, err := calculateTax(subtotal, settings.TaxRate)
+		tax, err := calculateTax(subtotal, taxRate)
 		if err != nil {
 			return err
 		}
@@ -96,84 +110,87 @@ func (s *orderService) PlaceOrder(ctx context.Context, input repository.PlaceOrd
 		if err != nil {
 			return err
 		}
-		order := repository.Order{
-			Type: input.OrderType, Notes: strings.TrimSpace(input.Notes),
-			Subtotal: subtotal, TaxAmount: tax, Total: total, Currency: settings.Currency,
+		params := db.CreateOrderParams{
+			OrderType: input.OrderType, Notes: strings.TrimSpace(input.Notes),
+			Subtotal: FormatMoney(subtotal), TaxAmount: FormatMoney(tax),
+			Total: FormatMoney(total), Currency: settings.Currency,
 		}
 		if customer != nil {
-			order.CustomerID = int64Pointer(customer.ID)
-			order.CustomerName = stringPointer(customer.DisplayName)
-			order.CustomerEmail = customer.Email
+			params.CustomerID = nullInt64(&customer.ID)
+			params.CustomerName = nullString(&customer.DisplayName)
+			params.CustomerEmail = customer.Email
 		} else {
-			order.CustomerName = cleanedString(input.CustomerName)
-			order.CustomerEmail = cleanedString(input.CustomerEmail)
+			params.CustomerName = nullString(cleanedString(input.CustomerName))
+			params.CustomerEmail = nullString(cleanedString(input.CustomerEmail))
 		}
 		if authenticated && isStaff(principal) && !principal.HasRole("customer") {
-			order.CreatedBy = int64Pointer(principal.UserID)
+			params.CreatedBy = nullInt64(&principal.UserID)
 		}
-		created, err = tx.CreateOrder(ctx, order)
+		order, err := tx.CreateOrder(ctx, params)
 		if err != nil {
 			return fmt.Errorf("create order: %w", err)
 		}
-		created.Items = make([]repository.OrderItem, 0, len(lines))
-		created.Payments = make([]repository.Payment, 0)
+		created = OrderView{Order: order, Items: make([]OrderItemView, 0, len(lines)), Payments: make([]db.Payment, 0)}
 		for _, line := range lines {
-			item, err := tx.AddOrderItem(ctx, repository.OrderItem{
-				OrderID: created.ID, ProductID: int64Pointer(line.product.ID),
+			item, err := tx.AddOrderItem(ctx, db.AddOrderItemParams{
+				OrderID: order.ID, ProductID: nullInt64(&line.product.ID),
 				ProductName: line.product.Name, Quantity: line.quantity,
-				UnitPrice: line.product.Price, LineTotal: line.lineTotal,
+				UnitPrice: line.product.Price, LineTotal: FormatMoney(line.lineTotal),
 				SpecialInstructions: line.note,
 			})
 			if err != nil {
 				return fmt.Errorf("create order item: %w", err)
 			}
-			item.Modifiers = make([]repository.OrderItemModifier, 0, len(line.modifiers))
+			itemView := OrderItemView{OrderItem: item, Modifiers: make([]db.OrderItemModifier, 0, len(line.modifiers))}
 			for _, modifier := range line.modifiers {
 				modifier.OrderItemID = item.ID
-				saved, err := tx.AddOrderItemModifier(ctx, modifier)
+				saved, err := tx.AddOrderItemModifier(ctx, db.AddOrderItemModifierParams{
+					OrderItemID: modifier.OrderItemID, ModifierID: modifier.ModifierID,
+					ModifierName: modifier.ModifierName, PriceDelta: modifier.PriceDelta,
+				})
 				if err != nil {
 					return fmt.Errorf("create order item modifier: %w", err)
 				}
-				item.Modifiers = append(item.Modifiers, saved)
+				itemView.Modifiers = append(itemView.Modifiers, saved)
 			}
-			created.Items = append(created.Items, item)
+			created.Items = append(created.Items, itemView)
 		}
 		return nil
 	})
 	if err != nil {
-		return repository.Order{}, err
+		return OrderView{}, err
 	}
 	return created, nil
 }
 
-func (s *orderService) GetOrder(ctx context.Context, id int64) (repository.Order, error) {
+func (s *orderService) GetOrder(ctx context.Context, id int64) (OrderView, error) {
 	principal, err := principalFor(ctx)
 	if err != nil {
-		return repository.Order{}, err
+		return OrderView{}, err
 	}
-	order, err := s.repository.GetOrder(ctx, id)
+	order, err := s.loadOrder(ctx, id)
 	if err != nil {
-		return repository.Order{}, serviceRepositoryError(err)
+		return OrderView{}, serviceRepositoryError(err)
 	}
 	if principal.HasPermission("order.read.all") {
 		return redactPreparationOrder(principal, order), nil
 	}
-	if principal.HasPermission("order.read.assigned") && order.CreatedBy != nil && *order.CreatedBy == principal.UserID {
+	if principal.HasPermission("order.read.assigned") && order.CreatedBy.Valid && order.CreatedBy.Int64 == principal.UserID {
 		return redactPreparationOrder(principal, order), nil
 	}
 	if principal.HasPermission("order.read.own") {
 		customer, err := s.repository.GetCustomerByUserID(ctx, principal.UserID)
-		if err == nil && order.CustomerID != nil && *order.CustomerID == customer.ID {
+		if err == nil && order.CustomerID.Valid && order.CustomerID.Int64 == customer.ID {
 			return redactPreparationOrder(principal, order), nil
 		}
 		if err != nil && !errors.Is(err, repository.ErrNotFound) {
-			return repository.Order{}, err
+			return OrderView{}, err
 		}
 	}
-	return repository.Order{}, ErrForbidden
+	return OrderView{}, ErrForbidden
 }
 
-func (s *orderService) PreparationQueue(ctx context.Context) ([]repository.Order, error) {
+func (s *orderService) PreparationQueue(ctx context.Context) ([]OrderView, error) {
 	principal, err := principalFor(ctx)
 	if err != nil {
 		return nil, err
@@ -181,40 +198,45 @@ func (s *orderService) PreparationQueue(ctx context.Context) ([]repository.Order
 	if err := requirePermission(principal, "order.read.preparation_queue"); err != nil {
 		return nil, err
 	}
-	orders, err := s.repository.ListPreparationQueue(ctx)
+	rows, err := s.repository.ListPreparationQueue(ctx)
 	if err != nil {
 		return nil, err
 	}
-	for index := range orders {
-		orders[index] = redactPreparationOrder(principal, orders[index])
+	orders := make([]OrderView, 0, len(rows))
+	for _, row := range rows {
+		order, err := s.loadOrder(ctx, row.ID)
+		if err != nil {
+			return nil, err
+		}
+		orders = append(orders, redactPreparationOrder(principal, order))
 	}
 	return orders, nil
 }
 
-func (s *orderService) AdvanceStatus(ctx context.Context, id int64, target repository.OrderStatus) (repository.Order, error) {
+func (s *orderService) AdvanceStatus(ctx context.Context, id int64, target string) (OrderView, error) {
 	principal, err := principalFor(ctx)
 	if err != nil {
-		return repository.Order{}, err
+		return OrderView{}, err
 	}
-	var updated repository.Order
+	var updated db.Order
 	err = s.repository.WithinOrderTx(ctx, func(tx repository.OrderTx) error {
 		current, err := tx.GetOrderForUpdate(ctx, id)
 		if err != nil {
 			return serviceRepositoryError(err)
 		}
-		if target == repository.OrderCancelled {
+		if target == OrderCancelled {
 			if err := requirePermission(principal, "order.cancel"); err != nil {
 				return err
 			}
 			if principal.HasRole("customer") && !isStaff(principal) {
-				if current.Status != repository.OrderPending {
+				if current.Status != OrderPending {
 					return ErrInvalidState
 				}
 				customer, err := tx.GetCustomerByUserID(ctx, principal.UserID)
-				if err != nil || current.CustomerID == nil || *current.CustomerID != customer.ID {
+				if err != nil || !current.CustomerID.Valid || current.CustomerID.Int64 != customer.ID {
 					return ErrForbidden
 				}
-			} else if !isStaff(principal) || (current.Status != repository.OrderPending && current.Status != repository.OrderAccepted) {
+			} else if !isStaff(principal) || (current.Status != OrderPending && current.Status != OrderAccepted) {
 				return ErrInvalidState
 			}
 		} else {
@@ -235,28 +257,54 @@ func (s *orderService) AdvanceStatus(ctx context.Context, id int64, target repos
 		return err
 	})
 	if err != nil {
-		return repository.Order{}, err
+		return OrderView{}, err
 	}
-	order, err := s.repository.GetOrder(ctx, updated.ID)
+	order, err := s.loadOrder(ctx, updated.ID)
 	if err != nil {
-		return repository.Order{}, serviceRepositoryError(err)
+		return OrderView{}, serviceRepositoryError(err)
 	}
 	return redactPreparationOrder(principal, order), nil
 }
 
-func redactPreparationOrder(principal auth.Principal, order repository.Order) repository.Order {
+// loadOrder assembles an order with its items, item modifiers and payments.
+func (s *orderService) loadOrder(ctx context.Context, id int64) (OrderView, error) {
+	order, err := s.repository.GetOrder(ctx, id)
+	if err != nil {
+		return OrderView{}, err
+	}
+	items, err := s.repository.ListOrderItems(ctx, id)
+	if err != nil {
+		return OrderView{}, err
+	}
+	view := OrderView{Order: order, Items: make([]OrderItemView, 0, len(items))}
+	for _, item := range items {
+		modifierRows, err := s.repository.ListOrderItemModifiers(ctx, item.ID)
+		if err != nil {
+			return OrderView{}, err
+		}
+		view.Items = append(view.Items, OrderItemView{OrderItem: item, Modifiers: modifierRows})
+	}
+	payments, err := s.repository.ListOrderPayments(ctx, id)
+	if err != nil {
+		return OrderView{}, err
+	}
+	view.Payments = payments
+	return view, nil
+}
+
+func redactPreparationOrder(principal auth.Principal, order OrderView) OrderView {
 	preparationOnly := principal.HasPermission("order.read.preparation_queue") &&
 		!principal.HasPermission("order.read.all") &&
 		!principal.HasPermission("order.read.assigned") &&
 		!principal.HasPermission("order.read.own")
 	if preparationOnly {
-		order.CustomerEmail = nil
-		order.Payments = make([]repository.Payment, 0)
+		order.CustomerEmail = nullString(nil)
+		order.Payments = make([]db.Payment, 0)
 	}
 	return order
 }
 
-func priceModifiers(product repository.Product, selectedIDs []int64) ([]repository.OrderItemModifier, repository.Money, error) {
+func priceModifiers(groups []ModifierGroupView, selectedIDs []int64) ([]db.OrderItemModifier, Money, error) {
 	selected := make(map[int64]struct{}, len(selectedIDs))
 	for _, id := range selectedIDs {
 		if id < 1 {
@@ -267,9 +315,9 @@ func priceModifiers(product repository.Product, selectedIDs []int64) ([]reposito
 		}
 		selected[id] = struct{}{}
 	}
-	modifiers := make([]repository.OrderItemModifier, 0, len(selectedIDs))
-	var total repository.Money
-	for _, group := range product.Groups {
+	modifiers := make([]db.OrderItemModifier, 0, len(selectedIDs))
+	var total Money
+	for _, group := range groups {
 		var count int32
 		for _, option := range group.Options {
 			if _, exists := selected[option.ID]; !exists {
@@ -277,13 +325,16 @@ func priceModifiers(product repository.Product, selectedIDs []int64) ([]reposito
 			}
 			delete(selected, option.ID)
 			count++
-			var err error
-			total, err = addMoney(total, option.PriceDelta)
+			priceDelta, err := ParseMoney(option.PriceDelta)
 			if err != nil {
 				return nil, 0, err
 			}
-			modifiers = append(modifiers, repository.OrderItemModifier{
-				ModifierID: int64Pointer(option.ID), ModifierName: option.Name, PriceDelta: option.PriceDelta,
+			total, err = addMoney(total, priceDelta)
+			if err != nil {
+				return nil, 0, err
+			}
+			modifiers = append(modifiers, db.OrderItemModifier{
+				ModifierID: nullInt64(&option.ID), ModifierName: option.Name, PriceDelta: option.PriceDelta,
 			})
 		}
 		if count < group.MinSelections || count > group.MaxSelections || (group.IsRequired && count == 0) {
@@ -296,34 +347,48 @@ func priceModifiers(product repository.Product, selectedIDs []int64) ([]reposito
 	return modifiers, total, nil
 }
 
-func validOrderType(value repository.OrderType) bool {
-	return value == repository.OrderTakeaway || value == repository.OrderDineIn || value == repository.OrderDelivery
+func validOrderType(value string) bool {
+	return value == OrderTakeaway || value == OrderDineIn || value == OrderDelivery
 }
 
-func validTransition(current, target repository.OrderStatus) bool {
+func validTransition(current, target string) bool {
 	switch current {
-	case repository.OrderPending:
-		return target == repository.OrderAccepted || target == repository.OrderCancelled
-	case repository.OrderAccepted:
-		return target == repository.OrderPreparing || target == repository.OrderCancelled
-	case repository.OrderPreparing:
-		return target == repository.OrderReady
-	case repository.OrderReady:
-		return target == repository.OrderCompleted
+	case OrderPending:
+		return target == OrderAccepted || target == OrderCancelled
+	case OrderAccepted:
+		return target == OrderPreparing || target == OrderCancelled
+	case OrderPreparing:
+		return target == OrderReady
+	case OrderReady:
+		return target == OrderCompleted
 	default:
 		return false
 	}
 }
 
-func validBaristaTransition(current, target repository.OrderStatus) bool {
-	return (current == repository.OrderAccepted && target == repository.OrderPreparing) ||
-		(current == repository.OrderPreparing && target == repository.OrderReady) ||
-		(current == repository.OrderReady && target == repository.OrderCompleted)
+func validBaristaTransition(current, target string) bool {
+	return (current == OrderAccepted && target == OrderPreparing) ||
+		(current == OrderPreparing && target == OrderReady) ||
+		(current == OrderReady && target == OrderCompleted)
 }
 
 func int64Pointer(value int64) *int64 { return &value }
 
 func stringPointer(value string) *string { return &value }
+
+func nullInt64(value *int64) sql.NullInt64 {
+	if value == nil {
+		return sql.NullInt64{}
+	}
+	return sql.NullInt64{Int64: *value, Valid: true}
+}
+
+func nullString(value *string) sql.NullString {
+	if value == nil {
+		return sql.NullString{}
+	}
+	return sql.NullString{String: *value, Valid: true}
+}
 
 func cleanedString(value *string) *string {
 	if value == nil {

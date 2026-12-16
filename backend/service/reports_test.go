@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/james5635/coffee/backend/repository"
+	"database/sql"
+
+	"github.com/james5635/coffee/backend/db"
 	"github.com/james5635/coffee/backend/utils/auth"
 )
 
@@ -15,81 +17,90 @@ import (
 // fakeAuthRepository pattern (maps + mutex + ctx).
 type fakeReportsRepository struct {
 	mu            sync.Mutex
-	settings      repository.ShopSettings
-	periodTotals  map[[2]int64]repository.PeriodTotals
-	trendRows     []repository.DayPoint
-	hourRows      []repository.HourPoint
-	splitRows     []repository.PaymentMethodPoint
-	refundTotals  map[[2]int64]repository.RefundTotals
-	recentRefunds []repository.RefundLine
-	topItems      []repository.TopItem
+	settings      db.ShopSetting
+	periodTotals  map[[2]int64]PeriodTotals
+	trendRows     []DayPoint
+	hourRows      []HourPoint
+	splitRows     []PaymentMethodPoint
+	refundTotals  map[[2]int64]RefundTotals
+	recentRefunds []RefundLine
+	topItems      []TopItem
 	err           error
 
 	// captured args, used to pin the service's window arguments.
-	lastTopStart, lastTopEnd time.Time
-	lastTopLimit             int
-	lastHourStart, lastHourEnd time.Time
-	lastHourTZ                 string
+	lastTopStart, lastTopEnd       time.Time
+	lastTopLimit                  int32
+	lastHourStart, lastHourEnd    time.Time
+	lastHourTZ                    string
 	lastRefundStart, lastRefundEnd time.Time
 	lastSplitStart, lastSplitEnd   time.Time
 }
 
 func newFakeReportsRepository() *fakeReportsRepository {
 	return &fakeReportsRepository{
-		settings: repository.ShopSettings{
+		settings: db.ShopSetting{
 			Currency: "USD",
 			Timezone: "Europe/Berlin",
+			TaxRate:  "0.00000",
 		},
-		periodTotals: make(map[[2]int64]repository.PeriodTotals),
-		refundTotals: make(map[[2]int64]repository.RefundTotals),
+		periodTotals: make(map[[2]int64]PeriodTotals),
+		refundTotals: make(map[[2]int64]RefundTotals),
 	}
 }
 
 func keyFor(start, end time.Time) [2]int64 { return [2]int64{start.Unix(), end.Unix()} }
 
-func (f *fakeReportsRepository) GetShopSettings(ctx context.Context) (repository.ShopSettings, error) {
+func (f *fakeReportsRepository) GetShopSettings(ctx context.Context) (db.ShopSetting, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.settings, f.err
 }
 
-func (f *fakeReportsRepository) PeriodTotals(ctx context.Context, start, end time.Time) (repository.PeriodTotals, error) {
+func (f *fakeReportsRepository) PeriodTotals(ctx context.Context, start, end time.Time) (db.PeriodTotalsRow, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
-		return repository.PeriodTotals{}, f.err
+		return db.PeriodTotalsRow{}, f.err
 	}
-	if v, ok := f.periodTotals[keyFor(start, end)]; ok {
-		return v, nil
-	}
-	return repository.PeriodTotals{}, nil
+	v := f.periodTotals[keyFor(start, end)]
+	return db.PeriodTotalsRow{
+		Gross: FormatMoney(v.GrossSales), Refunds: FormatMoney(v.Refunds),
+		RefundCount: int32(v.RefundCount),
+	}, nil
 }
 
-func (f *fakeReportsRepository) SalesTrend(ctx context.Context, tzName string, days int) ([]repository.DayPoint, error) {
+func (f *fakeReportsRepository) PeriodOrderCount(ctx context.Context, start, end time.Time) (int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return int64(f.periodTotals[keyFor(start, end)].OrderCount), nil
+}
+
+func (f *fakeReportsRepository) SalesTrend(ctx context.Context, tzName string, days int32) ([]db.SalesTrendRow, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
 		return nil, f.err
 	}
-	if f.trendRows != nil {
-		out := make([]repository.DayPoint, len(f.trendRows))
-		copy(out, f.trendRows)
-		return out, nil
+	out := make([]db.SalesTrendRow, 0, len(f.trendRows))
+	for _, row := range f.trendRows {
+		out = append(out, db.SalesTrendRow{Day: row.Day, NetSales: FormatMoney(row.NetSales), OrderCount: int32(row.OrderCount)})
 	}
-	return make([]repository.DayPoint, days), nil
+	return out, nil
 }
 
-func (f *fakeReportsRepository) TopItems(ctx context.Context, start, end time.Time, limit int) ([]repository.TopItem, error) {
+func (f *fakeReportsRepository) TopItems(ctx context.Context, start, end time.Time, limit int32) ([]db.TopItemsRow, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.lastTopStart, f.lastTopEnd = start, end
 	f.lastTopLimit = limit
-	out := make([]repository.TopItem, len(f.topItems))
-	copy(out, f.topItems)
+	out := make([]db.TopItemsRow, 0, len(f.topItems))
+	for _, row := range f.topItems {
+		out = append(out, db.TopItemsRow{ProductName: row.ProductName, Quantity: int32(row.Quantity), Revenue: FormatMoney(row.Revenue)})
+	}
 	return out, nil
 }
 
-func (f *fakeReportsRepository) HourlyOrderCounts(ctx context.Context, start, end time.Time, tzName string) ([]repository.HourPoint, error) {
+func (f *fakeReportsRepository) HourlyOrderCounts(ctx context.Context, start, end time.Time, tzName string) ([]db.HourlyOrderCountsRow, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.lastHourStart, f.lastHourEnd = start, end
@@ -97,38 +108,45 @@ func (f *fakeReportsRepository) HourlyOrderCounts(ctx context.Context, start, en
 	if f.err != nil {
 		return nil, f.err
 	}
-	out := make([]repository.HourPoint, len(f.hourRows))
-	copy(out, f.hourRows)
+	out := make([]db.HourlyOrderCountsRow, 0, len(f.hourRows))
+	for _, row := range f.hourRows {
+		out = append(out, db.HourlyOrderCountsRow{Hour: int32(row.Hour), OrderCount: int32(row.OrderCount)})
+	}
 	return out, nil
 }
 
-func (f *fakeReportsRepository) PaymentMethodTotals(ctx context.Context, start, end time.Time) ([]repository.PaymentMethodPoint, error) {
+func (f *fakeReportsRepository) PaymentMethodTotals(ctx context.Context, start, end time.Time) ([]db.PaymentMethodTotalsRow, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.lastSplitStart, f.lastSplitEnd = start, end
-	out := make([]repository.PaymentMethodPoint, len(f.splitRows))
-	copy(out, f.splitRows)
+	out := make([]db.PaymentMethodTotalsRow, 0, len(f.splitRows))
+	for _, row := range f.splitRows {
+		out = append(out, db.PaymentMethodTotalsRow{Method: row.Method, Count: int32(row.Count), Amount: FormatMoney(row.Amount)})
+	}
 	return out, nil
 }
 
-func (f *fakeReportsRepository) RefundTotals(ctx context.Context, start, end time.Time) (repository.RefundTotals, error) {
+func (f *fakeReportsRepository) RefundTotals(ctx context.Context, start, end time.Time) (db.RefundTotalsRow, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.lastRefundStart, f.lastRefundEnd = start, end
 	if f.err != nil {
-		return repository.RefundTotals{}, f.err
+		return db.RefundTotalsRow{}, f.err
 	}
-	if v, ok := f.refundTotals[keyFor(start, end)]; ok {
-		return v, nil
-	}
-	return repository.RefundTotals{}, nil
+	v := f.refundTotals[keyFor(start, end)]
+	return db.RefundTotalsRow{Count: int32(v.Count), Total: FormatMoney(v.Total)}, nil
 }
 
-func (f *fakeReportsRepository) RecentRefunds(ctx context.Context, limit int) ([]repository.RefundLine, error) {
+func (f *fakeReportsRepository) RecentRefunds(ctx context.Context, limit int32) ([]db.RecentRefundsRow, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	out := make([]repository.RefundLine, len(f.recentRefunds))
-	copy(out, f.recentRefunds)
+	out := make([]db.RecentRefundsRow, 0, len(f.recentRefunds))
+	for _, row := range f.recentRefunds {
+		out = append(out, db.RecentRefundsRow{
+			OrderNumber: sql.NullInt64{Int64: row.OrderNumber, Valid: row.OrderNumber != 0},
+			Amount:      FormatMoney(row.Amount), CreatedAt: row.CreatedAt,
+		})
+	}
 	return out, nil
 }
 
@@ -181,13 +199,13 @@ func TestNetSalesSubtractsRefunds(t *testing.T) {
 	todayStart := time.Date(2026, 11, 3, 0, 0, 0, 0, berlin)
 	tomorrowStart := todayStart.Add(24 * time.Hour)
 	// today window (Berlin tz): gross 10000¢, refunds 2500¢ ⇒ net 7500¢
-	repo.periodTotals[keyFor(todayStart, tomorrowStart)] = repository.PeriodTotals{
+	repo.periodTotals[keyFor(todayStart, tomorrowStart)] = PeriodTotals{
 		GrossSales: 10000, Refunds: 2500, RefundCount: 1, OrderCount: 3,
 	}
 	// yesterday window unaffected by today's refunds
 	yesterdayStart := todayStart.Add(-24 * time.Hour)
 	yesterdayEnd := todayStart
-	repo.periodTotals[keyFor(yesterdayStart, yesterdayEnd)] = repository.PeriodTotals{
+	repo.periodTotals[keyFor(yesterdayStart, yesterdayEnd)] = PeriodTotals{
 		GrossSales: 4000, Refunds: 0, RefundCount: 0, OrderCount: 2,
 	}
 
@@ -219,7 +237,7 @@ func TestAverageOrderValueHalfUp(t *testing.T) {
 	todayStart := time.Date(2026, 11, 3, 0, 0, 0, 0, berlin)
 	tomorrow := todayStart.Add(24 * time.Hour)
 	// net 350¢ ÷ 3 orders ⇒ 117¢ (half-up: 116.66→117)
-	repo.periodTotals[keyFor(todayStart, tomorrow)] = repository.PeriodTotals{
+	repo.periodTotals[keyFor(todayStart, tomorrow)] = PeriodTotals{
 		GrossSales: 1000, Refunds: 650, RefundCount: 1, OrderCount: 3,
 	}
 
@@ -233,7 +251,7 @@ func TestAverageOrderValueHalfUp(t *testing.T) {
 	}
 
 	// zero orders ⇒ 0¢
-	repo.periodTotals[keyFor(todayStart, tomorrow)] = repository.PeriodTotals{
+	repo.periodTotals[keyFor(todayStart, tomorrow)] = PeriodTotals{
 		GrossSales: 0, Refunds: 0, RefundCount: 0, OrderCount: 0,
 	}
 	summary, err = svc.GetSalesSummary(ctx)
@@ -257,7 +275,7 @@ func TestTimezoneBucketingRespected(t *testing.T) {
 	// Payment at 2026-11-02T00:30+02:00 = 2026-11-01T22:30 UTC.
 	// November Berlin is CET (UTC+1), so that's 2026-11-01T23:30 Berlin,
 	// i.e. day 2026-11-01, NOT UTC day 2026-11-02.
-	repo.trendRows = []repository.DayPoint{
+	repo.trendRows = []DayPoint{
 		{Day: "2026-11-01", NetSales: 5000, OrderCount: 2},
 		{Day: "2026-11-02", NetSales: 0, OrderCount: 0},
 		{Day: "2026-11-03", NetSales: 7000, OrderCount: 4},
@@ -315,9 +333,9 @@ func TestHoursAllZeroFill(t *testing.T) {
 
 func TestTopItemsPopulated(t *testing.T) {
 	repo := newFakeReportsRepository()
-	repo.topItems = []repository.TopItem{
-		{ProductName: "Latte", Quantity: 10, Revenue: repository.Money(4500)},
-		{ProductName: "Cappuccino", Quantity: 5, Revenue: repository.Money(2000)},
+	repo.topItems = []TopItem{
+		{ProductName: "Latte", Quantity: 10, Revenue: Money(4500)},
+		{ProductName: "Cappuccino", Quantity: 5, Revenue: Money(2000)},
 	}
 	svc := NewReportService(repo)
 
@@ -358,7 +376,7 @@ func TestTopItemsPopulated(t *testing.T) {
 
 func TestHoursTrailingSevenDaysWindow(t *testing.T) {
 	repo := newFakeReportsRepository()
-	repo.hourRows = []repository.HourPoint{
+	repo.hourRows = []HourPoint{
 		{Hour: 10, OrderCount: 4},
 		{Hour: 11, OrderCount: 7},
 	}
@@ -403,19 +421,19 @@ func TestHoursTrailingSevenDaysWindow(t *testing.T) {
 
 func TestAverageOrderValueSignAware(t *testing.T) {
 	// positive half-up
-	if got := averageOrderValue(repository.Money(350), 3); got != 117 {
+	if got := averageOrderValue(Money(350), 3); got != 117 {
 		t.Fatalf("averageOrderValue(350, 3) = %d, want 117", got)
 	}
 	// negative half-up, away from zero: -350/3 = -116.66 -> -117
-	if got := averageOrderValue(repository.Money(-350), 3); got != -117 {
+	if got := averageOrderValue(Money(-350), 3); got != -117 {
 		t.Fatalf("averageOrderValue(-350, 3) = %d, want -117", got)
 	}
 	// negative exact
-	if got := averageOrderValue(repository.Money(-351), 3); got != -117 {
+	if got := averageOrderValue(Money(-351), 3); got != -117 {
 		t.Fatalf("averageOrderValue(-351, 3) = %d, want -117", got)
 	}
 	// negative below half
-	if got := averageOrderValue(repository.Money(-349), 3); got != -116 {
+	if got := averageOrderValue(Money(-349), 3); got != -116 {
 		t.Fatalf("averageOrderValue(-349, 3) = %d, want -116", got)
 	}
 	// zero orders
@@ -436,7 +454,7 @@ func TestAverageOrderValueNegativeNetViaService(t *testing.T) {
 	todayStart := time.Date(2026, 11, 3, 0, 0, 0, 0, berlin)
 	tomorrow := todayStart.Add(24 * time.Hour)
 	// gross 1000¢, refunds 1500¢ recorded today ⇒ net -500¢ over 3 orders ⇒ -167¢ (sign-aware half-up)
-	repo.periodTotals[keyFor(todayStart, tomorrow)] = repository.PeriodTotals{
+	repo.periodTotals[keyFor(todayStart, tomorrow)] = PeriodTotals{
 		GrossSales: 1000, Refunds: 1500, RefundCount: 2, OrderCount: 3,
 	}
 

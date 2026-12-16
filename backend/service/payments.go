@@ -4,95 +4,113 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/james5635/coffee/backend/db"
 	"github.com/james5635/coffee/backend/repository"
 )
 
 type paymentService struct{ repository repository.PaymentRepository }
 
-func NewPaymentService(repository repository.PaymentRepository) PaymentService {
-	return &paymentService{repository: repository}
+func NewPaymentService(repo repository.PaymentRepository) PaymentService {
+	return &paymentService{repository: repo}
 }
 
-func (s *paymentService) RecordPayment(ctx context.Context, input repository.RecordPaymentInput) (repository.Payment, error) {
+func (s *paymentService) RecordPayment(ctx context.Context, input RecordPaymentInput) (db.Payment, error) {
 	principal, err := principalFor(ctx)
 	if err != nil {
-		return repository.Payment{}, err
+		return db.Payment{}, err
 	}
 	if err := requirePermission(principal, "payment.accept"); err != nil {
-		return repository.Payment{}, err
+		return db.Payment{}, err
 	}
 	if input.OrderID < 1 || input.Amount <= 0 || !validPaymentMethod(input.Method) {
-		return repository.Payment{}, fmt.Errorf("%w: invalid payment details", ErrInvalidInput)
+		return db.Payment{}, fmt.Errorf("%w: invalid payment details", ErrInvalidInput)
 	}
 	input.ExternalReference = cleanedString(input.ExternalReference)
-	inputCopy := input
-	var recorded repository.Payment
+	var recorded db.Payment
 	err = s.repository.WithinPaymentTx(ctx, func(tx repository.PaymentTx) error {
-		order, err := tx.GetOrderForUpdate(ctx, inputCopy.OrderID)
+		order, err := tx.GetOrderForUpdate(ctx, input.OrderID)
 		if err != nil {
 			return serviceRepositoryError(err)
 		}
-		if order.Status != repository.OrderPending && order.Status != repository.OrderAccepted {
+		if order.Status != OrderPending && order.Status != OrderAccepted {
 			return ErrInvalidState
 		}
-		balance, err := tx.GetPaymentBalanceForUpdate(ctx, inputCopy.OrderID)
+		balance, err := paymentBalance(ctx, tx, input.OrderID)
 		if err != nil {
 			return err
 		}
-		remaining := order.Total - balance.Net()
-		if remaining < 0 || inputCopy.Amount > remaining {
+		total, err := ParseMoney(order.Total)
+		if err != nil {
+			return err
+		}
+		remaining := total - balance.Net()
+		if remaining < 0 || input.Amount > remaining {
 			return ErrInsufficient
 		}
-		recorded, err = tx.RecordSuccessfulPayment(ctx, repository.Payment{
-			OrderID: inputCopy.OrderID, RecordedBy: int64Pointer(principal.UserID),
-			Kind: repository.PaymentKindPayment, Status: repository.PaymentSucceeded,
-			Method: inputCopy.Method, Amount: inputCopy.Amount,
-			ExternalReference: inputCopy.ExternalReference,
+		recorded, err = tx.RecordSuccessfulPayment(ctx, db.RecordSuccessfulPaymentParams{
+			OrderID: input.OrderID, RecordedBy: nullInt64(&principal.UserID),
+			Method: input.Method, Amount: FormatMoney(input.Amount),
+			ExternalReference: nullString(input.ExternalReference),
 		})
 		return err
 	})
 	return recorded, err
 }
 
-func (s *paymentService) IssueRefund(ctx context.Context, input repository.IssueRefundInput) (repository.Payment, error) {
+func (s *paymentService) IssueRefund(ctx context.Context, input IssueRefundInput) (db.Payment, error) {
 	principal, err := principalFor(ctx)
 	if err != nil {
-		return repository.Payment{}, err
+		return db.Payment{}, err
 	}
 	if err := requirePermission(principal, "payment.refund"); err != nil {
-		return repository.Payment{}, err
+		return db.Payment{}, err
 	}
 	if input.OrderID < 1 || input.Amount <= 0 || !validPaymentMethod(input.Method) {
-		return repository.Payment{}, fmt.Errorf("%w: invalid refund details", ErrInvalidInput)
+		return db.Payment{}, fmt.Errorf("%w: invalid refund details", ErrInvalidInput)
 	}
 	input.ExternalReference = cleanedString(input.ExternalReference)
-	inputCopy := input
-	var refunded repository.Payment
+	var refunded db.Payment
 	err = s.repository.WithinPaymentTx(ctx, func(tx repository.PaymentTx) error {
-		if _, err := tx.GetOrderForUpdate(ctx, inputCopy.OrderID); err != nil {
+		if _, err := tx.GetOrderForUpdate(ctx, input.OrderID); err != nil {
 			return serviceRepositoryError(err)
 		}
-		balance, err := tx.GetPaymentBalanceForUpdate(ctx, inputCopy.OrderID)
+		balance, err := paymentBalance(ctx, tx, input.OrderID)
 		if err != nil {
 			return err
 		}
-		if inputCopy.Amount > balance.Net() {
+		if input.Amount > balance.Net() {
 			return ErrInsufficient
 		}
-		refunded, err = tx.CreateRefund(ctx, repository.Payment{
-			OrderID: inputCopy.OrderID, RecordedBy: int64Pointer(principal.UserID),
-			Kind: repository.PaymentKindRefund, Status: repository.PaymentSucceeded,
-			Method: inputCopy.Method, Amount: inputCopy.Amount,
-			ExternalReference: inputCopy.ExternalReference,
+		refunded, err = tx.CreateRefund(ctx, db.CreateRefundParams{
+			OrderID: input.OrderID, RecordedBy: nullInt64(&principal.UserID),
+			Method: input.Method, Amount: FormatMoney(input.Amount),
+			ExternalReference: nullString(input.ExternalReference),
 		})
 		return err
 	})
 	return refunded, err
 }
 
-func validPaymentMethod(method repository.PaymentMethod) bool {
+// paymentBalance reads the order's paid/refunded totals inside a transaction.
+func paymentBalance(ctx context.Context, tx repository.PaymentTx, orderID int64) (PaymentBalance, error) {
+	row, err := tx.GetPaymentBalanceForUpdate(ctx, orderID)
+	if err != nil {
+		return PaymentBalance{}, err
+	}
+	paid, err := ParseMoney(row.PaidTotal)
+	if err != nil {
+		return PaymentBalance{}, err
+	}
+	refunded, err := ParseMoney(row.RefundedTotal)
+	if err != nil {
+		return PaymentBalance{}, err
+	}
+	return PaymentBalance{Paid: paid, Refunded: refunded}, nil
+}
+
+func validPaymentMethod(method string) bool {
 	switch method {
-	case repository.PaymentCash, repository.PaymentCard, repository.PaymentOnline, repository.PaymentOther:
+	case PaymentCash, PaymentCard, PaymentOnline, PaymentOther:
 		return true
 	default:
 		return false

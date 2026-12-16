@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/james5635/coffee/backend/graphql/model"
-	"github.com/james5635/coffee/backend/repository"
+	"github.com/james5635/coffee/backend/service"
 )
 
 // RecordPayment is the resolver for the recordPayment field.
@@ -23,8 +23,8 @@ func (r *mutationResolver) RecordPayment(ctx context.Context, input model.Record
 	if err != nil {
 		return nil, err
 	}
-	payment, err := r.Payments.RecordPayment(ctx, repository.RecordPaymentInput{
-		OrderID: orderID, Method: repository.PaymentMethod(strings.ToLower(string(input.Method))),
+	payment, err := r.Payments.RecordPayment(ctx, service.RecordPaymentInput{
+		OrderID: orderID, Method: strings.ToLower(string(input.Method)),
 		Amount: amount, ExternalReference: input.ExternalReference,
 	})
 	if err != nil {
@@ -44,8 +44,8 @@ func (r *mutationResolver) IssueRefund(ctx context.Context, input model.IssueRef
 	if err != nil {
 		return nil, err
 	}
-	payment, err := r.Payments.IssueRefund(ctx, repository.IssueRefundInput{
-		OrderID: orderID, Method: repository.PaymentMethod(strings.ToLower(string(input.Method))),
+	payment, err := r.Payments.IssueRefund(ctx, service.IssueRefundInput{
+		OrderID: orderID, Method: strings.ToLower(string(input.Method)),
 		Amount: amount, ExternalReference: input.ExternalReference,
 	})
 	if err != nil {

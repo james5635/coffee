@@ -10,13 +10,12 @@ import (
 	"strings"
 
 	"github.com/james5635/coffee/backend/graphql/model"
-	"github.com/james5635/coffee/backend/repository"
 	"github.com/james5635/coffee/backend/service"
 )
 
 // PlaceOrder is the resolver for the placeOrder field.
 func (r *mutationResolver) PlaceOrder(ctx context.Context, input model.PlaceOrderInput) (*model.Order, error) {
-	items := make([]repository.PlaceOrderItemInput, 0, len(input.Items))
+	items := make([]service.PlaceOrderItemInput, 0, len(input.Items))
 	for _, item := range input.Items {
 		if item == nil {
 			return nil, service.ErrInvalidInput
@@ -37,7 +36,7 @@ func (r *mutationResolver) PlaceOrder(ctx context.Context, input model.PlaceOrde
 		if item.SpecialInstructions != nil {
 			specialInstructions = *item.SpecialInstructions
 		}
-		items = append(items, repository.PlaceOrderItemInput{
+		items = append(items, service.PlaceOrderItemInput{
 			ProductID: productID, Quantity: item.Quantity, ModifierIDs: modifierIDs,
 			SpecialInstructions: specialInstructions,
 		})
@@ -46,8 +45,8 @@ func (r *mutationResolver) PlaceOrder(ctx context.Context, input model.PlaceOrde
 	if input.Notes != nil {
 		notes = *input.Notes
 	}
-	order, err := r.Orders.PlaceOrder(ctx, repository.PlaceOrderInput{
-		OrderType:    repository.OrderType(strings.ToLower(string(input.OrderType))),
+	order, err := r.Orders.PlaceOrder(ctx, service.PlaceOrderInput{
+		OrderType:    (strings.ToLower(string(input.OrderType))),
 		CustomerName: input.CustomerName, CustomerEmail: input.CustomerEmail,
 		Notes: notes, Items: items,
 	})
@@ -63,7 +62,7 @@ func (r *mutationResolver) AdvanceOrderStatus(ctx context.Context, orderID strin
 	if err != nil {
 		return nil, err
 	}
-	order, err := r.Orders.AdvanceStatus(ctx, id, repository.OrderStatus(strings.ToLower(string(status))))
+	order, err := r.Orders.AdvanceStatus(ctx, id, strings.ToLower(string(status)))
 	if err != nil {
 		return nil, err
 	}

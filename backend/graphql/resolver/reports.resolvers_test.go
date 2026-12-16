@@ -8,60 +8,59 @@ import (
 	"testing"
 	"time"
 
-	"github.com/james5635/coffee/backend/repository"
 	"github.com/james5635/coffee/backend/service"
 )
 
 // fakeReportsService is a test double for service.ReportsService used by the
 // GraphQL resolver tests.
 type fakeReportsService struct {
-	summary repository.SalesSummary
+	summary service.SalesSummary
 	err     error
 }
 
-func (f *fakeReportsService) GetSalesSummary(ctx context.Context) (repository.SalesSummary, error) {
+func (f *fakeReportsService) GetSalesSummary(ctx context.Context) (service.SalesSummary, error) {
 	return f.summary, f.err
 }
 
 func TestSalesSummaryResolverMapsPayload(t *testing.T) {
 	svc := &fakeReportsService{
-		summary: repository.SalesSummary{
+		summary: service.SalesSummary{
 			Currency: "USD",
 			Timezone: "UTC",
-			Today: repository.SalesSnapshot{
-				NetSales:          repository.Money(1299),
-				GrossSales:        repository.Money(1500),
+			Today: service.SalesSnapshot{
+				NetSales:          service.Money(1299),
+				GrossSales:        service.Money(1500),
 				OrderCount:        2,
-				AverageOrderValue: repository.Money(650),
+				AverageOrderValue: service.Money(650),
 				RefundCount:       1,
-				RefundTotal:       repository.Money(201),
+				RefundTotal:       service.Money(201),
 			},
-			Yesterday: repository.SalesSnapshot{
-				NetSales:          repository.Money(1100),
-				GrossSales:        repository.Money(1300),
+			Yesterday: service.SalesSnapshot{
+				NetSales:          service.Money(1100),
+				GrossSales:        service.Money(1300),
 				OrderCount:        1,
-				AverageOrderValue: repository.Money(1100),
+				AverageOrderValue: service.Money(1100),
 				RefundCount:       0,
 				RefundTotal:       0,
 			},
-			Trend: []repository.DayPoint{
-				{Day: "2026-11-01", NetSales: repository.Money(1299), OrderCount: 3},
+			Trend: []service.DayPoint{
+				{Day: "2026-11-01", NetSales: service.Money(1299), OrderCount: 3},
 			},
-			TopItems: []repository.TopItem{
-				{ProductName: "Latte", Quantity: 5, Revenue: repository.Money(2495)},
+			TopItems: []service.TopItem{
+				{ProductName: "Latte", Quantity: 5, Revenue: service.Money(2495)},
 			},
-			Hours: []repository.HourPoint{
+			Hours: []service.HourPoint{
 				{Hour: 14, OrderCount: 7},
 			},
-			Split: []repository.PaymentMethodPoint{
-				{Method: repository.PaymentCard, Count: 4, Amount: repository.Money(5000)},
+			Split: []service.PaymentMethodPoint{
+				{Method: service.PaymentCard, Count: 4, Amount: service.Money(5000)},
 			},
-			Refunds: repository.RefundTotals{
+			Refunds: service.RefundTotals{
 				Count: 2,
-				Total: repository.Money(950),
+				Total: service.Money(950),
 			},
-			RecentRefunds: []repository.RefundLine{
-				{OrderNumber: 42, Amount: repository.Money(500), CreatedAt: time.Date(2026, 11, 1, 14, 30, 0, 0, time.UTC)},
+			RecentRefunds: []service.RefundLine{
+				{OrderNumber: 42, Amount: service.Money(500), CreatedAt: time.Date(2026, 11, 1, 14, 30, 0, 0, time.UTC)},
 			},
 		},
 	}

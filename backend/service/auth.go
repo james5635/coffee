@@ -9,6 +9,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/james5635/coffee/backend/db"
 	"github.com/james5635/coffee/backend/repository"
 	"github.com/james5635/coffee/backend/utils/auth"
 )
@@ -55,7 +56,7 @@ type authService struct {
 	audience   string
 }
 
-// NewAuthService constructs an AuthService backed by the given repository.
+// NewAuthService constructs an AuthService backed by the given db.
 // The secret, issuer and audience are the values used to sign and verify
 // access JWTs (typically from JWT_SECRET/JWT_ISSUER/JWT_AUDIENCE env vars).
 func NewAuthService(repository repository.AuthRepository, secret, issuer, audience string) AuthService {
@@ -173,7 +174,7 @@ func (s *authService) Viewer(ctx context.Context) (Viewer, error) {
 // the user, persists the hashed refresh token, and returns the pair. It is
 // the single place where token-issuance logic lives (sign, generate, hash,
 // insert, build TokenPair) so a change to issuance is made in one place.
-func (s *authService) issueTokenPair(ctx context.Context, user repository.User) (TokenPair, error) {
+func (s *authService) issueTokenPair(ctx context.Context, user db.User) (TokenPair, error) {
 	roleNames, permissionCodes, err := s.loadRoleNamesAndPermissionCodes(ctx, user.ID)
 	if err != nil {
 		return TokenPair{}, err
@@ -200,36 +201,36 @@ func (s *authService) issueTokenPair(ctx context.Context, user repository.User) 
 
 // loadActiveUser loads the user by ID and fails closed with
 // ErrUnauthenticated when the user is missing or inactive.
-func (s *authService) loadActiveUser(ctx context.Context, userID int64) (repository.User, error) {
+func (s *authService) loadActiveUser(ctx context.Context, userID int64) (db.User, error) {
 	user, err := s.repository.GetUserByID(ctx, userID)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
-			return repository.User{}, ErrUnauthenticated
+			return db.User{}, ErrUnauthenticated
 		}
-		return repository.User{}, fmt.Errorf("get user: %w", err)
+		return db.User{}, fmt.Errorf("get user: %w", err)
 	}
 	if !user.IsActive {
-		return repository.User{}, ErrUnauthenticated
+		return db.User{}, ErrUnauthenticated
 	}
 	return user, nil
 }
 
 // findRefreshToken looks up a raw refresh token by its hash and rejects
 // missing, revoked and expired tokens with ErrInvalidRefreshToken.
-func (s *authService) findRefreshToken(ctx context.Context, refreshToken string) (repository.RefreshToken, error) {
+func (s *authService) findRefreshToken(ctx context.Context, refreshToken string) (db.RefreshToken, error) {
 	tokenHash := auth.HashRefreshToken(refreshToken)
 	token, err := s.repository.GetRefreshTokenByHash(ctx, tokenHash)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
-			return repository.RefreshToken{}, ErrInvalidRefreshToken
+			return db.RefreshToken{}, ErrInvalidRefreshToken
 		}
-		return repository.RefreshToken{}, fmt.Errorf("get refresh token: %w", err)
+		return db.RefreshToken{}, fmt.Errorf("get refresh token: %w", err)
 	}
-	if token.RevokedAt != nil {
-		return repository.RefreshToken{}, ErrInvalidRefreshToken
+	if token.RevokedAt.Valid {
+		return db.RefreshToken{}, ErrInvalidRefreshToken
 	}
 	if time.Now().After(token.ExpiresAt) {
-		return repository.RefreshToken{}, ErrInvalidRefreshToken
+		return db.RefreshToken{}, ErrInvalidRefreshToken
 	}
 	return token, nil
 }

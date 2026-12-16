@@ -13,73 +13,6 @@ import (
 	db "github.com/james5635/coffee/backend/db"
 )
 
-func TestMapUser(t *testing.T) {
-	now := time.Now()
-	phone := "555-0100"
-	row := db.User{
-		ID:           42,
-		Email:        "alice@example.com",
-		PasswordHash: "$2a$10$dummy",
-		DisplayName:  "Alice",
-		Phone:        sql.NullString{String: phone, Valid: true},
-		IsActive:     true,
-		CreatedAt:    now,
-		UpdatedAt:    now,
-	}
-
-	user := mapUser(row)
-
-	if user.ID != 42 || user.Email != row.Email || user.PasswordHash != row.PasswordHash ||
-		user.DisplayName != row.DisplayName || !user.IsActive {
-		t.Fatalf("mapUser did not copy scalar fields: %+v", user)
-	}
-	if user.Phone == nil || *user.Phone != phone {
-		t.Fatalf("mapUser did not copy phone: %+v", user.Phone)
-	}
-	if !user.CreatedAt.Equal(now) || !user.UpdatedAt.Equal(now) {
-		t.Fatalf("mapUser did not copy timestamps: %+v", user)
-	}
-}
-
-func TestMapUserNullPhone(t *testing.T) {
-	user := mapUser(db.User{ID: 1, Email: "a@b.com"})
-	if user.Phone != nil {
-		t.Fatalf("expected nil phone for null input, got %v", *user.Phone)
-	}
-}
-
-func TestMapRefreshToken(t *testing.T) {
-	now := time.Now()
-	revoked := now.Add(-time.Hour)
-	row := db.RefreshToken{
-		ID:        7,
-		UserID:    3,
-		TokenHash: "hash",
-		ExpiresAt: now.Add(24 * time.Hour),
-		RevokedAt: sql.NullTime{Time: revoked, Valid: true},
-		CreatedAt: now,
-	}
-
-	token := mapRefreshToken(row)
-
-	if token.ID != 7 || token.UserID != 3 || token.TokenHash != "hash" {
-		t.Fatalf("mapRefreshToken did not copy scalar fields: %+v", token)
-	}
-	if !token.ExpiresAt.Equal(row.ExpiresAt) || !token.CreatedAt.Equal(now) {
-		t.Fatalf("mapRefreshToken did not copy timestamps: %+v", token)
-	}
-	if token.RevokedAt == nil || !token.RevokedAt.Equal(revoked) {
-		t.Fatalf("mapRefreshToken did not copy revoked_at: %v", token.RevokedAt)
-	}
-}
-
-func TestMapRefreshTokenNotRevoked(t *testing.T) {
-	token := mapRefreshToken(db.RefreshToken{ID: 1})
-	if token.RevokedAt != nil {
-		t.Fatalf("expected nil revoked_at for null input, got %v", *token.RevokedAt)
-	}
-}
-
 func authIntegrationDB(t *testing.T) *Postgres {
 	t.Helper()
 	ctx := context.Background()
@@ -184,7 +117,7 @@ func TestAuthRepositoryIntegration(t *testing.T) {
 		t.Fatalf("InsertRefreshToken: %v", err)
 	}
 	if token.UserID != user.ID || token.TokenHash != tokenHash ||
-		token.ExpiresAt.Unix() != expiresAt.Unix() || token.RevokedAt != nil {
+		token.ExpiresAt.Unix() != expiresAt.Unix() || token.RevokedAt.Valid {
 		t.Fatalf("InsertRefreshToken returned unexpected token: %+v", token)
 	}
 
@@ -192,7 +125,7 @@ func TestAuthRepositoryIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetRefreshTokenByHash: %v", err)
 	}
-	if gotToken.ID != token.ID || gotToken.TokenHash != token.TokenHash || gotToken.RevokedAt != nil {
+	if gotToken.ID != token.ID || gotToken.TokenHash != token.TokenHash || gotToken.RevokedAt.Valid {
 		t.Fatalf("GetRefreshTokenByHash returned unexpected token: %+v", gotToken)
 	}
 
@@ -209,7 +142,7 @@ func TestAuthRepositoryIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetRefreshTokenByHash after revoke: %v", err)
 	}
-	if revoked.RevokedAt == nil {
+	if !revoked.RevokedAt.Valid {
 		t.Fatal("expected RevokedAt to be set after RevokeRefreshToken")
 	}
 
@@ -259,7 +192,7 @@ func TestRotateRefreshTokenIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetRefreshTokenByHash old: %v", err)
 	}
-	if gotOld.RevokedAt == nil {
+	if !gotOld.RevokedAt.Valid {
 		t.Fatal("expected old token to be revoked after RotateRefreshToken")
 	}
 
@@ -268,7 +201,7 @@ func TestRotateRefreshTokenIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetRefreshTokenByHash new: %v", err)
 	}
-	if gotNew.ID != rotated.ID || gotNew.RevokedAt != nil || gotNew.UserID != user.ID {
+	if gotNew.ID != rotated.ID || gotNew.RevokedAt.Valid || gotNew.UserID != user.ID {
 		t.Fatalf("expected rotated token present and not revoked: %+v", gotNew)
 	}
 }

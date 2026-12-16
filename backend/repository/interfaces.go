@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/james5635/coffee/backend/db"
 )
 
 var (
@@ -11,69 +13,79 @@ var (
 	ErrConflict = errors.New("repository: conflict")
 )
 
+// MenuRepository exposes the generated menu queries consumed by MenuService.
 type MenuRepository interface {
-	ListCategories(context.Context) ([]Category, error)
-	ListProducts(context.Context, *int64) ([]Product, error)
-	GetSellableProduct(context.Context, int64) (Product, error)
+	ListCategories(ctx context.Context) ([]db.Category, error)
+	ListProducts(ctx context.Context, categoryID *int64) ([]db.Product, error)
+	GetSellableProduct(ctx context.Context, productID int64) (db.GetSellableProductRow, error)
+	ListProductModifierGroups(ctx context.Context, productID int64) ([]db.ListProductModifierGroupsRow, error)
 }
 
+// OrderRepository exposes the generated order queries consumed by OrderService.
 type OrderRepository interface {
-	GetOrder(context.Context, int64) (Order, error)
-	GetCustomerByUserID(context.Context, int64) (Customer, error)
-	ListPreparationQueue(context.Context) ([]Order, error)
-	WithinOrderTx(context.Context, func(OrderTx) error) error
+	GetOrder(ctx context.Context, id int64) (db.Order, error)
+	ListOrderItems(ctx context.Context, orderID int64) ([]db.OrderItem, error)
+	ListOrderItemModifiers(ctx context.Context, orderItemID int64) ([]db.OrderItemModifier, error)
+	ListOrderPayments(ctx context.Context, orderID int64) ([]db.Payment, error)
+	GetCustomerByUserID(ctx context.Context, userID int64) (db.Customer, error)
+	ListPreparationQueue(ctx context.Context) ([]db.Order, error)
+	WithinOrderTx(ctx context.Context, fn func(OrderTx) error) error
 }
 
+// OrderTx is the order-placement transaction surface.
 type OrderTx interface {
-	GetShopSettings(context.Context) (ShopSettings, error)
-	GetCustomerByUserID(context.Context, int64) (Customer, error)
-	GetOrCreateCustomer(context.Context, int64) (Customer, error)
-	GetSellableProduct(context.Context, int64) (Product, error)
-	CreateOrder(context.Context, Order) (Order, error)
-	AddOrderItem(context.Context, OrderItem) (OrderItem, error)
-	AddOrderItemModifier(context.Context, OrderItemModifier) (OrderItemModifier, error)
-	GetOrderForUpdate(context.Context, int64) (Order, error)
-	SetOrderStatus(context.Context, int64, OrderStatus, OrderStatus) (Order, error)
+	GetShopSettings(ctx context.Context) (db.ShopSetting, error)
+	GetCustomerByUserID(ctx context.Context, userID int64) (db.Customer, error)
+	GetOrCreateCustomer(ctx context.Context, userID int64) (db.Customer, error)
+	GetSellableProduct(ctx context.Context, productID int64) (db.GetSellableProductRow, error)
+	ListProductModifierGroups(ctx context.Context, productID int64) ([]db.ListProductModifierGroupsRow, error)
+	CreateOrder(ctx context.Context, params db.CreateOrderParams) (db.Order, error)
+	AddOrderItem(ctx context.Context, params db.AddOrderItemParams) (db.OrderItem, error)
+	AddOrderItemModifier(ctx context.Context, params db.AddOrderItemModifierParams) (db.OrderItemModifier, error)
+	GetOrderForUpdate(ctx context.Context, orderID int64) (db.Order, error)
+	SetOrderStatus(ctx context.Context, orderID int64, expected, target string) (db.Order, error)
 }
 
+// PaymentRepository exposes the payment transaction surface consumed by PaymentService.
 type PaymentRepository interface {
-	WithinPaymentTx(context.Context, func(PaymentTx) error) error
+	WithinPaymentTx(ctx context.Context, fn func(PaymentTx) error) error
 }
 
+// PaymentTx is the payment/refund transaction surface.
 type PaymentTx interface {
-	GetOrderForUpdate(context.Context, int64) (Order, error)
-	GetPaymentBalanceForUpdate(context.Context, int64) (PaymentBalance, error)
-	RecordSuccessfulPayment(context.Context, Payment) (Payment, error)
-	CreateRefund(context.Context, Payment) (Payment, error)
+	GetOrderForUpdate(ctx context.Context, orderID int64) (db.Order, error)
+	GetPaymentBalanceForUpdate(ctx context.Context, orderID int64) (db.GetOrderPaymentBalanceRow, error)
+	RecordSuccessfulPayment(ctx context.Context, params db.RecordSuccessfulPaymentParams) (db.Payment, error)
+	CreateRefund(ctx context.Context, params db.CreateRefundParams) (db.Payment, error)
 }
 
 // ReportsRepository is the read-only sales reports surface consumed by
-// ReportsService. It maps generated sqlc report queries into shared repository
-// business types.
+// ReportsService. It returns generated sqlc row types; ReportsService
+// assembles them into the dashboard payload.
 type ReportsRepository interface {
-	GetShopSettings(context.Context) (ShopSettings, error)
-	PeriodTotals(context.Context, time.Time, time.Time) (PeriodTotals, error)
-	SalesTrend(context.Context, string, int) ([]DayPoint, error)
-	TopItems(context.Context, time.Time, time.Time, int) ([]TopItem, error)
-	HourlyOrderCounts(context.Context, time.Time, time.Time, string) ([]HourPoint, error)
-	PaymentMethodTotals(context.Context, time.Time, time.Time) ([]PaymentMethodPoint, error)
-	RefundTotals(context.Context, time.Time, time.Time) (RefundTotals, error)
-	RecentRefunds(context.Context, int) ([]RefundLine, error)
+	GetShopSettings(ctx context.Context) (db.ShopSetting, error)
+	PeriodTotals(ctx context.Context, start, end time.Time) (db.PeriodTotalsRow, error)
+	PeriodOrderCount(ctx context.Context, start, end time.Time) (int64, error)
+	SalesTrend(ctx context.Context, timezone string, days int32) ([]db.SalesTrendRow, error)
+	TopItems(ctx context.Context, start, end time.Time, limit int32) ([]db.TopItemsRow, error)
+	HourlyOrderCounts(ctx context.Context, start, end time.Time, timezone string) ([]db.HourlyOrderCountsRow, error)
+	PaymentMethodTotals(ctx context.Context, start, end time.Time) ([]db.PaymentMethodTotalsRow, error)
+	RefundTotals(ctx context.Context, start, end time.Time) (db.RefundTotalsRow, error)
+	RecentRefunds(ctx context.Context, limit int32) ([]db.RecentRefundsRow, error)
 }
 
 // AuthRepository is the repository-layer auth surface consumed by AuthService.
-// It maps generated sqlc query results into shared repository business types.
 type AuthRepository interface {
-	GetUserByEmail(context.Context, string) (User, error)
-	GetUserByID(context.Context, int64) (User, error)
-	ListUserRoles(context.Context, int64) ([]Role, error)
-	ListRolePermissions(context.Context, int64) ([]Permission, error)
-	InsertRefreshToken(context.Context, string, int64, time.Time) (RefreshToken, error)
-	GetRefreshTokenByHash(context.Context, string) (RefreshToken, error)
-	RevokeRefreshToken(context.Context, int64) error
+	GetUserByEmail(ctx context.Context, email string) (db.User, error)
+	GetUserByID(ctx context.Context, userID int64) (db.User, error)
+	ListUserRoles(ctx context.Context, userID int64) ([]db.Role, error)
+	ListRolePermissions(ctx context.Context, roleID int64) ([]db.Permission, error)
+	InsertRefreshToken(ctx context.Context, tokenHash string, userID int64, expiresAt time.Time) (db.RefreshToken, error)
+	GetRefreshTokenByHash(ctx context.Context, tokenHash string) (db.RefreshToken, error)
+	RevokeRefreshToken(ctx context.Context, tokenID int64) error
 	// RotateRefreshToken revokes the refresh token with the given ID and inserts
 	// a new refresh token for the user in a single transaction. If either
 	// operation fails the transaction is rolled back, so a user is never left
 	// with a revoked token and no replacement.
-	RotateRefreshToken(context.Context, int64, string, int64, time.Time) (RefreshToken, error)
+	RotateRefreshToken(ctx context.Context, tokenID int64, tokenHash string, userID int64, expiresAt time.Time) (db.RefreshToken, error)
 }

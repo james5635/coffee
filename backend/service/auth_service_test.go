@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"sync"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/james5635/coffee/backend/db"
 	"github.com/james5635/coffee/backend/repository"
 	"github.com/james5635/coffee/backend/utils/auth"
 )
@@ -17,11 +19,11 @@ const testPassword = "secret-password"
 
 type fakeAuthRepository struct {
 	mu      sync.Mutex
-	users   map[int64]repository.User
+	users   map[int64]db.User
 	byEmail map[string]int64
-	roles   map[int64][]repository.Role
-	perms   map[int64][]repository.Permission
-	tokens  map[string]repository.RefreshToken // tokenHash -> token
+	roles   map[int64][]db.Role
+	perms   map[int64][]db.Permission
+	tokens  map[string]db.RefreshToken // tokenHash -> token
 	nextID  int64
 }
 
@@ -30,7 +32,7 @@ func newFakeAuthRepository() *fakeAuthRepository {
 	if err != nil {
 		panic(err)
 	}
-	user := repository.User{
+	user := db.User{
 		ID:           1,
 		Email:        "alice@example.com",
 		PasswordHash: string(hash),
@@ -38,68 +40,68 @@ func newFakeAuthRepository() *fakeAuthRepository {
 		IsActive:     true,
 	}
 	repo := &fakeAuthRepository{
-		users:   map[int64]repository.User{1: user},
+		users:   map[int64]db.User{1: user},
 		byEmail: map[string]int64{"alice@example.com": 1},
-		roles: map[int64][]repository.Role{
+		roles: map[int64][]db.Role{
 			1: {{ID: 1, Name: "owner_admin", Description: "full access"}},
 		},
-		perms: map[int64][]repository.Permission{
+		perms: map[int64][]db.Permission{
 			1: {{ID: 1, Code: "menu.read", Description: "read menu"}, {ID: 2, Code: "order.create", Description: "create orders"}},
 		},
-		tokens: map[string]repository.RefreshToken{},
+		tokens: map[string]db.RefreshToken{},
 	}
 	return repo
 }
 
-func (f *fakeAuthRepository) GetUserByEmail(ctx context.Context, email string) (repository.User, error) {
+func (f *fakeAuthRepository) GetUserByEmail(ctx context.Context, email string) (db.User, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	id, ok := f.byEmail[email]
 	if !ok {
-		return repository.User{}, repository.ErrNotFound
+		return db.User{}, repository.ErrNotFound
 	}
 	return f.users[id], nil
 }
 
-func (f *fakeAuthRepository) GetUserByID(ctx context.Context, userID int64) (repository.User, error) {
+func (f *fakeAuthRepository) GetUserByID(ctx context.Context, userID int64) (db.User, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	user, ok := f.users[userID]
 	if !ok {
-		return repository.User{}, repository.ErrNotFound
+		return db.User{}, repository.ErrNotFound
 	}
 	return user, nil
 }
 
-func (f *fakeAuthRepository) ListUserRoles(ctx context.Context, userID int64) ([]repository.Role, error) {
+func (f *fakeAuthRepository) ListUserRoles(ctx context.Context, userID int64) ([]db.Role, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	roles, ok := f.roles[userID]
 	if !ok {
 		return nil, nil
 	}
-	out := make([]repository.Role, len(roles))
+	out := make([]db.Role, len(roles))
 	copy(out, roles)
 	return out, nil
 }
 
-func (f *fakeAuthRepository) ListRolePermissions(ctx context.Context, roleID int64) ([]repository.Permission, error) {
+func (f *fakeAuthRepository) ListRolePermissions(ctx context.Context, roleID int64) ([]db.Permission, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	perms, ok := f.perms[roleID]
 	if !ok {
 		return nil, nil
 	}
-	out := make([]repository.Permission, len(perms))
+	out := make([]db.Permission, len(perms))
 	copy(out, perms)
 	return out, nil
 }
 
-func (f *fakeAuthRepository) InsertRefreshToken(ctx context.Context, tokenHash string, userID int64, expiresAt time.Time) (repository.RefreshToken, error) {
+func (f *fakeAuthRepository) InsertRefreshToken(ctx context.Context, tokenHash string, userID int64, expiresAt time.Time) (db.RefreshToken, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.nextID++
-	token := repository.RefreshToken{
+	token := db.RefreshToken{
 		ID:        f.nextID,
 		UserID:    userID,
 		TokenHash: tokenHash,
@@ -110,12 +112,12 @@ func (f *fakeAuthRepository) InsertRefreshToken(ctx context.Context, tokenHash s
 	return token, nil
 }
 
-func (f *fakeAuthRepository) GetRefreshTokenByHash(ctx context.Context, tokenHash string) (repository.RefreshToken, error) {
+func (f *fakeAuthRepository) GetRefreshTokenByHash(ctx context.Context, tokenHash string) (db.RefreshToken, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	token, ok := f.tokens[tokenHash]
 	if !ok {
-		return repository.RefreshToken{}, repository.ErrNotFound
+		return db.RefreshToken{}, repository.ErrNotFound
 	}
 	return token, nil
 }
@@ -126,7 +128,7 @@ func (f *fakeAuthRepository) RevokeRefreshToken(ctx context.Context, tokenID int
 	for _, token := range f.tokens {
 		if token.ID == tokenID {
 			now := time.Now()
-			token.RevokedAt = &now
+			token.RevokedAt = sql.NullTime{Time: now, Valid: true}
 			f.tokens[token.TokenHash] = token
 			break
 		}
@@ -134,12 +136,12 @@ func (f *fakeAuthRepository) RevokeRefreshToken(ctx context.Context, tokenID int
 	return nil
 }
 
-func (f *fakeAuthRepository) RotateRefreshToken(ctx context.Context, tokenID int64, tokenHash string, userID int64, expiresAt time.Time) (repository.RefreshToken, error) {
+func (f *fakeAuthRepository) RotateRefreshToken(ctx context.Context, tokenID int64, tokenHash string, userID int64, expiresAt time.Time) (db.RefreshToken, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	// Compare-and-swap mirroring the real repository: the presented token must
 	// still be active, otherwise the rotation is a replay and fails.
-	var presented *repository.RefreshToken
+	var presented *db.RefreshToken
 	for hash, token := range f.tokens {
 		if token.ID == tokenID {
 			copy := token
@@ -148,11 +150,11 @@ func (f *fakeAuthRepository) RotateRefreshToken(ctx context.Context, tokenID int
 			break
 		}
 	}
-	if presented == nil || presented.RevokedAt != nil {
-		return repository.RefreshToken{}, repository.ErrConflict
+	if presented == nil || presented.RevokedAt.Valid {
+		return db.RefreshToken{}, repository.ErrConflict
 	}
 	now := time.Now()
-	presented.RevokedAt = &now
+	presented.RevokedAt = sql.NullTime{Time: now, Valid: true}
 	for hash, token := range f.tokens {
 		if token.ID == tokenID {
 			f.tokens[hash] = *presented
@@ -161,7 +163,7 @@ func (f *fakeAuthRepository) RotateRefreshToken(ctx context.Context, tokenID int
 	}
 	// Insert the rotated token.
 	f.nextID++
-	token := repository.RefreshToken{
+	token := db.RefreshToken{
 		ID:        f.nextID,
 		UserID:    userID,
 		TokenHash: tokenHash,
@@ -201,9 +203,9 @@ func TestLoginIssuesPairAndPersistsHashedRefreshToken(t *testing.T) {
 	}
 
 	repo.mu.Lock()
-	var stored *repository.RefreshToken
+	var stored *db.RefreshToken
 	for _, token := range repo.tokens {
-		if token.UserID == 1 && token.TokenHash == auth.HashRefreshToken(pair.RefreshToken) && token.RevokedAt == nil {
+		if token.UserID == 1 && token.TokenHash == auth.HashRefreshToken(pair.RefreshToken) && !token.RevokedAt.Valid {
 			stored = &token
 		}
 	}
@@ -269,7 +271,7 @@ func TestRefreshRotatesToken(t *testing.T) {
 	}
 
 	repo.mu.Lock()
-	var oldToken, newToken *repository.RefreshToken
+	var oldToken, newToken *db.RefreshToken
 	for _, token := range repo.tokens {
 		if token.UserID == 1 {
 			if token.TokenHash == auth.HashRefreshToken(first.RefreshToken) {
@@ -281,10 +283,10 @@ func TestRefreshRotatesToken(t *testing.T) {
 		}
 	}
 	repo.mu.Unlock()
-	if oldToken == nil || oldToken.RevokedAt == nil {
+	if oldToken == nil || !oldToken.RevokedAt.Valid {
 		t.Fatal("Refresh did not revoke the presented refresh token")
 	}
-	if newToken == nil || newToken.RevokedAt != nil {
+	if newToken == nil || newToken.RevokedAt.Valid {
 		t.Fatal("Refresh did not insert the new refresh token")
 	}
 	if newToken.ExpiresAt.Before(time.Now().Add(29*24*time.Hour)) || newToken.ExpiresAt.After(time.Now().Add(31*24*time.Hour)) {
@@ -332,20 +334,20 @@ type conflictOnRotateRepository struct {
 	conflicted bool
 }
 
-func (f *conflictOnRotateRepository) GetRefreshTokenByHash(ctx context.Context, tokenHash string) (repository.RefreshToken, error) {
+func (f *conflictOnRotateRepository) GetRefreshTokenByHash(ctx context.Context, tokenHash string) (db.RefreshToken, error) {
 	token, err := f.fakeAuthRepository.GetRefreshTokenByHash(ctx, tokenHash)
 	if err != nil {
-		return repository.RefreshToken{}, err
+		return db.RefreshToken{}, err
 	}
 	// Simulate the race window: the row was read before the winning rotation
 	// revoked it, so the loser still sees an active token.
-	token.RevokedAt = nil
+	token.RevokedAt = sql.NullTime{}
 	return token, nil
 }
 
-func (f *conflictOnRotateRepository) RotateRefreshToken(ctx context.Context, tokenID int64, tokenHash string, userID int64, expiresAt time.Time) (repository.RefreshToken, error) {
+func (f *conflictOnRotateRepository) RotateRefreshToken(ctx context.Context, tokenID int64, tokenHash string, userID int64, expiresAt time.Time) (db.RefreshToken, error) {
 	if f.conflicted {
-		return repository.RefreshToken{}, repository.ErrConflict
+		return db.RefreshToken{}, repository.ErrConflict
 	}
 	f.conflicted = true
 	return f.fakeAuthRepository.RotateRefreshToken(ctx, tokenID, tokenHash, userID, expiresAt)

@@ -1,12 +1,14 @@
 package resolver
 
 import (
+	"database/sql"
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/james5635/coffee/backend/db"
 	"github.com/james5635/coffee/backend/graphql/model"
-	"github.com/james5635/coffee/backend/repository"
 	"github.com/james5635/coffee/backend/service"
 )
 
@@ -20,31 +22,61 @@ func parseGraphID(value string) (int64, error) {
 	return id, nil
 }
 
-func parseGraphMoney(value string) (repository.Money, error) {
-	money, err := repository.ParseMoney(string(value))
+func parseGraphMoney(value string) (service.Money, error) {
+	money, err := service.ParseMoney(value)
 	if err != nil {
 		return 0, fmt.Errorf("%w: invalid amount", service.ErrInvalidInput)
 	}
 	return money, nil
 }
 
-func graphCategory(category repository.Category) *model.Category {
+// graphMoney normalizes a decimal string from the database to two decimals.
+func graphMoney(value string) string {
+	money, err := service.ParseMoney(value)
+	if err != nil {
+		return value
+	}
+	return service.FormatMoney(money)
+}
+
+func nullableString(value sql.NullString) *string {
+	if !value.Valid {
+		return nil
+	}
+	copied := value.String
+	return &copied
+}
+
+func nullableID(value sql.NullInt64) *string {
+	if !value.Valid {
+		return nil
+	}
+	id := graphID(value.Int64)
+	return &id
+}
+
+func nullableTime(value sql.NullTime) *time.Time {
+	if !value.Valid {
+		return nil
+	}
+	copied := value.Time
+	return &copied
+}
+
+func graphCategory(category db.Category) *model.Category {
 	return &model.Category{
 		ID: graphID(category.ID), Name: category.Name,
 		Description: category.Description, SortOrder: category.SortOrder,
 	}
 }
 
-func graphProduct(product repository.Product) *model.Product {
+func graphProduct(product service.ProductView) *model.Product {
 	result := &model.Product{
-		ID: graphID(product.ID), Name: product.Name, Description: product.Description,
-		Price: repository.FormatMoney(product.Price), Sku: product.SKU,
-		ImageURL: product.ImageURL,
+		ID: graphID(product.ID), CategoryID: nullableID(product.CategoryID),
+		Name: product.Name, Description: product.Description,
+		Price: graphMoney(product.Price), Sku: nullableString(product.Sku),
+		ImageURL:       product.ImageUrl,
 		ModifierGroups: make([]*model.ModifierGroup, 0, len(product.Groups)),
-	}
-	if product.CategoryID != nil {
-		categoryID := graphID(*product.CategoryID)
-		result.CategoryID = &categoryID
 	}
 	for _, group := range product.Groups {
 		mappedGroup := &model.ModifierGroup{
@@ -55,8 +87,7 @@ func graphProduct(product repository.Product) *model.Product {
 		for _, modifier := range group.Options {
 			mappedGroup.Modifiers = append(mappedGroup.Modifiers, &model.Modifier{
 				ID: graphID(modifier.ID), Name: modifier.Name,
-				PriceDelta: repository.FormatMoney(modifier.PriceDelta),
-				SortOrder:  modifier.SortOrder,
+				PriceDelta: graphMoney(modifier.PriceDelta), SortOrder: modifier.SortOrder,
 			})
 		}
 		result.ModifierGroups = append(result.ModifierGroups, mappedGroup)
@@ -64,42 +95,34 @@ func graphProduct(product repository.Product) *model.Product {
 	return result
 }
 
-func graphOrder(order repository.Order) *model.Order {
+func graphOrder(order service.OrderView) *model.Order {
 	result := &model.Order{
-		ID: graphID(order.ID), OrderNumber: graphID(order.OrderNumber),
-		Status:       model.OrderStatus(strings.ToUpper(string(order.Status))),
-		OrderType:    model.OrderType(strings.ToUpper(string(order.Type))),
-		CustomerName: order.CustomerName, CustomerEmail: order.CustomerEmail, Notes: order.Notes,
-		Subtotal:       repository.FormatMoney(order.Subtotal),
-		DiscountAmount: repository.FormatMoney(order.DiscountAmount),
-		TaxAmount:      repository.FormatMoney(order.TaxAmount),
-		Total:          repository.FormatMoney(order.Total), Currency: order.Currency,
+		ID: graphID(order.ID), OrderNumber: graphID(order.OrderNumber.Int64),
+		Status:       model.OrderStatus(strings.ToUpper(order.Status)),
+		OrderType:    model.OrderType(strings.ToUpper(order.OrderType)),
+		CustomerName: nullableString(order.CustomerName), CustomerEmail: nullableString(order.CustomerEmail),
+		Notes:          order.Notes,
+		Subtotal:       graphMoney(order.Subtotal),
+		DiscountAmount: graphMoney(order.DiscountAmount),
+		TaxAmount:      graphMoney(order.TaxAmount),
+		Total:          graphMoney(order.Total), Currency: order.Currency,
 		CreatedAt: order.CreatedAt, UpdatedAt: order.UpdatedAt,
-		CompletedAt: order.CompletedAt, Items: make([]*model.OrderItem, 0, len(order.Items)),
+		CompletedAt: nullableTime(order.CompletedAt), Items: make([]*model.OrderItem, 0, len(order.Items)),
 		Payments: make([]*model.Payment, 0, len(order.Payments)),
 	}
 	for _, item := range order.Items {
 		mappedItem := &model.OrderItem{
-			ID: graphID(item.ID), ProductName: item.ProductName, Quantity: item.Quantity,
-			UnitPrice:           repository.FormatMoney(item.UnitPrice),
-			LineTotal:           repository.FormatMoney(item.LineTotal),
+			ID: graphID(item.ID), ProductID: nullableID(item.ProductID),
+			ProductName: item.ProductName, Quantity: item.Quantity,
+			UnitPrice: graphMoney(item.UnitPrice), LineTotal: graphMoney(item.LineTotal),
 			SpecialInstructions: item.SpecialInstructions,
 			Modifiers:           make([]*model.OrderItemModifier, 0, len(item.Modifiers)),
 		}
-		if item.ProductID != nil {
-			id := graphID(*item.ProductID)
-			mappedItem.ProductID = &id
-		}
 		for _, modifier := range item.Modifiers {
-			mappedModifier := &model.OrderItemModifier{
-				ID: graphID(modifier.ID), ModifierName: modifier.ModifierName,
-				PriceDelta: repository.FormatMoney(modifier.PriceDelta),
-			}
-			if modifier.ModifierID != nil {
-				id := graphID(*modifier.ModifierID)
-				mappedModifier.ModifierID = &id
-			}
-			mappedItem.Modifiers = append(mappedItem.Modifiers, mappedModifier)
+			mappedItem.Modifiers = append(mappedItem.Modifiers, &model.OrderItemModifier{
+				ID: graphID(modifier.ID), ModifierID: nullableID(modifier.ModifierID),
+				ModifierName: modifier.ModifierName, PriceDelta: graphMoney(modifier.PriceDelta),
+			})
 		}
 		result.Items = append(result.Items, mappedItem)
 	}
@@ -109,84 +132,83 @@ func graphOrder(order repository.Order) *model.Order {
 	return result
 }
 
-func graphPayment(payment repository.Payment) *model.Payment {
+func graphPayment(payment db.Payment) *model.Payment {
 	return &model.Payment{
-		ID: graphID(payment.ID), Kind: model.PaymentKind(strings.ToUpper(string(payment.Kind))),
-		Status:            model.PaymentStatus(strings.ToUpper(string(payment.Status))),
-		Method:            model.PaymentMethod(strings.ToUpper(string(payment.Method))),
-		Amount:            repository.FormatMoney(payment.Amount),
-		ExternalReference: payment.ExternalReference, CreatedAt: payment.CreatedAt,
-		SettledAt: payment.SettledAt,
+		ID: graphID(payment.ID),
+		Kind:   model.PaymentKind(strings.ToUpper(payment.Kind)),
+		Status: model.PaymentStatus(strings.ToUpper(payment.Status)),
+		Method: model.PaymentMethod(strings.ToUpper(payment.Method)),
+		Amount: graphMoney(payment.Amount),
+		ExternalReference: nullableString(payment.ExternalReference),
+		CreatedAt:         payment.CreatedAt,
+		SettledAt:         nullableTime(payment.SettledAt),
 	}
 }
 
-func graphSalesSnapshot(s repository.SalesSnapshot) *model.SalesSnapshot {
+func graphSalesSnapshot(s service.SalesSnapshot) *model.SalesSnapshot {
 	return &model.SalesSnapshot{
-		NetSales:          repository.FormatMoney(s.NetSales),
-		GrossSales:        repository.FormatMoney(s.GrossSales),
+		NetSales:          service.FormatMoney(s.NetSales),
+		GrossSales:        service.FormatMoney(s.GrossSales),
 		OrderCount:        int32(s.OrderCount),
-		AverageOrderValue: repository.FormatMoney(s.AverageOrderValue),
+		AverageOrderValue: service.FormatMoney(s.AverageOrderValue),
 		RefundCount:       int32(s.RefundCount),
-		RefundTotal:       repository.FormatMoney(s.RefundTotal),
+		RefundTotal:       service.FormatMoney(s.RefundTotal),
 	}
 }
 
-func graphDayPoint(p repository.DayPoint) *model.DayPoint {
+func graphDayPoint(p service.DayPoint) *model.DayPoint {
 	return &model.DayPoint{
 		Day:        p.Day,
-		NetSales:   repository.FormatMoney(p.NetSales),
+		NetSales:   service.FormatMoney(p.NetSales),
 		OrderCount: int32(p.OrderCount),
 	}
 }
 
-func graphTopItem(i repository.TopItem) *model.TopItem {
+func graphTopItem(i service.TopItem) *model.TopItem {
 	return &model.TopItem{
 		ProductName: i.ProductName,
 		Quantity:    int32(i.Quantity),
-		Revenue:     repository.FormatMoney(i.Revenue),
+		Revenue:     service.FormatMoney(i.Revenue),
 	}
 }
 
-func graphHourPoint(h repository.HourPoint) *model.HourPoint {
+func graphHourPoint(h service.HourPoint) *model.HourPoint {
 	return &model.HourPoint{
 		Hour:       int32(h.Hour),
 		OrderCount: int32(h.OrderCount),
 	}
 }
 
-func graphPaymentMethodPoint(p repository.PaymentMethodPoint) *model.PaymentMethodPoint {
+func graphPaymentMethodPoint(p service.PaymentMethodPoint) *model.PaymentMethodPoint {
 	return &model.PaymentMethodPoint{
-		Method: model.PaymentMethod(strings.ToUpper(string(p.Method))),
+		Method: model.PaymentMethod(strings.ToUpper(p.Method)),
 		Count:  int32(p.Count),
-		Amount: repository.FormatMoney(p.Amount),
+		Amount: service.FormatMoney(p.Amount),
 	}
 }
 
-func graphRefundLine(r repository.RefundLine) *model.RefundLine {
+func graphRefundLine(r service.RefundLine) *model.RefundLine {
 	return &model.RefundLine{
 		OrderNumber: graphID(r.OrderNumber),
-		Amount:      repository.FormatMoney(r.Amount),
+		Amount:      service.FormatMoney(r.Amount),
 		CreatedAt:   r.CreatedAt,
 	}
 }
 
-func graphRefundSummary(r repository.RefundTotals, recent []repository.RefundLine) *model.RefundSummary {
+func graphRefundSummary(r service.RefundTotals, recent []service.RefundLine) *model.RefundSummary {
 	recentLines := make([]*model.RefundLine, 0, len(recent))
 	for _, l := range recent {
 		recentLines = append(recentLines, graphRefundLine(l))
 	}
 	return &model.RefundSummary{
 		Count:  int32(r.Count),
-		Total:  repository.FormatMoney(r.Total),
+		Total:  service.FormatMoney(r.Total),
 		Recent: recentLines,
 	}
 }
 
-// graphSalesSummary maps a repository.SalesSummary to the GraphQL SalesSummary.
-// Note: repository.SalesSummary keeps RecentRefunds internally; the GraphQL
-// surface nests it under RefundSummary.recent per the spec, so mapping adapts
-// here and RecentRefunds is not set on SalesSummary directly.
-func graphSalesSummary(s repository.SalesSummary) *model.SalesSummary {
+// graphSalesSummary maps a service.SalesSummary to the GraphQL SalesSummary.
+func graphSalesSummary(s service.SalesSummary) *model.SalesSummary {
 	today := graphSalesSnapshot(s.Today)
 	yesterday := graphSalesSnapshot(s.Yesterday)
 	trend := make([]*model.DayPoint, 0, len(s.Trend))

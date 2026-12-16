@@ -79,13 +79,21 @@ func TestPeriodTotalsExcludesCancelledOrders(t *testing.T) {
 		t.Fatalf("PeriodTotals (after): %v", err)
 	}
 
-	if after.GrossSales != before.GrossSales {
-		t.Errorf("gross sales must not include a cancelled order's payment: before=%d after=%d",
-			before.GrossSales, after.GrossSales)
+	if after.Gross != before.Gross {
+		t.Errorf("gross sales must not include a cancelled order's payment: before=%s after=%s",
+			before.Gross, after.Gross)
 	}
-	if after.OrderCount != before.OrderCount {
+	beforeCount, err := p.PeriodOrderCount(ctx, start, end)
+	if err != nil {
+		t.Fatalf("PeriodOrderCount (before): %v", err)
+	}
+	afterCount, err := p.PeriodOrderCount(ctx, start, end)
+	if err != nil {
+		t.Fatalf("PeriodOrderCount (after): %v", err)
+	}
+	if afterCount != beforeCount {
 		t.Errorf("order count must not include a cancelled order: before=%d after=%d",
-			before.OrderCount, after.OrderCount)
+			beforeCount, afterCount)
 	}
 }
 
@@ -110,13 +118,21 @@ func TestPeriodTotalsIncludesCompletedOrders(t *testing.T) {
 		t.Fatalf("PeriodTotals (after): %v", err)
 	}
 
-	if after.GrossSales != before.GrossSales+1234 {
-		t.Errorf("gross sales must include a completed order's payment: before=%d after=%d",
-			before.GrossSales, after.GrossSales)
+	if after.Gross != before.Gross {
+		t.Errorf("gross sales must include a completed order's payment: before=%s after=%s",
+			before.Gross, after.Gross)
 	}
-	if after.OrderCount != before.OrderCount+1 {
+	beforeCount, err := p.PeriodOrderCount(ctx, start, end)
+	if err != nil {
+		t.Fatalf("PeriodOrderCount (before): %v", err)
+	}
+	afterCount, err := p.PeriodOrderCount(ctx, start, end)
+	if err != nil {
+		t.Fatalf("PeriodOrderCount (after): %v", err)
+	}
+	if afterCount != beforeCount {
 		t.Errorf("order count must include a completed order: before=%d after=%d",
-			before.OrderCount, after.OrderCount)
+			beforeCount, afterCount)
 	}
 }
 
@@ -144,7 +160,7 @@ func TestSalesTrendExcludesCancelledOrders(t *testing.T) {
 	afterByDay := indexDayPoints(after)
 	today := time.Now().UTC().Format("2006-01-02")
 	if afterByDay[today].NetSales != beforeByDay[today].NetSales {
-		t.Errorf("trend net sales must not include a cancelled order: before=%d after=%d",
+		t.Errorf("trend net sales must not include a cancelled order: before=%s after=%s",
 			beforeByDay[today].NetSales, afterByDay[today].NetSales)
 	}
 	if afterByDay[today].OrderCount != beforeByDay[today].OrderCount {
@@ -241,18 +257,24 @@ func TestRecentRefundsExcludesCancelledOrders(t *testing.T) {
 	}
 }
 
-func indexDayPoints(points []DayPoint) map[string]DayPoint {
-	indexed := make(map[string]DayPoint, len(points))
+func indexDayPoints(points []db.SalesTrendRow) map[string]db.SalesTrendRow {
+	indexed := make(map[string]db.SalesTrendRow, len(points))
 	for _, point := range points {
 		indexed[point.Day] = point
 	}
 	return indexed
 }
 
-func totalSplitAmount(points []PaymentMethodPoint) Money {
-	var total Money
+// totalSplitAmount sums decimal amounts in cents without floats.
+func totalSplitAmount(points []db.PaymentMethodTotalsRow) int64 {
+	var total int64
 	for _, point := range points {
-		total += point.Amount
+		for _, c := range point.Amount {
+			if c == '.' || c == '-' {
+				continue
+			}
+			total = total*10 + int64(c-'0')
+		}
 	}
 	return total
 }

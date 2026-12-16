@@ -3,16 +3,14 @@ package service
 import (
 	"fmt"
 	"math/big"
-
-	"github.com/james5635/coffee/backend/repository"
 )
 
-func multiplyMoney(value repository.Money, quantity int32) (repository.Money, error) {
+func multiplyMoney(value Money, quantity int32) (Money, error) {
 	result := new(big.Int).Mul(big.NewInt(int64(value)), big.NewInt(int64(quantity)))
 	return moneyFromBig(result)
 }
 
-func addMoney(values ...repository.Money) (repository.Money, error) {
+func addMoney(values ...Money) (Money, error) {
 	result := new(big.Int)
 	for _, value := range values {
 		result.Add(result, big.NewInt(int64(value)))
@@ -20,7 +18,7 @@ func addMoney(values ...repository.Money) (repository.Money, error) {
 	return moneyFromBig(result)
 }
 
-func calculateTax(subtotal repository.Money, rate repository.TaxRate) (repository.Money, error) {
+func calculateTax(subtotal Money, rate TaxRate) (Money, error) {
 	product := new(big.Int).Mul(big.NewInt(int64(subtotal)), big.NewInt(int64(rate)))
 	quotient, remainder := new(big.Int), new(big.Int)
 	quotient.QuoRem(product, big.NewInt(100000), remainder)
@@ -30,9 +28,9 @@ func calculateTax(subtotal repository.Money, rate repository.TaxRate) (repositor
 	return moneyFromBig(quotient)
 }
 
-func moneyFromBig(value *big.Int) (repository.Money, error) {
+func moneyFromBig(value *big.Int) (Money, error) {
 	if !value.IsInt64() {
 		return 0, fmt.Errorf("%w: amount exceeds supported range", ErrInvalidInput)
 	}
-	return repository.Money(value.Int64()), nil
+	return Money(value.Int64()), nil
 }
