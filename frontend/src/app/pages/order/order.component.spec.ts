@@ -137,6 +137,17 @@ describe('OrderComponent', () => {
     fixture.detectChanges();
   };
 
+  /** Looks up an order in the staff payment panel so it can be paid. */
+  const lookUpOrder = async (fixture: ComponentFixture<OrderComponent>, orderId: string) => {
+    setInput(fixture, '[data-payment-order-id]', orderId);
+    (fixture.nativeElement as HTMLElement)
+      .querySelector<HTMLButtonElement>('[data-lookup-order]')!
+      .click();
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+  };
+
   beforeEach(async () => {
     authenticated.set(false);
     permissions.set(null);
@@ -341,11 +352,12 @@ describe('OrderComponent', () => {
 
   it('records a staff payment through the service and confirms it', async () => {
     authenticated.set(true);
+    orderService.getOrder.mockResolvedValue(placedOrder);
     orderService.recordPayment.mockResolvedValue(payment);
     const fixture = await createComponent();
     const compiled = fixture.nativeElement as HTMLElement;
 
-    setInput(fixture, '[data-payment-order-id]', 'order-1');
+    await lookUpOrder(fixture, 'order-1');
     setInput(fixture, '[data-payment-amount]', '4.25');
     await submit(fixture, '[data-payment-form]');
 
@@ -362,11 +374,12 @@ describe('OrderComponent', () => {
 
   it('explains an INSUFFICIENT_BALANCE payment failure', async () => {
     authenticated.set(true);
+    orderService.getOrder.mockResolvedValue(placedOrder);
     orderService.recordPayment.mockRejectedValue(new OrderError('INSUFFICIENT_BALANCE'));
     const fixture = await createComponent();
     const compiled = fixture.nativeElement as HTMLElement;
 
-    setInput(fixture, '[data-payment-order-id]', 'order-1');
+    await lookUpOrder(fixture, 'order-1');
     setInput(fixture, '[data-payment-amount]', '99.00');
     await submit(fixture, '[data-payment-form]');
 
@@ -377,10 +390,11 @@ describe('OrderComponent', () => {
 
   it('rejects malformed payment amounts before calling the API', async () => {
     authenticated.set(true);
+    orderService.getOrder.mockResolvedValue(placedOrder);
     const fixture = await createComponent();
     const compiled = fixture.nativeElement as HTMLElement;
 
-    setInput(fixture, '[data-payment-order-id]', 'order-1');
+    await lookUpOrder(fixture, 'order-1');
     setInput(fixture, '[data-payment-amount]', 'abc');
     await submit(fixture, '[data-payment-form]');
 

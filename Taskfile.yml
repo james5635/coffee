@@ -11,7 +11,7 @@ includes:
 
 tasks:
   default:
-    desc: Start the frontend and backend
+    desc: list all tasks
     cmds:
       - task --list-all
 
