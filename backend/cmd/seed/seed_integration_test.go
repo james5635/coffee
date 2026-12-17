@@ -3,29 +3,16 @@ package main
 import (
 	"context"
 	"database/sql"
-	"os"
 	"testing"
 
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/james5635/coffee/backend/testutil"
 )
 
-// testDB opens the local database, skipping the test when it is unavailable.
+// testDB returns a migrated PostgreSQL container, skipped when Docker is
+// unavailable.
 func testDB(t *testing.T) *sql.DB {
 	t.Helper()
-	dsn := os.Getenv("DATABASE_URL")
-	if dsn == "" {
-		dsn = defaultDatabaseURL
-	}
-	conn, err := sql.Open("pgx", dsn)
-	if err != nil {
-		t.Skipf("skipping integration test: cannot open db: %v", err)
-	}
-	if err := conn.PingContext(context.Background()); err != nil {
-		conn.Close()
-		t.Skipf("skipping integration test: cannot ping db: %v", err)
-	}
-	t.Cleanup(func() { conn.Close() })
-	return conn
+	return testutil.Postgres(t)
 }
 
 func count(t *testing.T, conn *sql.DB, query string, args ...any) int {

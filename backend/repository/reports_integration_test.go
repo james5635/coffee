@@ -9,23 +9,15 @@ import (
 	"time"
 
 	db "github.com/james5635/coffee/backend/db"
+	"github.com/james5635/coffee/backend/testutil"
 	"github.com/james5635/coffee/backend/utils"
 )
 
-// reportsIntegrationDB opens the live database for report integration tests.
-// It is skipped when no database is available.
+// reportsIntegrationDB returns a migrated PostgreSQL container for report
+// integration tests, skipped when Docker is unavailable.
 func reportsIntegrationDB(t *testing.T) *Postgres {
 	t.Helper()
-	ctx := context.Background()
-	dsn := "postgres://coffee:coffee@localhost:5432/coffee?sslmode=disable"
-	conn, err := sql.Open("pgx", dsn)
-	if err != nil {
-		t.Skipf("skipping integration test: cannot open db: %v", err)
-	}
-	if err := conn.PingContext(ctx); err != nil {
-		t.Skipf("skipping integration test: cannot ping db: %v", err)
-	}
-	t.Cleanup(func() { conn.Close() })
+	conn := testutil.Postgres(t)
 	return &Postgres{conn: conn, queries: db.New(conn)}
 }
 
