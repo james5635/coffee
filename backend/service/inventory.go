@@ -33,7 +33,7 @@ func NewInventoryService(repo repository.InventoryRepository) InventoryService {
 
 // CreateSupplier adds an active supplier.
 func (s *inventoryService) CreateSupplier(ctx context.Context, name string, notes *string) (db.Supplier, error) {
-	if err := s.requireManage(ctx); err != nil {
+	if err := requireAdmin(ctx); err != nil {
 		return db.Supplier{}, err
 	}
 	name = strings.TrimSpace(name)
@@ -211,6 +211,9 @@ func (s *inventoryService) CreateRecipe(ctx context.Context, productID, itemID i
 	if !validQuantity(quantity) {
 		return fmt.Errorf("%w: invalid recipe quantity", ErrInvalidInput)
 	}
+	if qty, err := parseQuantity3(quantity); err != nil || qty <= 0 {
+		return fmt.Errorf("%w: recipe quantity must be greater than zero", ErrInvalidInput)
+	}
 	return s.repository.CreateRecipe(ctx, db.CreateProductRecipeParams{
 		ProductID: productID, InventoryItemID: itemID, Quantity: quantity,
 	})
@@ -255,6 +258,9 @@ func (s *inventoryService) UpdateRecipe(ctx context.Context, productID, itemID i
 	}
 	if !validQuantity(quantity) {
 		return fmt.Errorf("%w: invalid recipe quantity", ErrInvalidInput)
+	}
+	if qty, err := parseQuantity3(quantity); err != nil || qty <= 0 {
+		return fmt.Errorf("%w: recipe quantity must be greater than zero", ErrInvalidInput)
 	}
 	if !validQuantity(yield_) {
 		return fmt.Errorf("%w: invalid recipe yield", ErrInvalidInput)

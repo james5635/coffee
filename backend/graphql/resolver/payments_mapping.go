@@ -33,9 +33,9 @@ func graphPaymentWith(payment db.Payment, orderNumber string, cashierName *strin
 // paymentWithReceipt decorates a payment mutation result with the order number
 // and, for staff callers, the cashier name (FR-PAY-05).
 func (r *Resolver) paymentWithReceipt(ctx context.Context, payment db.Payment) *model.Payment {
-	orderNumber := ""
+	number := ""
 	if order, err := r.Ordering.GetOrder(ctx, payment.OrderID); err == nil {
-		orderNumber = graphID(order.OrderNumber.Int64)
+		number = orderNumber(order.OrderNumber.Int64)
 	}
 	var cashier *string
 	if viewer, err := r.Auth.Viewer(ctx); err == nil {
@@ -47,5 +47,5 @@ func (r *Resolver) paymentWithReceipt(ctx context.Context, payment db.Payment) *
 			}
 		}
 	}
-	return graphPaymentWith(payment, orderNumber, cashier)
+	return graphPaymentWith(payment, number, cashier)
 }

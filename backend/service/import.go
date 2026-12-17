@@ -18,7 +18,7 @@ const (
 	demoDays        = 45
 )
 
-var demoMethods = []string{"card", "cash", "card", "online", "cash", "card"}
+var demoMethods = []string{"qr", "cash", "qr", "qr", "cash", "qr"}
 
 type demoItem struct {
 	ProductID   int64

@@ -159,7 +159,7 @@ func TestMeResolverMapsViewer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Me: %v", err)
 	}
-	if got.ID != "42" || got.Email != "olive@coffee.local" || got.DisplayName != "Olive Owner" {
+	if got.ID != graphID(42) || got.Email != "olive@coffee.local" || got.DisplayName != "Olive Owner" {
 		t.Fatalf("Me payload mismatch: %+v", got)
 	}
 	if len(got.Roles) != 1 || got.Roles[0] != "admin" {

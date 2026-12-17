@@ -92,11 +92,11 @@ func TestCompleteOrderResolver(t *testing.T) {
 	}
 	r := &mutationResolver{&Resolver{Ordering: svc}}
 
-	got, err := r.CompleteOrder(context.Background(), "42", nil)
+	got, err := r.CompleteOrder(context.Background(), graphID(42), nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if got.ID != "42" || got.Status != "COMPLETED" {
+	if got.ID != graphID(42) || got.Status != "COMPLETED" {
 		t.Errorf("got %+v, want order 42 completed", got)
 	}
 }
@@ -120,7 +120,7 @@ func TestCompleteOrderResolverMapsServiceErrors(t *testing.T) {
 				},
 			}
 			r := &mutationResolver{&Resolver{Ordering: svc}}
-			if _, err := r.CompleteOrder(context.Background(), "1", nil); !errors.Is(err, tc.want) {
+			if _, err := r.CompleteOrder(context.Background(), graphID(1), nil); !errors.Is(err, tc.want) {
 				t.Fatalf("error = %v, want %v", err, tc.want)
 			}
 		})
@@ -134,7 +134,7 @@ func TestAdvanceOrderStatusResolverMapsInvalidState(t *testing.T) {
 		},
 	}
 	r := &mutationResolver{&Resolver{Ordering: svc}}
-	if _, err := r.AdvanceOrderStatus(context.Background(), "1", "preparing"); !errors.Is(err, service.ErrInvalidState) {
+	if _, err := r.AdvanceOrderStatus(context.Background(), graphID(1), "preparing"); !errors.Is(err, service.ErrInvalidState) {
 		t.Fatalf("error = %v, want %v", err, service.ErrInvalidState)
 	}
 }

@@ -29,12 +29,16 @@ type fakeReportsRepository struct {
 	err           error
 
 	// captured args, used to pin the service's window arguments.
-	lastTopStart, lastTopEnd       time.Time
-	lastTopLimit                   int32
-	lastHourStart, lastHourEnd     time.Time
-	lastHourTZ                     string
-	lastRefundStart, lastRefundEnd time.Time
-	lastSplitStart, lastSplitEnd   time.Time
+	lastTopStart, lastTopEnd         time.Time
+	lastTopLimit                     int32
+	lastHourStart, lastHourEnd       time.Time
+	lastHourTZ                       string
+	lastRefundStart, lastRefundEnd   time.Time
+	lastSplitStart, lastSplitEnd     time.Time
+	lastExpenseStart, lastExpenseEnd time.Time
+	expenseTotal                     string
+	purchaseTotal                    string
+	movements                        []db.StockMovement
 }
 
 func newFakeReportsRepository() *fakeReportsRepository {
@@ -529,11 +533,22 @@ func (f *fakeReportsRepository) OldestWaitingOrder(ctx context.Context) (db.Orde
 }
 
 func (f *fakeReportsRepository) ExpenseTotal(ctx context.Context, start, end time.Time) (string, error) {
-	return "0.00", nil
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.lastExpenseStart, f.lastExpenseEnd = start, end
+	if f.expenseTotal == "" {
+		return "0.00", nil
+	}
+	return f.expenseTotal, nil
 }
 
 func (f *fakeReportsRepository) PurchaseCostTotal(ctx context.Context, start, end time.Time) (string, error) {
-	return "0.00", nil
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.purchaseTotal == "" {
+		return "0.00", nil
+	}
+	return f.purchaseTotal, nil
 }
 
 func (f *fakeReportsRepository) ProductConsumption(ctx context.Context, start, end time.Time) ([]db.ProductConsumptionRow, error) {
@@ -541,7 +556,7 @@ func (f *fakeReportsRepository) ProductConsumption(ctx context.Context, start, e
 }
 
 func (f *fakeReportsRepository) StockMovementsInRange(ctx context.Context, start, end time.Time, limit int32) ([]db.StockMovement, error) {
-	return nil, nil
+	return f.movements, nil
 }
 
 func TestLocalDateUsesShopTimezone(t *testing.T) {
@@ -567,5 +582,60 @@ func TestShopLocationFallsBackToUTC(t *testing.T) {
 		if loc != time.UTC {
 			t.Errorf("shopLocation(%q) = %s, want UTC", name, loc)
 		}
+	}
+}
+
+// Covers BR-RPT-03: profit = net sales - expenses - purchase costs.
+func TestProfitIsNetSalesMinusExpensesAndPurchases(t *testing.T) {
+	repo := newFakeReportsRepository()
+	repo.settings = db.ShopSetting{Name: "Shop", Currency: "USD", Timezone: "UTC", TaxRate: "0.00000"}
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	end := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
+	repo.periodTotals[keyFor(start, end)] = PeriodTotals{GrossSales: 10000, Refunds: 1000, OrderCount: 4}
+	repo.expenseTotal = "20.00"
+	repo.purchaseTotal = "5.00"
+	svc := NewReportService(repo, nil)
+	report, err := svc.FinancialReport(adminPrincipal(), start, end)
+	if err != nil {
+		t.Fatalf("FinancialReport: %v", err)
+	}
+	if report.NetSales != 9000 {
+		t.Errorf("net sales = %d, want 9000", report.NetSales)
+	}
+	if report.Profit != 6500 {
+		t.Errorf("profit = %d, want 6500", report.Profit)
+	}
+}
+
+// Covers BR-RPT-06: admin full, cashier today only, barista and customer none.
+func TestCashiersAreLimitedToTodaysReports(t *testing.T) {
+	repo := newFakeReportsRepository()
+	repo.settings = db.ShopSetting{Name: "Shop", Currency: "USD", Timezone: "UTC", TaxRate: "0.00000"}
+	svc := NewReportService(repo, nil)
+	cashier := ctxWithPrincipal(principal(1, []string{"cashier"}, []string{"report.sales.read"}))
+	yesterday := time.Now().UTC().AddDate(0, 0, -1).Truncate(time.Hour)
+	if _, err := svc.SalesReport(cashier, yesterday.Add(-time.Hour), yesterday); !errors.Is(err, ErrForbidden) {
+		t.Errorf("cashier past range: expected ErrForbidden, got %v", err)
+	}
+	if _, err := svc.SalesReport(adminPrincipal(), yesterday.Add(-time.Hour), yesterday); err != nil {
+		t.Errorf("admin past range: %v", err)
+	}
+	customer := ctxWithPrincipal(principal(2, []string{"customer"}, nil))
+	if _, err := svc.SalesReport(customer, yesterday, yesterday.Add(time.Hour)); !errors.Is(err, ErrForbidden) {
+		t.Errorf("customer: expected ErrForbidden, got %v", err)
+	}
+}
+
+// Covers BR-RPT-07: inventory reports read stock movements.
+func TestInventoryReportReadsStockMovements(t *testing.T) {
+	repo := newFakeReportsRepository()
+	repo.movements = []db.StockMovement{{ID: 1, InventoryItemID: 1, QuantityDelta: "-1.000", Reason: "sale"}}
+	svc := NewReportService(repo, newFakeInventoryRepository())
+	report, err := svc.InventoryReport(adminPrincipal(), time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatalf("InventoryReport: %v", err)
+	}
+	if len(report.Movements) != 1 || report.Movements[0].Reason != "sale" {
+		t.Errorf("movements = %+v, want the repository movement", report.Movements)
 	}
 }

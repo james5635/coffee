@@ -10,7 +10,7 @@ import (
 
 func graphOrder(order service.OrderView) *model.Order {
 	result := &model.Order{
-		ID: graphID(order.ID), OrderNumber: graphID(order.OrderNumber.Int64),
+		ID: graphID(order.ID), OrderNumber: orderNumber(order.OrderNumber.Int64),
 		Status:       model.OrderStatus(strings.ToUpper(order.Status)),
 		OrderType:    model.OrderType(strings.ToUpper(order.OrderType)),
 		CustomerName: nullableString(order.CustomerName), CustomerEmail: nullableString(order.CustomerEmail),
@@ -44,7 +44,7 @@ func graphOrder(order service.OrderView) *model.Order {
 		result.Items = append(result.Items, mappedItem)
 	}
 	for _, payment := range order.Payments {
-		result.Payments = append(result.Payments, graphPaymentWith(payment, graphID(order.OrderNumber.Int64), nil))
+		result.Payments = append(result.Payments, graphPaymentWith(payment, orderNumber(order.OrderNumber.Int64), nil))
 	}
 	for _, entry := range order.History {
 		result.StatusHistory = append(result.StatusHistory, graphStatusEntry(entry))

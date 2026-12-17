@@ -307,3 +307,14 @@ func (p *Postgres) RestoreProductWithAudit(ctx context.Context, id int64, audit 
 		return err
 	})
 }
+
+func (p *Postgres) SetProductImageWithAudit(ctx context.Context, params db.SetProductImageParams, audit db.CreateAuditLogParams) error {
+	return p.inTx(ctx, func(q *db.Queries) error {
+		if err := q.SetProductImage(ctx, params); err != nil {
+			return err
+		}
+		audit.EntityID = sql.NullInt64{Int64: params.ID, Valid: true}
+		_, err := q.CreateAuditLog(ctx, audit)
+		return err
+	})
+}

@@ -117,7 +117,7 @@ func NewAuthService(repository repository.AuthRepository, secret, issuer, audien
 // Register creates a customer account (BR-ACC-08: self-registration never
 // creates staff).
 func (s *authService) Register(ctx context.Context, input RegisterInput) (db.User, error) {
-	return s.createUser(ctx, input, "customer")
+	return s.createUser(ctx, input, "customer", nil)
 }
 
 // CreateStaffUser creates a staff account with the given role. Only an admin
@@ -133,23 +133,20 @@ func (s *authService) CreateStaffUser(ctx context.Context, input CreateStaffInpu
 	if strings.TrimSpace(input.Role) == "" || input.Role == "customer" {
 		return db.User{}, fmt.Errorf("%w: staff role is required", ErrInvalidInput)
 	}
-	user, err := s.createUser(ctx, input.RegisterInput, input.Role)
+	// The account, its role and the audit entry are written atomically.
+	user, err := s.createUser(ctx, input.RegisterInput, input.Role, &db.CreateAuditLogParams{
+		ActorID: auditActorID(principal.UserID), Action: "create", Entity: "user",
+		AfterSummary: fmt.Sprintf("role=%s", input.Role),
+	})
 	if err != nil {
 		return db.User{}, err
-	}
-	if _, err := s.repository.CreateAuditLog(ctx, db.CreateAuditLogParams{
-		ActorID: auditActorID(principal.UserID), Action: "create", Entity: "user",
-		EntityID:     nullInt64(&user.ID),
-		AfterSummary: fmt.Sprintf("email=%s role=%s", user.Email, input.Role),
-	}); err != nil {
-		return db.User{}, fmt.Errorf("record audit log: %w", err)
 	}
 	return user, nil
 }
 
 // createUser validates the account payload, hashes the password, and assigns
 // the role.
-func (s *authService) createUser(ctx context.Context, input RegisterInput, roleName string) (db.User, error) {
+func (s *authService) createUser(ctx context.Context, input RegisterInput, roleName string, audit *db.CreateAuditLogParams) (db.User, error) {
 	email := strings.ToLower(strings.TrimSpace(input.Email))
 	displayName := strings.TrimSpace(input.DisplayName)
 	if !strings.Contains(email, "@") {
@@ -172,15 +169,19 @@ func (s *authService) createUser(ctx context.Context, input RegisterInput, roleN
 	if err != nil {
 		return db.User{}, fmt.Errorf("hash password: %w", err)
 	}
-	user, err := s.repository.CreateUser(ctx, db.CreateUserParams{
-		Email: email, PasswordHash: hash, DisplayName: displayName,
-	})
-	if err != nil {
-		return db.User{}, fmt.Errorf("create user: %w", err)
-	}
 	role, err := s.repository.GetRoleByName(ctx, roleName)
 	if err != nil {
 		return db.User{}, fmt.Errorf("resolve role %q: %w", roleName, err)
+	}
+	params := db.CreateUserParams{
+		Email: email, PasswordHash: hash, DisplayName: displayName,
+	}
+	if audit != nil {
+		return s.repository.CreateUserWithRoleAndAudit(ctx, params, role.ID, *audit)
+	}
+	user, err := s.repository.CreateUser(ctx, params)
+	if err != nil {
+		return db.User{}, fmt.Errorf("create user: %w", err)
 	}
 	if err := s.repository.AssignRoleToUser(ctx, db.AssignRoleToUserParams{UserID: user.ID, RoleID: role.ID}); err != nil {
 		return db.User{}, fmt.Errorf("assign role %q: %w", roleName, err)

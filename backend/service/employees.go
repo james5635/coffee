@@ -14,12 +14,11 @@ import (
 
 type employeeService struct {
 	repository repository.EmployeeRepository
-	audit      repository.AuditRepository
 	accounts   AuthService
 }
 
-func NewEmployeeService(repository repository.EmployeeRepository, audit repository.AuditRepository, accounts AuthService) EmployeeService {
-	return &employeeService{repository: repository, audit: audit, accounts: accounts}
+func NewEmployeeService(repository repository.EmployeeRepository, accounts AuthService) EmployeeService {
+	return &employeeService{repository: repository, accounts: accounts}
 }
 
 // CreateEmployee creates the staff account (admin/cashier/barista) and its
@@ -60,23 +59,19 @@ func (s *employeeService) CreateEmployee(ctx context.Context, input CreateEmploy
 		}
 		hireDate = sql.NullTime{Time: parsed, Valid: true}
 	}
-	if _, err := s.repository.UpdateEmployeeProfile(ctx, db.UpdateEmployeeProfileParams{
-		ID: user.ID, DisplayName: user.DisplayName,
-		Phone:    nullStringFromPtr(strings.TrimSpace(input.Phone)),
-		Position: strings.TrimSpace(input.Position), HireDate: hireDate,
-	}); err != nil {
-		return EmployeeView{}, fmt.Errorf("update employee profile: %w", err)
-	}
 	principal, err := principalFor(ctx)
 	if err != nil {
 		return EmployeeView{}, err
 	}
-	if _, err := s.audit.CreateAuditLog(ctx, db.CreateAuditLogParams{
+	if _, err := s.repository.UpdateEmployeeProfileWithAudit(ctx, db.UpdateEmployeeProfileParams{
+		ID: user.ID, DisplayName: user.DisplayName,
+		Phone:    nullStringFromPtr(strings.TrimSpace(input.Phone)),
+		Position: strings.TrimSpace(input.Position), HireDate: hireDate,
+	}, db.CreateAuditLogParams{
 		ActorID: auditActorID(principal.UserID), Action: "create", Entity: "employee",
-		EntityID:     nullInt64(&user.ID),
 		AfterSummary: fmt.Sprintf("email=%s role=%s", user.Email, role),
 	}); err != nil {
-		return EmployeeView{}, fmt.Errorf("record audit log: %w", err)
+		return EmployeeView{}, fmt.Errorf("update employee profile: %w", err)
 	}
 	row, err := s.repository.GetEmployeeByID(ctx, user.ID)
 	if err != nil {

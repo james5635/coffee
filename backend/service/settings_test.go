@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"strings"
 	"testing"
@@ -12,8 +13,9 @@ import (
 
 // fakeSettingsRepository is an in-memory SettingsRepository.
 type fakeSettingsRepository struct {
-	settings db.ShopSetting
-	exists   bool
+	settings  db.ShopSetting
+	exists    bool
+	lastAudit db.CreateAuditLogParams
 }
 
 func (f *fakeSettingsRepository) GetShopSettings(ctx context.Context) (db.ShopSetting, error) {
@@ -34,6 +36,7 @@ func (f *fakeSettingsRepository) UpdateShopSettings(ctx context.Context, params 
 }
 
 func (f *fakeSettingsRepository) UpdateShopSettingsWithAudit(ctx context.Context, params db.UpdateShopSettingsParams, audit db.CreateAuditLogParams) (db.ShopSetting, error) {
+	f.lastAudit = audit
 	return f.UpdateShopSettings(ctx, params)
 }
 
@@ -146,5 +149,31 @@ func TestSettingsEnsureDefaultsPaymentMethods(t *testing.T) {
 	}
 	if !strings.Contains(repo.settings.PaymentMethods, "cash") {
 		t.Errorf("payment methods = %q, want cash,qr", repo.settings.PaymentMethods)
+	}
+}
+
+// Covers BR-SET-03: disabling a payment method does not alter recorded payments.
+func TestDisablingAPaymentMethodKeepsRecordedPayments(t *testing.T) {
+	paymentRepo := newFakePaymentRepository()
+	paymentRepo.orders[1] = orderRow(1, OrderPending, sql.NullInt64{}, "5.00")
+	payments := NewPaymentService(paymentRepo)
+	reference := "qr-ref-1"
+	if _, err := payments.RecordPayment(
+		ctxWithPrincipal(principal(1, []string{"cashier"}, []string{"payment.accept"})),
+		RecordPaymentInput{OrderID: 1, Method: PaymentQR, Amount: 500, ExternalReference: &reference},
+	); err != nil {
+		t.Fatalf("RecordPayment: %v", err)
+	}
+	settingsRepo := &fakeSettingsRepository{exists: true, settings: db.ShopSetting{
+		ID: 1, Name: "Shop", Currency: "USD", Timezone: "UTC", TaxRate: "0.00000", PaymentMethods: "cash,qr",
+	}}
+	settings := NewSettingsService(settingsRepo)
+	if _, err := settings.Update(adminPrincipal(), ShopSettingsInput{
+		Name: "Shop", Currency: "USD", Timezone: "UTC", TaxRate: "0", PaymentMethods: []string{"cash"},
+	}); err != nil {
+		t.Fatalf("Update settings: %v", err)
+	}
+	if len(paymentRepo.recorded) != 1 || paymentRepo.recorded[0].Method != PaymentQR {
+		t.Errorf("recorded payments = %+v, want the QR payment untouched", paymentRepo.recorded)
 	}
 }

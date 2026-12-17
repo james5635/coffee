@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -366,4 +367,27 @@ func (tx *fakePaymentTx) GetShopSettings(ctx context.Context) (db.ShopSetting, e
 
 func (f *fakePaymentRepository) GetShopSettings(ctx context.Context) (db.ShopSetting, error) {
 	return db.ShopSetting{PaymentMethods: "cash,qr"}, nil
+}
+
+// Covers BR-PAY-08: payments and refunds are immutable records.
+func TestPaymentsAndRefundsAreImmutable(t *testing.T) {
+	schema := readSchemaFiles(t)
+	for _, forbidden := range []string{"updatePayment(", "deletePayment(", "updateRefund(", "deleteRefund("} {
+		if strings.Contains(schema, forbidden) {
+			t.Errorf("schema exposes %q; payments and refunds are immutable records", forbidden)
+		}
+	}
+}
+
+// Covers BR-GEN-09: financial records are never hard-deleted or rewritten.
+func TestFinancialRecordsAreNotHardDeleted(t *testing.T) {
+	schema := readSchemaFiles(t)
+	for _, forbidden := range []string{
+		"deleteOrder(", "deletePayment(", "deleteRefund(", "updatePayment(",
+		"updateOrderPayment(", "deleteStockMovement(", "deleteAuditLog(",
+	} {
+		if strings.Contains(schema, forbidden) {
+			t.Errorf("schema exposes %q; financial records must not be mutable/deletable", forbidden)
+		}
+	}
 }

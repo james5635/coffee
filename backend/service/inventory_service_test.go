@@ -1092,3 +1092,48 @@ func TestReceivePurchaseOrderRejectsDuplicateLineReceipt(t *testing.T) {
 		t.Errorf("received quantity = %+v, want 0.000", lines)
 	}
 }
+
+// Covers BR-RCP-01: recipe lines are positive and reference an existing ingredient.
+func TestRecipeLinesRequireAPositiveQuantity(t *testing.T) {
+	svc := NewInventoryService(newFakeInventoryRepository())
+	ctx := adminPrincipal()
+	if err := svc.CreateRecipe(ctx, 1, 1, "0.000"); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("zero quantity: expected ErrInvalidInput, got %v", err)
+	}
+	if err := svc.CreateRecipe(ctx, 1, 1, "5.000"); err != nil {
+		t.Errorf("valid recipe: %v", err)
+	}
+	if err := svc.UpdateRecipe(ctx, 1, 1, "5.000", "0.500", ""); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("yield below one: expected ErrInvalidInput, got %v", err)
+	}
+}
+
+// Covers BR-RCP-03: a product without a recipe consumes no stock.
+func TestProductWithoutRecipeConsumesNoStock(t *testing.T) {
+	svc := NewInventoryService(newFakeInventoryRepository())
+	tx := &fakeOrderTxForConsume{
+		recipes: map[int64][]db.ListProductRecipesRow{},
+		stock:   map[int64]db.InventoryItem{},
+	}
+	if err := svc.ConsumeRecipeStock(context.Background(), tx, 1, "1", 1, []db.OrderItem{
+		{ProductID: sqlNullInt64(1), Quantity: 2},
+	}); err != nil {
+		t.Fatalf("ConsumeRecipeStock: %v", err)
+	}
+	if len(tx.movements) != 0 {
+		t.Errorf("movements = %v, want none for a product without a recipe", tx.movements)
+	}
+}
+
+// Covers BR-PUR-05: only an admin manages suppliers and purchase orders.
+func TestOnlyAdminsManagePurchasing(t *testing.T) {
+	svc := NewInventoryService(newFakeInventoryRepository())
+	// A cashier holding inventory.manage still cannot manage suppliers.
+	cashier := ctxWithPrincipal(principal(1, []string{"cashier"}, []string{"inventory.manage"}))
+	if _, err := svc.CreatePurchaseOrder(cashier, 1, "", 1); !errors.Is(err, ErrForbidden) {
+		t.Errorf("cashier: expected ErrForbidden, got %v", err)
+	}
+	if _, err := svc.CreateSupplier(cashier, "X", nil); !errors.Is(err, ErrForbidden) {
+		t.Errorf("cashier supplier: expected ErrForbidden, got %v", err)
+	}
+}

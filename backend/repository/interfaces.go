@@ -48,6 +48,7 @@ type MenuRepository interface {
 	UpdateProductWithAudit(ctx context.Context, params db.UpdateProductParams, audit db.CreateAuditLogParams) (db.Product, error)
 	ArchiveProductWithAudit(ctx context.Context, id int64, audit db.CreateAuditLogParams) error
 	RestoreProductWithAudit(ctx context.Context, id int64, audit db.CreateAuditLogParams) error
+	SetProductImageWithAudit(ctx context.Context, params db.SetProductImageParams, audit db.CreateAuditLogParams) error
 }
 
 // SettingsRepository owns the singleton shop settings row.
@@ -212,6 +213,7 @@ type EmployeeRepository interface {
 	ListUserRoles(ctx context.Context, userID int64) ([]db.Role, error)
 	ListRoles(ctx context.Context) ([]db.Role, error)
 	ReplaceUserRoleWithAudit(ctx context.Context, userID, roleID int64, audit db.CreateAuditLogParams) error
+	UpdateEmployeeProfileWithAudit(ctx context.Context, params db.UpdateEmployeeProfileParams, audit db.CreateAuditLogParams) (db.UpdateEmployeeProfileRow, error)
 }
 
 // CustomerRepository exposes the customer queries consumed by CustomerService.
@@ -310,6 +312,7 @@ type AuthRepository interface {
 	ReplaceUserRoleWithAudit(ctx context.Context, userID, roleID int64, audit db.CreateAuditLogParams) error
 	SetUserActiveWithAudit(ctx context.Context, userID int64, isActive bool, audit db.CreateAuditLogParams) error
 	UpdateUserProfileWithAudit(ctx context.Context, params db.UpdateUserProfileParams, audit db.CreateAuditLogParams) (db.User, error)
+	CreateUserWithRoleAndAudit(ctx context.Context, params db.CreateUserParams, roleID int64, audit db.CreateAuditLogParams) (db.User, error)
 	// RotateRefreshToken revokes the refresh token with the given ID and inserts
 	// a new refresh token for the user in a single transaction. If either
 	// operation fails the transaction is rolled back, so a user is never left

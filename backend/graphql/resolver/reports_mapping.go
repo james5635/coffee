@@ -52,7 +52,7 @@ func graphPaymentMethodPoint(p service.PaymentMethodPoint) *model.PaymentMethodP
 
 func graphRefundLine(r service.RefundLine) *model.RefundLine {
 	return &model.RefundLine{
-		OrderNumber: graphID(r.OrderNumber),
+		OrderNumber: orderNumber(r.OrderNumber),
 		Amount:      utils.FormatMoney(r.Amount),
 		CreatedAt:   r.CreatedAt,
 	}

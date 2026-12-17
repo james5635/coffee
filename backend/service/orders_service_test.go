@@ -18,19 +18,22 @@ import (
 // used by the order service tests. Only the surface used by AdvanceStatus and
 // CompleteOrder behaves; everything else returns ErrNotFound or an empty set.
 type fakeOrderRepository struct {
-	mu            sync.Mutex
-	orders        map[int64]db.Order
-	balances      map[int64]db.GetOrderPaymentBalanceRow
-	customers     map[int64]db.Customer // keyed by user ID
-	queue         []db.Order
-	conflict      bool
-	settings      db.ShopSetting
-	products      map[int64]db.GetSellableProductRow
-	promotions    map[string]db.Promotion
-	promotionUses map[int64]int32
-	createdOrders []db.CreateOrderParams
-	nextOrderID   int64
-	history       map[int64][]db.OrderStatusHistory
+	mu                 sync.Mutex
+	orders             map[int64]db.Order
+	balances           map[int64]db.GetOrderPaymentBalanceRow
+	customers          map[int64]db.Customer // keyed by user ID
+	queue              []db.Order
+	conflict           bool
+	settings           db.ShopSetting
+	products           map[int64]db.GetSellableProductRow
+	promotions         map[string]db.Promotion
+	promotionUses      map[int64]int32
+	createdOrders      []db.CreateOrderParams
+	nextOrderID        int64
+	history            map[int64][]db.OrderStatusHistory
+	items              map[int64][]db.OrderItem
+	nextItemID         int64
+	promotionUseExists bool
 }
 
 func newFakeOrderRepository() *fakeOrderRepository {
@@ -42,6 +45,7 @@ func newFakeOrderRepository() *fakeOrderRepository {
 		promotions:    map[string]db.Promotion{},
 		promotionUses: map[int64]int32{},
 		history:       map[int64][]db.OrderStatusHistory{},
+		items:         map[int64][]db.OrderItem{},
 	}
 }
 
@@ -111,7 +115,15 @@ func (tx *fakeOrderTx) CreateOrder(ctx context.Context, params db.CreateOrderPar
 }
 
 func (tx *fakeOrderTx) AddOrderItem(ctx context.Context, params db.AddOrderItemParams) (db.OrderItem, error) {
-	return db.OrderItem{}, nil
+	tx.repo.nextItemID++
+	item := db.OrderItem{
+		ID: tx.repo.nextItemID, OrderID: params.OrderID, ProductID: params.ProductID,
+		ProductName: params.ProductName, Quantity: params.Quantity,
+		UnitPrice: params.UnitPrice, LineTotal: params.LineTotal,
+		SpecialInstructions: params.SpecialInstructions,
+	}
+	tx.repo.items[params.OrderID] = append(tx.repo.items[params.OrderID], item)
+	return item, nil
 }
 
 func (tx *fakeOrderTx) AddOrderItemModifier(ctx context.Context, params db.AddOrderItemModifierParams) (db.OrderItemModifier, error) {
@@ -195,7 +207,7 @@ func (f *fakeOrderRepository) GetOrder(ctx context.Context, id int64) (db.Order,
 }
 
 func (f *fakeOrderRepository) ListOrderItems(ctx context.Context, orderID int64) ([]db.OrderItem, error) {
-	return nil, nil
+	return f.items[orderID], nil
 }
 
 func (f *fakeOrderRepository) ListOrderItemModifiers(ctx context.Context, orderItemID int64) ([]db.OrderItemModifier, error) {
@@ -565,7 +577,7 @@ func (tx *fakeOrderTx) UpdatePendingOrderTotals(ctx context.Context, params db.U
 }
 
 func (tx *fakeOrderTx) PromotionUseExistsForOrder(ctx context.Context, orderID int64) (bool, error) {
-	return false, nil
+	return tx.repo.promotionUseExists, nil
 }
 
 func placeOrderInput() PlaceOrderInput {
@@ -723,5 +735,74 @@ func TestReceiptAssemblesShopIdentityAndCashier(t *testing.T) {
 	}
 	if receipt.Order.ID != 1 {
 		t.Errorf("order = %d, want 1", receipt.Order.ID)
+	}
+}
+
+// Covers BR-ORD-06: order numbers are unique and assigned by the server.
+func TestOrderNumbersAreServerAssignedAndUnique(t *testing.T) {
+	repo := newFakeOrderRepository()
+	repo.products[1] = sellableProduct("1.00")
+	svc := NewOrderService(repo, nil)
+	ctx := staffPrincipal()
+	first, err := svc.PlaceOrder(ctx, placeOrderInput())
+	if err != nil {
+		t.Fatalf("PlaceOrder: %v", err)
+	}
+	second, err := svc.PlaceOrder(ctx, placeOrderInput())
+	if err != nil {
+		t.Fatalf("PlaceOrder: %v", err)
+	}
+	if !first.OrderNumber.Valid || !second.OrderNumber.Valid || first.OrderNumber.Int64 == second.OrderNumber.Int64 {
+		t.Errorf("order numbers = %v / %v, want unique server-assigned values", first.OrderNumber, second.OrderNumber)
+	}
+}
+
+// Covers BR-ORD-07: line items snapshot catalog values at creation.
+func TestOrderItemsSnapshotCatalogValues(t *testing.T) {
+	repo := newFakeOrderRepository()
+	repo.products[1] = sellableProduct("5.00")
+	svc := NewOrderService(repo, nil)
+	created, err := svc.PlaceOrder(staffPrincipal(), placeOrderInput())
+	if err != nil {
+		t.Fatalf("PlaceOrder: %v", err)
+	}
+	if len(created.Items) != 1 {
+		t.Fatalf("items = %d, want 1", len(created.Items))
+	}
+	item := created.Items[0]
+	if item.ProductName != "Espresso" || item.UnitPrice != "5.00" || item.LineTotal != "5.00" {
+		t.Errorf("item snapshot = %+v", item)
+	}
+}
+
+// Covers BR-ORD-08: an order needs at least one item and quantities are >= 1.
+func TestOrdersRejectEmptyOrZeroQuantityItems(t *testing.T) {
+	repo := newFakeOrderRepository()
+	repo.products[1] = sellableProduct("5.00")
+	svc := NewOrderService(repo, nil)
+	if _, err := svc.PlaceOrder(staffPrincipal(), PlaceOrderInput{OrderType: OrderTakeaway}); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("zero items: expected ErrInvalidInput, got %v", err)
+	}
+	if _, err := svc.PlaceOrder(staffPrincipal(), PlaceOrderInput{
+		OrderType: OrderTakeaway,
+		Items:     []PlaceOrderItemInput{{ProductID: 1, Quantity: 0}},
+	}); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("zero quantity: expected ErrInvalidInput, got %v", err)
+	}
+}
+
+// Covers BR-PREP-05: a customer can track only their own order.
+func TestCustomersCanOnlyTrackTheirOwnOrders(t *testing.T) {
+	repo := newFakeOrderRepository()
+	repo.customers[7] = db.Customer{ID: 70, UserID: sqlNullInt64(7), DisplayName: "Alice"}
+	repo.orders[1] = orderRow(1, OrderPending, sqlNullInt64(70), "5.00")
+	repo.orders[2] = orderRow(2, OrderPending, sqlNullInt64(71), "5.00")
+	svc := NewOrderService(repo, nil)
+	customer := ctxWithPrincipal(principal(7, []string{"customer"}, []string{"order.read.own"}))
+	if _, err := svc.GetOrder(customer, 1); err != nil {
+		t.Errorf("own order: %v", err)
+	}
+	if _, err := svc.GetOrder(customer, 2); !errors.Is(err, ErrForbidden) {
+		t.Errorf("other customer order: expected ErrForbidden, got %v", err)
 	}
 }

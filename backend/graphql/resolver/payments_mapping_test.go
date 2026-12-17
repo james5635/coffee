@@ -18,7 +18,7 @@ func TestGraphPaymentWithReceiptFields(t *testing.T) {
 	if mapped.CashierName == nil || *mapped.CashierName != cashier {
 		t.Errorf("cashier = %v, want %q", mapped.CashierName, cashier)
 	}
-	if mapped.ID != "7" || mapped.Method != "CASH" {
+	if mapped.ID != graphID(7) || mapped.Method != "CASH" {
 		t.Errorf("base fields = %+v", mapped)
 	}
 }

@@ -229,3 +229,46 @@ func (p *Postgres) UpdateUserProfileWithAudit(ctx context.Context, params db.Upd
 	})
 	return user, err
 }
+
+// CreateUserWithRoleAndAudit creates a staff account, assigns its role and
+// writes the audit entry in one transaction (BR-AUD-01).
+func (p *Postgres) CreateUserWithRoleAndAudit(ctx context.Context, params db.CreateUserParams, roleID int64, audit db.CreateAuditLogParams) (db.User, error) {
+	var user db.User
+	err := p.inTx(ctx, func(q *db.Queries) error {
+		created, err := q.CreateUser(ctx, params)
+		if err != nil {
+			return err
+		}
+		if err := q.AssignRoleToUser(ctx, db.AssignRoleToUserParams{UserID: created.ID, RoleID: roleID}); err != nil {
+			return err
+		}
+		audit.EntityID = sql.NullInt64{Int64: created.ID, Valid: true}
+		if _, err := q.CreateAuditLog(ctx, audit); err != nil {
+			return err
+		}
+		user = db.User{
+			ID: created.ID, Email: created.Email, PasswordHash: created.PasswordHash,
+			DisplayName: created.DisplayName, Phone: created.Phone, IsActive: created.IsActive,
+			CreatedAt: created.CreatedAt, UpdatedAt: created.UpdatedAt,
+		}
+		return nil
+	})
+	return user, err
+}
+
+// UpdateEmployeeProfileWithAudit persists the employment profile and its audit
+// entry atomically.
+func (p *Postgres) UpdateEmployeeProfileWithAudit(ctx context.Context, params db.UpdateEmployeeProfileParams, audit db.CreateAuditLogParams) (db.UpdateEmployeeProfileRow, error) {
+	var row db.UpdateEmployeeProfileRow
+	err := p.inTx(ctx, func(q *db.Queries) error {
+		var err error
+		row, err = q.UpdateEmployeeProfile(ctx, params)
+		if err != nil {
+			return err
+		}
+		audit.EntityID = sql.NullInt64{Int64: row.ID, Valid: true}
+		_, err = q.CreateAuditLog(ctx, audit)
+		return err
+	})
+	return row, err
+}

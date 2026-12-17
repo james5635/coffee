@@ -153,3 +153,30 @@ func sqlNullString(value string) sql.NullString {
 func sqlNullInt32(value int32) sql.NullInt32 {
 	return sql.NullInt32{Int32: value, Valid: value != 0}
 }
+
+// Covers BR-PROMO-03: at most one promotion applies to an order.
+func TestAnOrderAcceptsAtMostOnePromotion(t *testing.T) {
+	repo := newFakeOrderRepository()
+	repo.orders[1] = orderRow(1, OrderPending, sql.NullInt64{}, "10.00")
+	repo.promotions["TEN"] = db.Promotion{ID: 1, Code: "TEN", Type: "percentage", Value: "10.00", IsActive: true, StartsAt: time.Now().Add(-time.Hour)}
+	repo.promotionUseExists = true
+	svc := NewOrderService(repo, nil)
+	if _, err := svc.ApplyPromotion(staffPrincipal(), 1, "TEN"); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("second promotion: expected ErrInvalidInput, got %v", err)
+	}
+}
+
+// Covers BR-PROMO-06: only an admin creates, edits or deactivates promotions.
+func TestOnlyAdminsManagePromotions(t *testing.T) {
+	svc := NewPromotionService(&fakePromotionRepository{})
+	cashier := ctxWithPrincipal(principal(1, []string{"cashier"}, []string{"promotion.apply"}))
+	if _, err := svc.CreatePromotion(cashier, CreatePromotionInput{
+		Code: "X", Name: "X", Type: "percentage", Value: "10.00", StartsAt: time.Now(),
+	}); !errors.Is(err, ErrForbidden) {
+		t.Errorf("cashier creating promotion: expected ErrForbidden, got %v", err)
+	}
+}
+
+// fakePromotionRepository satisfies the interface through embedding; only the
+// methods used by a test are implemented.
+type fakePromotionRepository struct{ repository.PromotionRepository }

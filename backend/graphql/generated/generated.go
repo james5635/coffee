@@ -4728,13 +4728,9 @@ extend type Mutation {
   completeOrder(orderId: ID!, forceReason: String): Order!
 }
 `, BuiltIn: false},
-	{Name: "../schema/payments.graphqls", Input: `# CASH and QR are the in-scope methods; CARD and ONLINE remain readable for
-# historical records.
-enum PaymentMethod {
+	{Name: "../schema/payments.graphqls", Input: `enum PaymentMethod {
   CASH
   QR
-  CARD
-  ONLINE
 }
 
 enum PaymentKind {

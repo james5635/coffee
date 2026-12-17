@@ -1054,22 +1054,18 @@ func (e PaymentKind) MarshalJSON() ([]byte, error) {
 type PaymentMethod string
 
 const (
-	PaymentMethodCash   PaymentMethod = "CASH"
-	PaymentMethodQR     PaymentMethod = "QR"
-	PaymentMethodCard   PaymentMethod = "CARD"
-	PaymentMethodOnline PaymentMethod = "ONLINE"
+	PaymentMethodCash PaymentMethod = "CASH"
+	PaymentMethodQR   PaymentMethod = "QR"
 )
 
 var AllPaymentMethod = []PaymentMethod{
 	PaymentMethodCash,
 	PaymentMethodQR,
-	PaymentMethodCard,
-	PaymentMethodOnline,
 }
 
 func (e PaymentMethod) IsValid() bool {
 	switch e {
-	case PaymentMethodCash, PaymentMethodQR, PaymentMethodCard, PaymentMethodOnline:
+	case PaymentMethodCash, PaymentMethodQR:
 		return true
 	}
 	return false

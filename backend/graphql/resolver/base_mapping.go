@@ -11,11 +11,17 @@ import (
 	"github.com/james5635/coffee/backend/utils"
 )
 
-func graphID(id int64) string { return strconv.FormatInt(id, 10) }
+// graphID renders an internal identifier as an opaque public ID
+// (BR-GEN-10). Internal sequence numbers are never exposed.
+func graphID(id int64) string { return utils.EncodeID(id) }
+
+// orderNumber renders the human-readable order number (FR-ORD-01), which is
+// intentionally not opaque.
+func orderNumber(id int64) string { return strconv.FormatInt(id, 10) }
 
 func parseGraphID(value string) (int64, error) {
-	id, err := strconv.ParseInt(value, 10, 64)
-	if err != nil || id < 1 {
+	id, err := utils.DecodeID(value)
+	if err != nil {
 		return 0, fmt.Errorf("%w: invalid ID", service.ErrInvalidInput)
 	}
 	return id, nil

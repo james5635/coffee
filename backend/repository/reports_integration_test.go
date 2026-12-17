@@ -9,6 +9,7 @@ import (
 	"time"
 
 	db "github.com/james5635/coffee/backend/db"
+	"github.com/james5635/coffee/backend/utils"
 )
 
 // reportsIntegrationDB opens the live database for report integration tests.
@@ -277,4 +278,98 @@ func totalSplitAmount(points []db.PaymentMethodTotalsRow) int64 {
 		}
 	}
 	return total
+}
+
+// TestBRRPT05PaymentSplitSumsToGross checks that the payment-method split adds
+// up to gross sales for the same period (BR-RPT-05).
+func TestPaymentMethodSplitSumsToGross(t *testing.T) {
+	ctx := context.Background()
+	p := reportsIntegrationDB(t)
+	start := time.Now().Add(-time.Minute)
+	end := time.Now().Add(time.Minute)
+	seedOrderWithPayment(t, p, "completed", 500, time.Now())
+	seedOrderWithPayment(t, p, "completed", 250, time.Now())
+
+	totals, err := p.PeriodTotals(ctx, start, end)
+	if err != nil {
+		t.Fatalf("PeriodTotals: %v", err)
+	}
+	gross, err := utils.ParseMoney(totals.Gross)
+	if err != nil {
+		t.Fatalf("parse gross: %v", err)
+	}
+	rows, err := p.PaymentMethodTotals(ctx, start, end)
+	if err != nil {
+		t.Fatalf("PaymentMethodTotals: %v", err)
+	}
+	var sum utils.Money
+	for _, row := range rows {
+		amount, err := utils.ParseMoney(row.Amount)
+		if err != nil {
+			t.Fatalf("parse method amount: %v", err)
+		}
+		sum += amount
+	}
+	if sum != gross {
+		t.Errorf("split sum = %d, gross = %d", sum, gross)
+	}
+}
+
+// TestBRCUST03AnonymizeKeepsFinancialHistory checks that anonymizing a customer
+// removes personal data but keeps the order rows (BR-CUST-03).
+func TestAnonymizedCustomerKeepsFinancialHistory(t *testing.T) {
+	ctx := context.Background()
+	p := reportsIntegrationDB(t)
+	email := fmt.Sprintf("anon-%d@example.com", time.Now().UnixNano())
+
+	var userID, customerID, orderID int64
+	if err := p.conn.QueryRowContext(ctx,
+		`INSERT INTO users (email, password_hash, display_name) VALUES ($1, 'x', 'Anon') RETURNING id`,
+		email).Scan(&userID); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = p.conn.ExecContext(ctx, "DELETE FROM orders WHERE id = $1", orderID)
+		_, _ = p.conn.ExecContext(ctx, "DELETE FROM customers WHERE id = $1", customerID)
+		_, _ = p.conn.ExecContext(ctx, "DELETE FROM users WHERE id = $1", userID)
+	})
+	if err := p.conn.QueryRowContext(ctx,
+		`INSERT INTO customers (user_id, display_name, email) VALUES ($1, 'Anon', $2) RETURNING id`,
+		userID, email).Scan(&customerID); err != nil {
+		t.Fatalf("insert customer: %v", err)
+	}
+	if err := p.conn.QueryRowContext(ctx,
+		`INSERT INTO orders (customer_id, status, order_type, subtotal, tax_amount, total)
+		 VALUES ($1, 'completed', 'takeaway', 100, 0, 100) RETURNING id`,
+		customerID).Scan(&orderID); err != nil {
+		t.Fatalf("insert order: %v", err)
+	}
+
+	if err := p.AnonymizeCustomer(ctx, customerID); err != nil {
+		t.Fatalf("AnonymizeCustomer: %v", err)
+	}
+
+	var orders int
+	if err := p.conn.QueryRowContext(ctx, `SELECT count(*) FROM orders WHERE id = $1`, orderID).Scan(&orders); err != nil {
+		t.Fatalf("count orders: %v", err)
+	}
+	if orders != 1 {
+		t.Errorf("orders after anonymization = %d, want the financial record kept", orders)
+	}
+	var displayName string
+	var customerEmail sql.NullString
+	if err := p.conn.QueryRowContext(ctx, `SELECT display_name, email FROM customers WHERE id = $1`, customerID).Scan(&displayName, &customerEmail); err != nil {
+		t.Fatalf("load customer: %v", err)
+	}
+	if displayName != "deleted customer" || customerEmail.Valid {
+		t.Errorf("customer = %q/%+v, want anonymized", displayName, customerEmail)
+	}
+	var isActive bool
+	var userEmail string
+	if err := p.conn.QueryRowContext(ctx, `SELECT is_active, email FROM users WHERE id = $1`, userID).Scan(&isActive, &userEmail); err != nil {
+		t.Fatalf("load user: %v", err)
+	}
+	if isActive || userEmail == email {
+		t.Errorf("user = active:%v email:%q, want deactivated and anonymized", isActive, userEmail)
+	}
 }

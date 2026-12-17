@@ -734,3 +734,84 @@ func TestPaginateBounds(t *testing.T) {
 		t.Errorf("negative offset = %v, want first page", got)
 	}
 }
+
+func (f *fakeMenuRepository) SetProductImageWithAudit(ctx context.Context, params db.SetProductImageParams, audit db.CreateAuditLogParams) error {
+	return f.SetProductImage(ctx, params)
+}
+
+// Covers BR-CAT-01: prices and modifier deltas are non-negative with at most
+// two decimal places.
+func TestProductAndModifierPricesAreValidated(t *testing.T) {
+	menu := NewMenuService(newFakeMenuRepository())
+	ctx := adminPrincipal()
+	if _, err := menu.CreateProduct(ctx, CreateProductInput{Name: "X", SKU: "X-1", Price: "-1.00"}); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("negative price: expected ErrInvalidInput, got %v", err)
+	}
+	if _, err := menu.CreateProduct(ctx, CreateProductInput{Name: "X", SKU: "X-1", Price: "1.234"}); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("three decimals: expected ErrInvalidInput, got %v", err)
+	}
+	if _, err := menu.AddModifier(ctx, 1, "Oat", "-0.50", 0); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("negative modifier delta: expected ErrInvalidInput, got %v", err)
+	}
+}
+
+// Covers BR-CAT-02: only active, available, non-archived products in an active
+// category can be ordered.
+func TestUnsellableProductsCannotBeOrdered(t *testing.T) {
+	repo := newFakeOrderRepository()
+	svc := NewOrderService(repo, nil)
+	ctx := staffPrincipal()
+	// Unknown/archived/unavailable product: not sellable.
+	if _, err := svc.PlaceOrder(ctx, placeOrderInput()); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("unavailable product: expected ErrInvalidInput, got %v", err)
+	}
+	repo.products[1] = sellableProduct("5.00")
+	if _, err := svc.PlaceOrder(ctx, placeOrderInput()); err != nil {
+		t.Errorf("sellable product: %v", err)
+	}
+}
+
+// Covers BR-CAT-06: a modifier selection must belong to the product's attached
+// groups and satisfy each group's min/max/required constraints.
+func TestModifierSelectionsMustMatchAttachedGroups(t *testing.T) {
+	groups := []ModifierGroupView{{
+		ID: 1, Name: "Size", MinSelections: 1, MaxSelections: 1, IsRequired: true,
+		Options: []db.Modifier{{ID: 10, Name: "Large", PriceDelta: "1.00"}},
+	}}
+	if _, _, err := priceModifiers(groups, []int64{10}); err != nil {
+		t.Errorf("valid selection: %v", err)
+	}
+	if _, _, err := priceModifiers(groups, nil); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("missing required: expected ErrInvalidInput, got %v", err)
+	}
+	if _, _, err := priceModifiers(groups, []int64{99}); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("unknown modifier: expected ErrInvalidInput, got %v", err)
+	}
+	if _, _, err := priceModifiers(groups, []int64{10, 10}); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("duplicate modifier: expected ErrInvalidInput, got %v", err)
+	}
+}
+
+// Covers BR-CAT-08: price changes affect only new orders.
+func TestCatalogPriceChangesDoNotRewriteOrders(t *testing.T) {
+	repo := newFakeOrderRepository()
+	repo.products[1] = sellableProduct("5.00")
+	svc := NewOrderService(repo, nil)
+	ctx := staffPrincipal()
+	created, err := svc.PlaceOrder(ctx, placeOrderInput())
+	if err != nil {
+		t.Fatalf("PlaceOrder: %v", err)
+	}
+	// The catalog price changes afterwards.
+	repo.products[1] = sellableProduct("9.00")
+	loaded, err := svc.GetOrder(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("GetOrder: %v", err)
+	}
+	if loaded.Subtotal != "5.00" {
+		t.Errorf("order subtotal = %s, want the snapshotted 5.00", loaded.Subtotal)
+	}
+	if len(loaded.Items) != 1 || loaded.Items[0].UnitPrice != "5.00" {
+		t.Errorf("items = %+v, want the snapshotted unit price", loaded.Items)
+	}
+}

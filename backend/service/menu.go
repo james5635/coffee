@@ -286,7 +286,19 @@ func (s *menuService) SetProductImage(ctx context.Context, productID int64, imag
 	if productID < 1 || strings.TrimSpace(imageURL) == "" {
 		return fmt.Errorf("%w: product and image URL are required", ErrInvalidInput)
 	}
-	if err := s.repository.SetProductImage(ctx, db.SetProductImageParams{ID: productID, ImageUrl: imageURL}); err != nil {
+	product, err := s.repository.GetProductByID(ctx, productID)
+	if err != nil {
+		return fmt.Errorf("get product: %w", serviceRepositoryError(err))
+	}
+	principal, err := principalFor(ctx)
+	if err != nil {
+		return err
+	}
+	// The image change and its audit entry are written atomically (BR-AUD-01).
+	if err := s.repository.SetProductImageWithAudit(ctx, db.SetProductImageParams{ID: productID, ImageUrl: imageURL}, db.CreateAuditLogParams{
+		ActorID: auditActorID(principal.UserID), Action: "update_image", Entity: "product",
+		BeforeSummary: product.ImageUrl, AfterSummary: imageURL,
+	}); err != nil {
 		return fmt.Errorf("set product image: %w", serviceRepositoryError(err))
 	}
 	return nil

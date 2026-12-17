@@ -114,7 +114,7 @@ func runServer(cmd *cobra.Command) error {
 		Inventory:        inventoryService,
 		PromotionService: service.NewPromotionService(store),
 		ExpenseService:   service.NewExpenseService(store),
-		EmployeeService:  service.NewEmployeeService(store, store, authService),
+		EmployeeService:  service.NewEmployeeService(store, authService),
 		CustomerService:  service.NewCustomerService(store),
 		Settings:         service.NewSettingsService(store),
 		Audit:            service.NewAuditService(store),

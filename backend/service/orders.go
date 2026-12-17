@@ -682,6 +682,22 @@ func validOrderStatus(value string) bool {
 	}
 }
 
+// parseTaxRateOrZero parses a nullable tax-rate column, treating empty as zero.
+func parseTaxRateOrZero(value string) (TaxRate, error) {
+	if strings.TrimSpace(value) == "" {
+		return 0, nil
+	}
+	return utils.ParseTaxRate(value)
+}
+
+// parseMoneyOrZero parses a nullable money column, treating NULL/empty as zero.
+func parseMoneyOrZero(value string) (Money, error) {
+	if strings.TrimSpace(value) == "" {
+		return 0, nil
+	}
+	return utils.ParseMoney(value)
+}
+
 // clampPage applies default and maximum pagination bounds.
 func clampPage(pageSize, pageOffset int32) (int32, int32) {
 	if pageSize <= 0 {
@@ -824,11 +840,11 @@ func (s *orderService) ApplyPromotion(ctx context.Context, orderID int64, code s
 		if err != nil {
 			return err
 		}
-		manual, err := utils.ParseMoney(order.ManualDiscount)
+		manual, err := parseMoneyOrZero(order.ManualDiscount)
 		if err != nil {
 			return err
 		}
-		taxRate, err := utils.ParseTaxRate(order.TaxRate)
+		taxRate, err := parseTaxRateOrZero(order.TaxRate)
 		if err != nil {
 			return err
 		}
@@ -880,14 +896,14 @@ func (s *orderService) ApplyManualDiscount(ctx context.Context, orderID int64, a
 		if err != nil {
 			return err
 		}
-		promotion, err := utils.ParseMoney(order.PromotionDiscount)
+		promotion, err := parseMoneyOrZero(order.PromotionDiscount)
 		if err != nil {
 			return err
 		}
 		if manual+promotion > subtotal {
 			return fmt.Errorf("%w: discount exceeds subtotal", ErrInvalidInput)
 		}
-		taxRate, err := utils.ParseTaxRate(order.TaxRate)
+		taxRate, err := parseTaxRateOrZero(order.TaxRate)
 		if err != nil {
 			return err
 		}

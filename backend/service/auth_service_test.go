@@ -20,6 +20,7 @@ const testPassword = "secret-password"
 
 type fakeAuthRepository struct {
 	mu      sync.Mutex
+	catalog map[string]db.Role
 	users   map[int64]db.User
 	byEmail map[string]int64
 	roles   map[int64][]db.Role
@@ -41,6 +42,10 @@ func newFakeAuthRepository() *fakeAuthRepository {
 		IsActive:     true,
 	}
 	repo := &fakeAuthRepository{
+		catalog: map[string]db.Role{
+			"admin": {ID: 1, Name: "admin"}, "cashier": {ID: 2, Name: "cashier"},
+			"barista": {ID: 3, Name: "barista"}, "customer": {ID: 4, Name: "customer"},
+		},
 		users:   map[int64]db.User{1: user},
 		byEmail: map[string]int64{"alice@example.com": 1},
 		roles: map[int64][]db.Role{
@@ -50,6 +55,7 @@ func newFakeAuthRepository() *fakeAuthRepository {
 			1: {{ID: 1, Code: "menu.read", Description: "read menu"}, {ID: 2, Code: "order.create", Description: "create orders"}},
 		},
 		tokens: map[string]db.RefreshToken{},
+		nextID: 1,
 	}
 	return repo
 }
@@ -476,6 +482,9 @@ func (f *fakeAuthRepository) GetRoleByName(ctx context.Context, name string) (db
 			}
 		}
 	}
+	if role, ok := f.catalog[name]; ok {
+		return db.GetRoleByNameRow{ID: role.ID, Name: role.Name, Description: role.Description}, nil
+	}
 	return db.GetRoleByNameRow{}, repository.ErrNotFound
 }
 
@@ -488,6 +497,12 @@ func (f *fakeAuthRepository) AssignRoleToUser(ctx context.Context, params db.Ass
 				f.roles[params.UserID] = append(f.roles[params.UserID], role)
 				return nil
 			}
+		}
+	}
+	for _, role := range f.catalog {
+		if role.ID == params.RoleID {
+			f.roles[params.UserID] = append(f.roles[params.UserID], role)
+			return nil
 		}
 	}
 	return repository.ErrNotFound
@@ -760,4 +775,111 @@ func (f *fakeAuthRepository) SetUserActiveWithAudit(ctx context.Context, userID 
 
 func (f *fakeAuthRepository) UpdateUserProfileWithAudit(ctx context.Context, params db.UpdateUserProfileParams, audit db.CreateAuditLogParams) (db.User, error) {
 	return f.UpdateUserProfile(ctx, params)
+}
+
+func (f *fakeAuthRepository) CreateUserWithRoleAndAudit(ctx context.Context, params db.CreateUserParams, roleID int64, audit db.CreateAuditLogParams) (db.User, error) {
+	user, err := f.CreateUser(ctx, params)
+	if err != nil {
+		return db.User{}, err
+	}
+	return user, f.AssignRoleToUser(ctx, db.AssignRoleToUserParams{UserID: user.ID, RoleID: roleID})
+}
+
+// Covers BR-ACC-04: anonymous visitors may read the catalog only.
+func TestAnonymousAccessIsLimitedToTheCatalog(t *testing.T) {
+	menu := NewMenuService(newFakeMenuRepository())
+	if _, err := menu.Categories(context.Background(), false, 0, 0); err != nil {
+		t.Errorf("anonymous catalog: %v", err)
+	}
+	promotions := NewPromotionService(&fakePromotionRepository{})
+	if _, err := promotions.ListActivePublicPromotions(context.Background()); !errors.Is(err, ErrUnauthenticated) {
+		t.Errorf("anonymous promotions: expected ErrUnauthenticated, got %v", err)
+	}
+}
+
+// Covers BR-ACC-08: staff accounts are created by an admin; self-registration
+// always creates a customer.
+func TestStaffAccountsRequireAnAdminWhileRegistrationCreatesCustomers(t *testing.T) {
+	repo := newFakeAuthRepository()
+	svc := newAuthService(t, repo)
+	customer := ctxWithPrincipal(principal(1, []string{"customer"}, nil))
+	if _, err := svc.CreateStaffUser(customer, CreateStaffInput{
+		RegisterInput: RegisterInput{Email: "new@coffee.local", Password: "password123", DisplayName: "New"},
+		Role:          "admin",
+	}); !errors.Is(err, ErrForbidden) {
+		t.Errorf("customer creating staff: expected ErrForbidden, got %v", err)
+	}
+	user, err := svc.Register(context.Background(), RegisterInput{
+		Email: "self@coffee.local", Password: "password123", DisplayName: "Self",
+	})
+	if err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	roles := repo.roles[user.ID]
+	if len(roles) != 1 || roles[0].Name != "customer" {
+		t.Errorf("self-registration roles = %+v, want customer", roles)
+	}
+}
+
+// Covers BR-ACC-10: a user reads and modifies only their own profile.
+func TestOwnProfileOnlyWithoutAdminRights(t *testing.T) {
+	auth := newAuthService(t, newFakeAuthRepository())
+	customer := ctxWithPrincipal(principal(1, []string{"customer"}, nil))
+	name := "Alice"
+	if _, err := auth.UpdateProfile(customer, UpdateProfileInput{DisplayName: &name}); err != nil {
+		t.Errorf("own profile: %v", err)
+	}
+	if _, err := auth.UpdateProfile(context.Background(), UpdateProfileInput{DisplayName: &name}); !errors.Is(err, ErrUnauthenticated) {
+		t.Errorf("anonymous profile: expected ErrUnauthenticated, got %v", err)
+	}
+	customers := NewCustomerService(&fakeCustomerRepository{})
+	if _, err := customers.GetCustomer(customer, 1); !errors.Is(err, ErrForbidden) {
+		t.Errorf("customer reading customers: expected ErrForbidden, got %v", err)
+	}
+}
+
+// Covers BR-EMP-02: email uniqueness is case-insensitive.
+func TestEmailUniquenessIsCaseInsensitive(t *testing.T) {
+	repo := newFakeAuthRepository()
+	svc := newAuthService(t, repo)
+	if _, err := svc.Register(context.Background(), RegisterInput{Email: "Mixed@Example.com", Password: "password123", DisplayName: "A"}); err != nil {
+		t.Fatalf("first register: %v", err)
+	}
+	if _, err := svc.Register(context.Background(), RegisterInput{Email: "mixed@example.com", Password: "password123", DisplayName: "B"}); !errors.Is(err, ErrConflict) {
+		t.Errorf("case variant: expected ErrConflict, got %v", err)
+	}
+}
+
+// Covers BR-EMP-05: a role change applies from the next request/token use.
+func TestRoleChangesApplyToLaterRequests(t *testing.T) {
+	repo := newFakeAuthRepository()
+	repo.users[2] = db.User{ID: 2, Email: "bob@example.com", DisplayName: "Bob", IsActive: true}
+	repo.roles[2] = []db.Role{{ID: 2, Name: "cashier"}}
+	svc := newAuthService(t, repo)
+	token, err := utils.SignAccessToken("test-secret", "coffee-test", "coffee-test", 2, nil, nil)
+	if err != nil {
+		t.Fatalf("sign token: %v", err)
+	}
+	before, err := svc.Authenticate(context.Background(), token)
+	if err != nil || !before.HasRole("cashier") {
+		t.Fatalf("before: principal=%+v err=%v", before, err)
+	}
+	repo.roles[2] = []db.Role{{ID: 3, Name: "barista"}}
+	after, err := svc.Authenticate(context.Background(), token)
+	if err != nil || !after.HasRole("barista") {
+		t.Errorf("after: principal=%+v err=%v", after, err)
+	}
+}
+
+// Covers BR-GEN-01: exactly four roles exist.
+func TestValidRoleNamesAreExactlyTheFourProductRoles(t *testing.T) {
+	want := map[string]bool{"admin": true, "cashier": true, "barista": true, "customer": true}
+	if len(validRoleNames) != len(want) {
+		t.Fatalf("roles = %v, want exactly %d", validRoleNames, len(want))
+	}
+	for role := range want {
+		if !validRoleNames[role] {
+			t.Errorf("missing role %q", role)
+		}
+	}
 }

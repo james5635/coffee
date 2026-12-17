@@ -9,8 +9,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-
-	"github.com/james5635/coffee/backend/storage"
 )
 
 // MaxProductImageSize is the upload limit for product media (BR-MEDIA-02).
@@ -35,11 +33,19 @@ type MediaService interface {
 	DeleteObject(ctx context.Context, publicPath string) error
 }
 
-type mediaService struct {
-	store *storage.Store
+// ObjectStore is the object-storage surface used by the media service.
+type ObjectStore interface {
+	EnsureBucket(ctx context.Context) error
+	Put(ctx context.Context, key string, body io.Reader, contentType string) error
+	Get(ctx context.Context, key string) (io.ReadCloser, string, error)
+	Delete(ctx context.Context, key string) error
 }
 
-func NewMediaService(store *storage.Store) MediaService {
+type mediaService struct {
+	store ObjectStore
+}
+
+func NewMediaService(store ObjectStore) MediaService {
 	return &mediaService{store: store}
 }
 
