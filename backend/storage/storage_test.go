@@ -125,6 +125,42 @@ func TestGetReturnsBodyAndContentType(t *testing.T) {
 	}
 }
 
+func TestEnsureBucketCreatesMissingBucket(t *testing.T) {
+	var created bool
+	store := testStore(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodHead && r.URL.Path == "/my-bucket":
+			w.WriteHeader(http.StatusNotFound)
+		case r.Method == http.MethodPut && r.URL.Path == "/my-bucket":
+			created = true
+			w.WriteHeader(http.StatusOK)
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+
+	if err := store.EnsureBucket(context.Background()); err != nil {
+		t.Fatalf("EnsureBucket: %v", err)
+	}
+	if !created {
+		t.Fatalf("bucket was not created")
+	}
+}
+
+func TestEnsureBucketKeepsExistingBucket(t *testing.T) {
+	store := testStore(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodHead || r.URL.Path != "/my-bucket" {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	if err := store.EnsureBucket(context.Background()); err != nil {
+		t.Fatalf("EnsureBucket: %v", err)
+	}
+}
+
 func TestDeleteUsesPathStyleBucketURL(t *testing.T) {
 	var method, path string
 	store := testStore(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

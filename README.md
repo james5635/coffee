@@ -58,18 +58,16 @@ task build
 task generate       # regenerate sqlc code
 task migrate        # apply Goose migrations
 task seed           # migrations + demo data + object storage assets
-task unseed         # remove seed data (DB rows + bucket)
 task infra-up       # start Postgres + SeaweedFS
 task infra-down     # stop them (volumes kept)
-task objects:seed   # upload bundled product images
-task objects:unseed # remove the bucket and its objects
 ```
 
 ## Structure
 
 ```text
 backend/
-├── db/          # migrations, seeds, SQL queries, generated sqlc code
+├── cmd/seed/    # Go seeder (demo data + product images)
+├── db/          # migrations, SQL queries, generated sqlc code
 ├── graphql/     # GraphQL schema, generated code/models, resolvers
 ├── repository/  # PostgreSQL adapters and transaction-scoped ports
 ├── service/     # workflows, permissions, business types
@@ -82,9 +80,9 @@ Resolvers translate GraphQL inputs/outputs, services enforce business rules and 
 
 ## Notes
 
-- Product images are seeded from `assets/products/` into `my-bucket/products/` and served through the backend at `/products/*`. [`config/s3.json`](config/s3.json) holds dev-only credentials (anonymous read; `admin/secret` for signed writes).
+- Product images are embedded in the Go seeder (`backend/cmd/seed/images/`), uploaded to `my-bucket/products/`, and served through the backend at `/products/*`. [`config/s3.json`](config/s3.json) holds dev-only credentials (anonymous read; `admin/secret` for signed writes).
 - After schema changes: `cd backend && go run github.com/99designs/gqlgen generate`. After query changes: `task generate`.
-- The seed is idempotent; `task unseed` is the destructive undo.
+- The seed is idempotent (`task seed` can be run repeatedly).
 - Conventions (SDD/TDD, commit format) are in [`AGENTS.md`](AGENTS.md); requirements and business rules are in [`docs/`](docs/).
 
 ## License
