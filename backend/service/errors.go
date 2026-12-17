@@ -9,6 +9,7 @@ var (
 	ErrUnauthenticated     = errors.New("unauthenticated")
 	ErrForbidden           = errors.New("forbidden")
 	ErrInsufficient        = errors.New("insufficient balance")
+	ErrConflict            = errors.New("conflict")
 	ErrTokenExpired        = errors.New("token expired")
 	ErrInvalidRefreshToken = errors.New("invalid refresh token")
 )

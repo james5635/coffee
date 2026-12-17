@@ -5,6 +5,7 @@ import (
 	"context"
 	"embed"
 	"fmt"
+	"io"
 	"io/fs"
 	"path"
 	"strings"
@@ -24,6 +25,11 @@ var productImages = []productImage{
 	{"DRINK-CAP", "cappuccino.jpg"},
 	{"DRINK-TEA", "black-tea.jpg"},
 	{"FOOD-CRO", "butter-croissant.jpg"},
+}
+
+// productImageUploader is the media service surface used by the seeder.
+type productImageUploader interface {
+	UploadProductImage(ctx context.Context, name string, body io.Reader, contentType string) error
 }
 
 func imageContentType(name string) string {
@@ -60,9 +66,9 @@ func imageFiles() ([]string, error) {
 	return files, nil
 }
 
-// syncImages uploads the bundled product images to the products/ prefix.
-func syncImages(ctx context.Context, objects objectStore) error {
-	if objects == nil {
+// syncImages uploads the bundled product images through the media service.
+func syncImages(ctx context.Context, media productImageUploader) error {
+	if media == nil {
 		return nil
 	}
 	files, err := imageFiles()
@@ -74,7 +80,7 @@ func syncImages(ctx context.Context, objects objectStore) error {
 		if err != nil {
 			return fmt.Errorf("read image %q: %w", name, err)
 		}
-		if err := objects.Put(ctx, "products/"+name, bytes.NewReader(content), imageContentType(name)); err != nil {
+		if err := media.UploadProductImage(ctx, name, bytes.NewReader(content), imageContentType(name)); err != nil {
 			return fmt.Errorf("upload image %q: %w", name, err)
 		}
 	}

@@ -84,3 +84,45 @@ SET name = $1, currency = $2, timezone = $3, tax_rate = $4,
     updated_at = now(), updated_by = $5
 WHERE id = 1
 RETURNING id, name, currency, timezone, tax_rate, updated_at, updated_by;
+
+-- name: GetCategoryByName :one
+SELECT id, name, description, sort_order, is_active, created_at
+FROM categories
+WHERE name = $1;
+
+-- name: GetModifierGroupByName :one
+SELECT id, name, min_selections, max_selections, is_required, is_active
+FROM modifier_groups
+WHERE name = $1;
+
+-- name: CreateModifierGroup :one
+INSERT INTO modifier_groups (name, min_selections, max_selections, is_required)
+VALUES ($1, $2, $3, $4)
+RETURNING id, name, min_selections, max_selections, is_required, is_active;
+
+-- name: CreateModifier :one
+INSERT INTO modifiers (group_id, name, price_delta, sort_order)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (group_id, name) DO UPDATE
+SET price_delta = EXCLUDED.price_delta, sort_order = EXCLUDED.sort_order
+RETURNING id, group_id, name, price_delta, is_available, sort_order;
+
+-- name: AttachModifierGroup :exec
+INSERT INTO product_modifier_groups (product_id, group_id, sort_order)
+VALUES ($1, $2, $3)
+ON CONFLICT (product_id, group_id) DO NOTHING;
+
+-- name: SetProductImage :exec
+UPDATE products
+SET image_url = $2, updated_at = now()
+WHERE id = $1;
+
+-- name: EnsureShopSettings :exec
+INSERT INTO shop_settings (id, name, currency, timezone, tax_rate)
+VALUES (1, $1, $2, $3, $4)
+ON CONFLICT (id) DO NOTHING;
+
+-- name: GetProductBySku :one
+SELECT id, category_id, name, description, price, sku, is_available, created_at, updated_at, image_url
+FROM products
+WHERE sku = $1;

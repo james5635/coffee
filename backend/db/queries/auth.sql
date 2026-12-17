@@ -69,3 +69,8 @@ WHERE id = $1 AND revoked_at IS NULL;
 UPDATE refresh_tokens
 SET revoked_at = now()
 WHERE id = $1 AND revoked_at IS NULL;
+
+-- name: GetRoleByName :one
+SELECT id, name, description
+FROM roles
+WHERE name = $1;

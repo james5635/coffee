@@ -11,6 +11,23 @@ import (
 	"time"
 )
 
+const attachModifierGroup = `-- name: AttachModifierGroup :exec
+INSERT INTO product_modifier_groups (product_id, group_id, sort_order)
+VALUES ($1, $2, $3)
+ON CONFLICT (product_id, group_id) DO NOTHING
+`
+
+type AttachModifierGroupParams struct {
+	ProductID int64
+	GroupID   int64
+	SortOrder int32
+}
+
+func (q *Queries) AttachModifierGroup(ctx context.Context, arg AttachModifierGroupParams) error {
+	_, err := q.db.ExecContext(ctx, attachModifierGroup, arg.ProductID, arg.GroupID, arg.SortOrder)
+	return err
+}
+
 const createCategory = `-- name: CreateCategory :one
 INSERT INTO categories (name, description, sort_order)
 VALUES ($1, $2, $3)
@@ -33,6 +50,72 @@ func (q *Queries) CreateCategory(ctx context.Context, arg CreateCategoryParams) 
 		&i.SortOrder,
 		&i.IsActive,
 		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const createModifier = `-- name: CreateModifier :one
+INSERT INTO modifiers (group_id, name, price_delta, sort_order)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (group_id, name) DO UPDATE
+SET price_delta = EXCLUDED.price_delta, sort_order = EXCLUDED.sort_order
+RETURNING id, group_id, name, price_delta, is_available, sort_order
+`
+
+type CreateModifierParams struct {
+	GroupID    int64
+	Name       string
+	PriceDelta string
+	SortOrder  int32
+}
+
+func (q *Queries) CreateModifier(ctx context.Context, arg CreateModifierParams) (Modifier, error) {
+	row := q.db.QueryRowContext(ctx, createModifier,
+		arg.GroupID,
+		arg.Name,
+		arg.PriceDelta,
+		arg.SortOrder,
+	)
+	var i Modifier
+	err := row.Scan(
+		&i.ID,
+		&i.GroupID,
+		&i.Name,
+		&i.PriceDelta,
+		&i.IsAvailable,
+		&i.SortOrder,
+	)
+	return i, err
+}
+
+const createModifierGroup = `-- name: CreateModifierGroup :one
+INSERT INTO modifier_groups (name, min_selections, max_selections, is_required)
+VALUES ($1, $2, $3, $4)
+RETURNING id, name, min_selections, max_selections, is_required, is_active
+`
+
+type CreateModifierGroupParams struct {
+	Name          string
+	MinSelections int32
+	MaxSelections int32
+	IsRequired    bool
+}
+
+func (q *Queries) CreateModifierGroup(ctx context.Context, arg CreateModifierGroupParams) (ModifierGroup, error) {
+	row := q.db.QueryRowContext(ctx, createModifierGroup,
+		arg.Name,
+		arg.MinSelections,
+		arg.MaxSelections,
+		arg.IsRequired,
+	)
+	var i ModifierGroup
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.MinSelections,
+		&i.MaxSelections,
+		&i.IsRequired,
+		&i.IsActive,
 	)
 	return i, err
 }
@@ -82,6 +165,93 @@ func (q *Queries) CreateProduct(ctx context.Context, arg CreateProductParams) (C
 		&i.IsAvailable,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const ensureShopSettings = `-- name: EnsureShopSettings :exec
+INSERT INTO shop_settings (id, name, currency, timezone, tax_rate)
+VALUES (1, $1, $2, $3, $4)
+ON CONFLICT (id) DO NOTHING
+`
+
+type EnsureShopSettingsParams struct {
+	Name     string
+	Currency string
+	Timezone string
+	TaxRate  string
+}
+
+func (q *Queries) EnsureShopSettings(ctx context.Context, arg EnsureShopSettingsParams) error {
+	_, err := q.db.ExecContext(ctx, ensureShopSettings,
+		arg.Name,
+		arg.Currency,
+		arg.Timezone,
+		arg.TaxRate,
+	)
+	return err
+}
+
+const getCategoryByName = `-- name: GetCategoryByName :one
+SELECT id, name, description, sort_order, is_active, created_at
+FROM categories
+WHERE name = $1
+`
+
+func (q *Queries) GetCategoryByName(ctx context.Context, name string) (Category, error) {
+	row := q.db.QueryRowContext(ctx, getCategoryByName, name)
+	var i Category
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Description,
+		&i.SortOrder,
+		&i.IsActive,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getModifierGroupByName = `-- name: GetModifierGroupByName :one
+SELECT id, name, min_selections, max_selections, is_required, is_active
+FROM modifier_groups
+WHERE name = $1
+`
+
+func (q *Queries) GetModifierGroupByName(ctx context.Context, name string) (ModifierGroup, error) {
+	row := q.db.QueryRowContext(ctx, getModifierGroupByName, name)
+	var i ModifierGroup
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.MinSelections,
+		&i.MaxSelections,
+		&i.IsRequired,
+		&i.IsActive,
+	)
+	return i, err
+}
+
+const getProductBySku = `-- name: GetProductBySku :one
+SELECT id, category_id, name, description, price, sku, is_available, created_at, updated_at, image_url
+FROM products
+WHERE sku = $1
+`
+
+func (q *Queries) GetProductBySku(ctx context.Context, sku sql.NullString) (Product, error) {
+	row := q.db.QueryRowContext(ctx, getProductBySku, sku)
+	var i Product
+	err := row.Scan(
+		&i.ID,
+		&i.CategoryID,
+		&i.Name,
+		&i.Description,
+		&i.Price,
+		&i.Sku,
+		&i.IsAvailable,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ImageUrl,
 	)
 	return i, err
 }
@@ -409,6 +579,22 @@ func (q *Queries) SetProductAvailability(ctx context.Context, arg SetProductAvai
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const setProductImage = `-- name: SetProductImage :exec
+UPDATE products
+SET image_url = $2, updated_at = now()
+WHERE id = $1
+`
+
+type SetProductImageParams struct {
+	ID       int64
+	ImageUrl string
+}
+
+func (q *Queries) SetProductImage(ctx context.Context, arg SetProductImageParams) error {
+	_, err := q.db.ExecContext(ctx, setProductImage, arg.ID, arg.ImageUrl)
+	return err
 }
 
 const updateCategory = `-- name: UpdateCategory :one

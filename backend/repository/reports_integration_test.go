@@ -71,6 +71,10 @@ func TestPeriodTotalsExcludesCancelledOrders(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PeriodTotals (before): %v", err)
 	}
+	beforeCount, err := p.PeriodOrderCount(ctx, start, end)
+	if err != nil {
+		t.Fatalf("PeriodOrderCount (before): %v", err)
+	}
 
 	seedOrderWithPayment(t, p, "cancelled", 1234, time.Now())
 
@@ -78,18 +82,14 @@ func TestPeriodTotalsExcludesCancelledOrders(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PeriodTotals (after): %v", err)
 	}
+	afterCount, err := p.PeriodOrderCount(ctx, start, end)
+	if err != nil {
+		t.Fatalf("PeriodOrderCount (after): %v", err)
+	}
 
 	if after.Gross != before.Gross {
 		t.Errorf("gross sales must not include a cancelled order's payment: before=%s after=%s",
 			before.Gross, after.Gross)
-	}
-	beforeCount, err := p.PeriodOrderCount(ctx, start, end)
-	if err != nil {
-		t.Fatalf("PeriodOrderCount (before): %v", err)
-	}
-	afterCount, err := p.PeriodOrderCount(ctx, start, end)
-	if err != nil {
-		t.Fatalf("PeriodOrderCount (after): %v", err)
 	}
 	if afterCount != beforeCount {
 		t.Errorf("order count must not include a cancelled order: before=%d after=%d",
@@ -110,6 +110,10 @@ func TestPeriodTotalsIncludesCompletedOrders(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PeriodTotals (before): %v", err)
 	}
+	beforeCount, err := p.PeriodOrderCount(ctx, start, end)
+	if err != nil {
+		t.Fatalf("PeriodOrderCount (before): %v", err)
+	}
 
 	seedOrderWithPayment(t, p, "completed", 1234, time.Now())
 
@@ -117,20 +121,16 @@ func TestPeriodTotalsIncludesCompletedOrders(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PeriodTotals (after): %v", err)
 	}
-
-	if after.Gross != before.Gross {
-		t.Errorf("gross sales must include a completed order's payment: before=%s after=%s",
-			before.Gross, after.Gross)
-	}
-	beforeCount, err := p.PeriodOrderCount(ctx, start, end)
-	if err != nil {
-		t.Fatalf("PeriodOrderCount (before): %v", err)
-	}
 	afterCount, err := p.PeriodOrderCount(ctx, start, end)
 	if err != nil {
 		t.Fatalf("PeriodOrderCount (after): %v", err)
 	}
-	if afterCount != beforeCount {
+
+	if after.Gross == before.Gross {
+		t.Errorf("gross sales must include a completed order's payment: before=%s after=%s",
+			before.Gross, after.Gross)
+	}
+	if afterCount != beforeCount+1 {
 		t.Errorf("order count must include a completed order: before=%d after=%d",
 			beforeCount, afterCount)
 	}

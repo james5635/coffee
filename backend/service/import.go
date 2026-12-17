@@ -1,4 +1,4 @@
-package main
+package service
 
 import (
 	"context"
@@ -7,6 +7,8 @@ import (
 	"sort"
 	"time"
 
+	"github.com/james5635/coffee/backend/db"
+	"github.com/james5635/coffee/backend/repository"
 	"github.com/james5635/coffee/backend/utils"
 )
 
@@ -17,12 +19,6 @@ const (
 )
 
 var demoMethods = []string{"card", "cash", "card", "online", "cash", "card"}
-
-type demoProduct struct {
-	ID    int64
-	Name  string
-	Price string
-}
 
 type demoItem struct {
 	ProductID   int64
@@ -56,11 +52,45 @@ type reportPlan struct {
 	Refunds []demoRefund
 }
 
+// ImportReportDemo replaces the report demo dataset with a deterministic
+// 45-day history. It is an admin data-import operation used by the seeder.
+func (s *orderService) ImportReportDemo(ctx context.Context) error {
+	principal, err := principalFor(ctx)
+	if err != nil {
+		return err
+	}
+	if err := requirePermission(principal, "report.sales.read"); err != nil {
+		return err
+	}
+	if !principal.HasRole("owner_admin") && !principal.HasRole("admin") {
+		return ErrForbidden
+	}
+
+	products, err := s.repository.ListProductsOrdered(ctx)
+	if err != nil {
+		return fmt.Errorf("list products: %w", err)
+	}
+	plan, err := buildReportPlan(time.Now(), products)
+	if err != nil {
+		return err
+	}
+
+	return s.repository.WithinOrderTx(ctx, func(tx repository.OrderTx) error {
+		if err := tx.DeleteReportDemoPayments(ctx); err != nil {
+			return fmt.Errorf("clear report demo payments: %w", err)
+		}
+		if err := tx.DeleteReportDemoOrders(ctx); err != nil {
+			return fmt.Errorf("clear report demo orders: %w", err)
+		}
+		return insertReportPlan(ctx, tx, plan)
+	})
+}
+
 // buildReportPlan creates the deterministic 45-day demo dataset: three
 // orders per day at 07:15, 12:30 and 18:10 UTC, with a cancelled order every
 // ten days, one failed and one pending payment, and three refunds against the
 // most recent successful payments.
-func buildReportPlan(now time.Time, products []demoProduct) (reportPlan, error) {
+func buildReportPlan(now time.Time, products []db.ListProductsOrderedRow) (reportPlan, error) {
 	if len(products) == 0 {
 		return reportPlan{}, fmt.Errorf("no products to build the report demo from")
 	}
@@ -91,7 +121,7 @@ func buildReportPlan(now time.Time, products []demoProduct) (reportPlan, error) 
 				itemCount = 3
 			}
 			items := make([]demoItem, 0, itemCount)
-			var total utils.Money
+			var total Money
 			for j := 1; j <= itemCount; j++ {
 				product := products[(day*3+slot+offsets[j-1])%len(products)]
 				price, err := utils.ParseMoney(product.Price)
@@ -102,7 +132,7 @@ func buildReportPlan(now time.Time, products []demoProduct) (reportPlan, error) 
 				if j == 2 {
 					quantity = 2
 				}
-				lineTotal := price * utils.Money(quantity)
+				lineTotal := price * Money(quantity)
 				items = append(items, demoItem{
 					ProductID: product.ID, ProductName: product.Name, Quantity: quantity,
 					UnitPrice: utils.FormatMoney(price), LineTotal: utils.FormatMoney(lineTotal),
@@ -175,58 +205,34 @@ func buildReportPlan(now time.Time, products []demoProduct) (reportPlan, error) 
 	return reportPlan{Orders: orders, Refunds: refunds}, nil
 }
 
-// seedReportDemo regenerates the report demo rows. The previous demo data is
-// deleted first, so the result is deterministic and idempotent.
-func seedReportDemo(ctx context.Context, conn *sql.DB) error {
-	tx, err := conn.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin report demo transaction: %w", err)
-	}
-	defer tx.Rollback()
-
-	for _, statement := range []string{
-		`DELETE FROM payments WHERE external_reference = 'report-demo'`,
-		`DELETE FROM payments WHERE external_reference = 'report-demo-refund'`,
-		`DELETE FROM payments WHERE order_id IN (SELECT id FROM orders WHERE notes = 'report-demo')`,
-		`DELETE FROM orders WHERE notes = 'report-demo'`,
-	} {
-		if _, err := tx.ExecContext(ctx, statement); err != nil {
-			return fmt.Errorf("clear report demo: %w", err)
-		}
-	}
-
-	products, err := loadDemoProducts(ctx, tx)
-	if err != nil {
-		return err
-	}
-	plan, err := buildReportPlan(time.Now(), products)
-	if err != nil {
-		return err
-	}
-
+// insertReportPlan writes a report plan inside an order transaction.
+func insertReportPlan(ctx context.Context, tx repository.OrderTx, plan reportPlan) error {
+	orderIDs := make([]int64, len(plan.Orders))
 	paymentIDs := make([]int64, len(plan.Orders))
 	for i, order := range plan.Orders {
 		completedAt := sql.NullTime{}
 		if order.Status == "completed" {
 			completedAt = sql.NullTime{Time: order.CreatedAt.Add(15 * time.Minute), Valid: true}
 		}
-		var orderID int64
-		if err := tx.QueryRowContext(ctx, `
-			INSERT INTO orders (
-				status, order_type, customer_name, customer_email, notes,
-				subtotal, discount_amount, tax_amount, total, currency,
-				created_at, updated_at, completed_at
-			)
-			VALUES ($1, $2, 'Report Demo', NULL, 'report-demo', $3, 0, 0, $3, 'USD', $4, $4, $5)
-			RETURNING id`,
-			order.Status, order.OrderType, order.Total, order.CreatedAt, completedAt).Scan(&orderID); err != nil {
+		row, err := tx.ImportOrder(ctx, db.ImportOrderParams{
+			Status: order.Status, OrderType: order.OrderType,
+			CustomerName: sql.NullString{String: "Report Demo", Valid: true},
+			Notes:        demoNotes,
+			Subtotal:     order.Total, DiscountAmount: "0.00", TaxAmount: "0.00",
+			Total: order.Total, Currency: "USD",
+			CreatedAt: order.CreatedAt, UpdatedAt: order.CreatedAt,
+			CompletedAt: completedAt,
+		})
+		if err != nil {
 			return fmt.Errorf("insert demo order: %w", err)
 		}
+		orderIDs[i] = row.ID
 		for _, item := range order.Items {
-			if _, err := tx.ExecContext(ctx, `
-				INSERT INTO order_items (order_id, product_id, product_name, quantity, unit_price, line_total, special_instructions)
-				VALUES ($1, $2, $3, $4, $5, $6, '')`,
-				orderID, item.ProductID, item.ProductName, item.Quantity, item.UnitPrice, item.LineTotal); err != nil {
+			if _, err := tx.AddOrderItem(ctx, db.AddOrderItemParams{
+				OrderID: row.ID, ProductID: sql.NullInt64{Int64: item.ProductID, Valid: true},
+				ProductName: item.ProductName, Quantity: item.Quantity,
+				UnitPrice: item.UnitPrice, LineTotal: item.LineTotal,
+			}); err != nil {
 				return fmt.Errorf("insert demo order item: %w", err)
 			}
 		}
@@ -237,48 +243,29 @@ func seedReportDemo(ctx context.Context, conn *sql.DB) error {
 		if order.PaymentStatus == "succeeded" {
 			settledAt = sql.NullTime{Time: order.CreatedAt, Valid: true}
 		}
-		if err := tx.QueryRowContext(ctx, `
-			INSERT INTO payments (order_id, kind, status, method, amount, external_reference, created_at, settled_at)
-			VALUES ($1, 'payment', $2, $3, $4, 'report-demo', $5, $6)
-			RETURNING id`,
-			orderID, order.PaymentStatus, order.PaymentMethod, order.Total, order.CreatedAt, settledAt).Scan(&paymentIDs[i]); err != nil {
+		payment, err := tx.ImportPayment(ctx, db.ImportPaymentParams{
+			OrderID: row.ID, Kind: "payment", Status: order.PaymentStatus,
+			Method: order.PaymentMethod, Amount: order.Total,
+			ExternalReference: sql.NullString{String: demoNotes, Valid: true},
+			CreatedAt:         order.CreatedAt, SettledAt: settledAt,
+		})
+		if err != nil {
 			return fmt.Errorf("insert demo payment: %w", err)
 		}
+		paymentIDs[i] = payment.ID
 	}
-
 	for _, refund := range plan.Refunds {
-		paymentID := paymentIDs[refund.OrderIndex]
-		if paymentID == 0 {
+		if paymentIDs[refund.OrderIndex] == 0 {
 			continue
 		}
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO payments (order_id, kind, status, method, amount, external_reference, created_at, settled_at)
-			SELECT order_id, 'refund', 'succeeded', $2, $3, 'report-demo-refund', $4, $4
-			FROM payments WHERE id = $1`,
-			paymentID, refund.Method, refund.Amount, refund.CreatedAt); err != nil {
+		if _, err := tx.ImportPayment(ctx, db.ImportPaymentParams{
+			OrderID: orderIDs[refund.OrderIndex], Kind: "refund", Status: "succeeded",
+			Method: refund.Method, Amount: refund.Amount,
+			ExternalReference: sql.NullString{String: demoRefundNotes, Valid: true},
+			CreatedAt:         refund.CreatedAt, SettledAt: sql.NullTime{Time: refund.CreatedAt, Valid: true},
+		}); err != nil {
 			return fmt.Errorf("insert demo refund: %w", err)
 		}
 	}
-
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit report demo transaction: %w", err)
-	}
 	return nil
-}
-
-func loadDemoProducts(ctx context.Context, tx *sql.Tx) ([]demoProduct, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id, name, price FROM products ORDER BY id`)
-	if err != nil {
-		return nil, fmt.Errorf("list products: %w", err)
-	}
-	defer rows.Close()
-	var products []demoProduct
-	for rows.Next() {
-		var product demoProduct
-		if err := rows.Scan(&product.ID, &product.Name, &product.Price); err != nil {
-			return nil, fmt.Errorf("scan product: %w", err)
-		}
-		products = append(products, product)
-	}
-	return products, rows.Err()
 }

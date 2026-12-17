@@ -102,6 +102,23 @@ func (q *Queries) CreateInventoryItem(ctx context.Context, arg CreateInventoryIt
 	return i, err
 }
 
+const createProductRecipe = `-- name: CreateProductRecipe :exec
+INSERT INTO product_recipes (product_id, inventory_item_id, quantity)
+VALUES ($1, $2, $3)
+ON CONFLICT (product_id, inventory_item_id) DO NOTHING
+`
+
+type CreateProductRecipeParams struct {
+	ProductID       int64
+	InventoryItemID int64
+	Quantity        string
+}
+
+func (q *Queries) CreateProductRecipe(ctx context.Context, arg CreateProductRecipeParams) error {
+	_, err := q.db.ExecContext(ctx, createProductRecipe, arg.ProductID, arg.InventoryItemID, arg.Quantity)
+	return err
+}
+
 const createSupplier = `-- name: CreateSupplier :one
 INSERT INTO suppliers (name, contact_name, email, phone, notes)
 VALUES ($1, $2, $3, $4, $5)
@@ -136,6 +153,70 @@ func (q *Queries) CreateSupplier(ctx context.Context, arg CreateSupplierParams) 
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const getInventoryItemByName = `-- name: GetInventoryItemByName :one
+SELECT id, name, unit, quantity, low_stock_threshold, supplier_id, unit_cost, is_active, updated_at
+FROM inventory_items
+WHERE name = $1
+`
+
+func (q *Queries) GetInventoryItemByName(ctx context.Context, name string) (InventoryItem, error) {
+	row := q.db.QueryRowContext(ctx, getInventoryItemByName, name)
+	var i InventoryItem
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Unit,
+		&i.Quantity,
+		&i.LowStockThreshold,
+		&i.SupplierID,
+		&i.UnitCost,
+		&i.IsActive,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getSupplierByName = `-- name: GetSupplierByName :one
+SELECT id, name, contact_name, email, phone, notes, is_active, created_at
+FROM suppliers
+WHERE name = $1
+`
+
+func (q *Queries) GetSupplierByName(ctx context.Context, name string) (Supplier, error) {
+	row := q.db.QueryRowContext(ctx, getSupplierByName, name)
+	var i Supplier
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.ContactName,
+		&i.Email,
+		&i.Phone,
+		&i.Notes,
+		&i.IsActive,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const hasStockMovement = `-- name: HasStockMovement :one
+SELECT EXISTS (
+    SELECT 1 FROM stock_movements
+    WHERE inventory_item_id = $1 AND note = $2
+)
+`
+
+type HasStockMovementParams struct {
+	InventoryItemID int64
+	Note            string
+}
+
+func (q *Queries) HasStockMovement(ctx context.Context, arg HasStockMovementParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, hasStockMovement, arg.InventoryItemID, arg.Note)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const listInventoryItems = `-- name: ListInventoryItems :many

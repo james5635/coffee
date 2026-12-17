@@ -48,3 +48,24 @@ ORDER BY name;
 INSERT INTO suppliers (name, contact_name, email, phone, notes)
 VALUES ($1, $2, $3, $4, $5)
 RETURNING id, name, contact_name, email, phone, notes, is_active, created_at;
+
+-- name: GetSupplierByName :one
+SELECT id, name, contact_name, email, phone, notes, is_active, created_at
+FROM suppliers
+WHERE name = $1;
+
+-- name: GetInventoryItemByName :one
+SELECT id, name, unit, quantity, low_stock_threshold, supplier_id, unit_cost, is_active, updated_at
+FROM inventory_items
+WHERE name = $1;
+
+-- name: CreateProductRecipe :exec
+INSERT INTO product_recipes (product_id, inventory_item_id, quantity)
+VALUES ($1, $2, $3)
+ON CONFLICT (product_id, inventory_item_id) DO NOTHING;
+
+-- name: HasStockMovement :one
+SELECT EXISTS (
+    SELECT 1 FROM stock_movements
+    WHERE inventory_item_id = $1 AND note = $2
+);

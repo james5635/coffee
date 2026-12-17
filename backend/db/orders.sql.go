@@ -256,6 +256,26 @@ func (q *Queries) CreateRefund(ctx context.Context, arg CreateRefundParams) (Pay
 	return i, err
 }
 
+const deleteReportDemoOrders = `-- name: DeleteReportDemoOrders :exec
+DELETE FROM orders WHERE notes = 'report-demo'
+`
+
+func (q *Queries) DeleteReportDemoOrders(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteReportDemoOrders)
+	return err
+}
+
+const deleteReportDemoPayments = `-- name: DeleteReportDemoPayments :exec
+DELETE FROM payments
+WHERE external_reference IN ('report-demo', 'report-demo-refund')
+   OR order_id IN (SELECT id FROM orders WHERE notes = 'report-demo')
+`
+
+func (q *Queries) DeleteReportDemoPayments(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteReportDemoPayments)
+	return err
+}
+
 const getCustomerByUserID = `-- name: GetCustomerByUserID :one
 SELECT id, user_id, display_name, email, phone, created_at
 FROM customers
@@ -383,6 +403,120 @@ func (q *Queries) GetOrderPaymentBalance(ctx context.Context, orderID int64) (Ge
 	row := q.db.QueryRowContext(ctx, getOrderPaymentBalance, orderID)
 	var i GetOrderPaymentBalanceRow
 	err := row.Scan(&i.PaidTotal, &i.RefundedTotal)
+	return i, err
+}
+
+const importOrder = `-- name: ImportOrder :one
+INSERT INTO orders (
+    status, order_type, customer_name, customer_email, notes,
+    subtotal, discount_amount, tax_amount, total, currency,
+    created_at, updated_at, completed_at
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+RETURNING id, order_number, customer_id, created_by, status, order_type,
+          customer_name, customer_email, notes, subtotal, discount_amount,
+          tax_amount, total, currency, created_at, updated_at, completed_at
+`
+
+type ImportOrderParams struct {
+	Status         string
+	OrderType      string
+	CustomerName   sql.NullString
+	CustomerEmail  sql.NullString
+	Notes          string
+	Subtotal       string
+	DiscountAmount string
+	TaxAmount      string
+	Total          string
+	Currency       string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	CompletedAt    sql.NullTime
+}
+
+func (q *Queries) ImportOrder(ctx context.Context, arg ImportOrderParams) (Order, error) {
+	row := q.db.QueryRowContext(ctx, importOrder,
+		arg.Status,
+		arg.OrderType,
+		arg.CustomerName,
+		arg.CustomerEmail,
+		arg.Notes,
+		arg.Subtotal,
+		arg.DiscountAmount,
+		arg.TaxAmount,
+		arg.Total,
+		arg.Currency,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+		arg.CompletedAt,
+	)
+	var i Order
+	err := row.Scan(
+		&i.ID,
+		&i.OrderNumber,
+		&i.CustomerID,
+		&i.CreatedBy,
+		&i.Status,
+		&i.OrderType,
+		&i.CustomerName,
+		&i.CustomerEmail,
+		&i.Notes,
+		&i.Subtotal,
+		&i.DiscountAmount,
+		&i.TaxAmount,
+		&i.Total,
+		&i.Currency,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CompletedAt,
+	)
+	return i, err
+}
+
+const importPayment = `-- name: ImportPayment :one
+INSERT INTO payments (order_id, recorded_by, kind, status, method, amount, external_reference, created_at, settled_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING id, order_id, recorded_by, kind, status, method, amount,
+          external_reference, created_at, settled_at
+`
+
+type ImportPaymentParams struct {
+	OrderID           int64
+	RecordedBy        sql.NullInt64
+	Kind              string
+	Status            string
+	Method            string
+	Amount            string
+	ExternalReference sql.NullString
+	CreatedAt         time.Time
+	SettledAt         sql.NullTime
+}
+
+func (q *Queries) ImportPayment(ctx context.Context, arg ImportPaymentParams) (Payment, error) {
+	row := q.db.QueryRowContext(ctx, importPayment,
+		arg.OrderID,
+		arg.RecordedBy,
+		arg.Kind,
+		arg.Status,
+		arg.Method,
+		arg.Amount,
+		arg.ExternalReference,
+		arg.CreatedAt,
+		arg.SettledAt,
+	)
+	var i Payment
+	err := row.Scan(
+		&i.ID,
+		&i.OrderID,
+		&i.RecordedBy,
+		&i.Kind,
+		&i.Status,
+		&i.Method,
+		&i.Amount,
+		&i.ExternalReference,
+		&i.CreatedAt,
+		&i.SettledAt,
+	)
 	return i, err
 }
 
@@ -655,6 +789,41 @@ func (q *Queries) ListPreparationQueue(ctx context.Context) ([]Order, error) {
 			&i.UpdatedAt,
 			&i.CompletedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProductsOrdered = `-- name: ListProductsOrdered :many
+SELECT id, name, price
+FROM products
+ORDER BY id
+`
+
+type ListProductsOrderedRow struct {
+	ID    int64
+	Name  string
+	Price string
+}
+
+func (q *Queries) ListProductsOrdered(ctx context.Context) ([]ListProductsOrderedRow, error) {
+	rows, err := q.db.QueryContext(ctx, listProductsOrdered)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProductsOrderedRow
+	for rows.Next() {
+		var i ListProductsOrderedRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Price); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

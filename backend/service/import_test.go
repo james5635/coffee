@@ -1,14 +1,15 @@
-package main
+package service
 
 import (
 	"reflect"
 	"testing"
 	"time"
 
+	"github.com/james5635/coffee/backend/db"
 	"github.com/james5635/coffee/backend/utils"
 )
 
-var testProducts = []demoProduct{
+var testRows = []db.ListProductsOrderedRow{
 	{ID: 1, Name: "Espresso", Price: "2.50"},
 	{ID: 2, Name: "Cappuccino", Price: "3.75"},
 	{ID: 3, Name: "Black Tea", Price: "2.75"},
@@ -20,11 +21,11 @@ func fixedNow() time.Time {
 }
 
 func TestBuildReportPlanDeterministic(t *testing.T) {
-	first, err := buildReportPlan(fixedNow(), testProducts)
+	first, err := buildReportPlan(fixedNow(), testRows)
 	if err != nil {
 		t.Fatalf("buildReportPlan: %v", err)
 	}
-	second, err := buildReportPlan(fixedNow(), testProducts)
+	second, err := buildReportPlan(fixedNow(), testRows)
 	if err != nil {
 		t.Fatalf("buildReportPlan: %v", err)
 	}
@@ -34,7 +35,7 @@ func TestBuildReportPlanDeterministic(t *testing.T) {
 }
 
 func TestBuildReportPlanShape(t *testing.T) {
-	plan, err := buildReportPlan(fixedNow(), testProducts)
+	plan, err := buildReportPlan(fixedNow(), testRows)
 	if err != nil {
 		t.Fatalf("buildReportPlan: %v", err)
 	}
@@ -74,7 +75,7 @@ func TestBuildReportPlanShape(t *testing.T) {
 }
 
 func TestBuildReportPlanTotalsAndItems(t *testing.T) {
-	plan, err := buildReportPlan(fixedNow(), testProducts)
+	plan, err := buildReportPlan(fixedNow(), testRows)
 	if err != nil {
 		t.Fatalf("buildReportPlan: %v", err)
 	}

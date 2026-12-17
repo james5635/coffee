@@ -19,6 +19,27 @@ type MenuRepository interface {
 	ListProducts(ctx context.Context, categoryID *int64) ([]db.Product, error)
 	GetSellableProduct(ctx context.Context, productID int64) (db.GetSellableProductRow, error)
 	ListProductModifierGroups(ctx context.Context, productID int64) ([]db.ListProductModifierGroupsRow, error)
+	CreateCategory(ctx context.Context, params db.CreateCategoryParams) (db.Category, error)
+	GetCategoryByName(ctx context.Context, name string) (db.Category, error)
+	CreateProduct(ctx context.Context, params db.CreateProductParams) (db.CreateProductRow, error)
+	GetProductBySku(ctx context.Context, sku string) (db.Product, error)
+	GetModifierGroupByName(ctx context.Context, name string) (db.ModifierGroup, error)
+	CreateModifierGroup(ctx context.Context, params db.CreateModifierGroupParams) (db.ModifierGroup, error)
+	CreateModifier(ctx context.Context, params db.CreateModifierParams) (db.Modifier, error)
+	AttachModifierGroup(ctx context.Context, params db.AttachModifierGroupParams) error
+	SetProductImage(ctx context.Context, params db.SetProductImageParams) error
+}
+
+// InventoryRepository exposes the generated inventory queries consumed by
+// InventoryService.
+type InventoryRepository interface {
+	CreateSupplier(ctx context.Context, params db.CreateSupplierParams) (db.Supplier, error)
+	GetSupplierByName(ctx context.Context, name string) (db.Supplier, error)
+	CreateItem(ctx context.Context, params db.CreateInventoryItemParams) (db.InventoryItem, error)
+	GetItemByName(ctx context.Context, name string) (db.InventoryItem, error)
+	AddStockMovement(ctx context.Context, params db.AddStockMovementParams) (db.AddStockMovementRow, error)
+	HasStockMovement(ctx context.Context, params db.HasStockMovementParams) (bool, error)
+	CreateRecipe(ctx context.Context, params db.CreateProductRecipeParams) error
 }
 
 // OrderRepository exposes the generated order queries consumed by OrderService.
@@ -29,6 +50,9 @@ type OrderRepository interface {
 	ListOrderPayments(ctx context.Context, orderID int64) ([]db.Payment, error)
 	GetCustomerByUserID(ctx context.Context, userID int64) (db.Customer, error)
 	ListPreparationQueue(ctx context.Context) ([]db.Order, error)
+	GetShopSettings(ctx context.Context) (db.ShopSetting, error)
+	EnsureShopSettings(ctx context.Context, params db.EnsureShopSettingsParams) error
+	ListProductsOrdered(ctx context.Context) ([]db.ListProductsOrderedRow, error)
 	WithinOrderTx(ctx context.Context, fn func(OrderTx) error) error
 }
 
@@ -44,6 +68,10 @@ type OrderTx interface {
 	AddOrderItemModifier(ctx context.Context, params db.AddOrderItemModifierParams) (db.OrderItemModifier, error)
 	GetOrderForUpdate(ctx context.Context, orderID int64) (db.Order, error)
 	SetOrderStatus(ctx context.Context, orderID int64, expected, target string) (db.Order, error)
+	ImportOrder(ctx context.Context, params db.ImportOrderParams) (db.Order, error)
+	ImportPayment(ctx context.Context, params db.ImportPaymentParams) (db.Payment, error)
+	DeleteReportDemoPayments(ctx context.Context) error
+	DeleteReportDemoOrders(ctx context.Context) error
 }
 
 // PaymentRepository exposes the payment transaction surface consumed by PaymentService.
@@ -80,6 +108,9 @@ type AuthRepository interface {
 	GetUserByID(ctx context.Context, userID int64) (db.User, error)
 	ListUserRoles(ctx context.Context, userID int64) ([]db.Role, error)
 	ListRolePermissions(ctx context.Context, roleID int64) ([]db.Permission, error)
+	CreateUser(ctx context.Context, params db.CreateUserParams) (db.User, error)
+	GetRoleByName(ctx context.Context, name string) (db.GetRoleByNameRow, error)
+	AssignRoleToUser(ctx context.Context, params db.AssignRoleToUserParams) error
 	InsertRefreshToken(ctx context.Context, tokenHash string, userID int64, expiresAt time.Time) (db.RefreshToken, error)
 	GetRefreshTokenByHash(ctx context.Context, tokenHash string) (db.RefreshToken, error)
 	RevokeRefreshToken(ctx context.Context, tokenID int64) error

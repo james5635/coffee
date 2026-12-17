@@ -81,6 +81,25 @@ func (q *Queries) GetRefreshTokenByHash(ctx context.Context, tokenHash string) (
 	return i, err
 }
 
+const getRoleByName = `-- name: GetRoleByName :one
+SELECT id, name, description
+FROM roles
+WHERE name = $1
+`
+
+type GetRoleByNameRow struct {
+	ID          int64
+	Name        string
+	Description string
+}
+
+func (q *Queries) GetRoleByName(ctx context.Context, name string) (GetRoleByNameRow, error) {
+	row := q.db.QueryRowContext(ctx, getRoleByName, name)
+	var i GetRoleByNameRow
+	err := row.Scan(&i.ID, &i.Name, &i.Description)
+	return i, err
+}
+
 const getUserByEmail = `-- name: GetUserByEmail :one
 SELECT id, email, password_hash, display_name, phone, is_active, created_at, updated_at
 FROM users

@@ -43,6 +43,14 @@ func (p *Postgres) ListPreparationQueue(ctx context.Context) ([]db.Order, error)
 	return p.queries.ListPreparationQueue(ctx)
 }
 
+func (p *Postgres) EnsureShopSettings(ctx context.Context, params db.EnsureShopSettingsParams) error {
+	return p.queries.EnsureShopSettings(ctx, params)
+}
+
+func (p *Postgres) ListProductsOrdered(ctx context.Context) ([]db.ListProductsOrderedRow, error) {
+	return p.queries.ListProductsOrdered(ctx)
+}
+
 type postgresOrderTx struct{ queries *db.Queries }
 
 func (tx *postgresOrderTx) GetCustomerByUserID(ctx context.Context, userID int64) (db.Customer, error) {
@@ -99,6 +107,22 @@ func (tx *postgresOrderTx) GetOrderForUpdate(ctx context.Context, orderID int64)
 		return db.Order{}, mapQueryError(err)
 	}
 	return row, nil
+}
+
+func (tx *postgresOrderTx) ImportOrder(ctx context.Context, params db.ImportOrderParams) (db.Order, error) {
+	return tx.queries.ImportOrder(ctx, params)
+}
+
+func (tx *postgresOrderTx) ImportPayment(ctx context.Context, params db.ImportPaymentParams) (db.Payment, error) {
+	return tx.queries.ImportPayment(ctx, params)
+}
+
+func (tx *postgresOrderTx) DeleteReportDemoPayments(ctx context.Context) error {
+	return tx.queries.DeleteReportDemoPayments(ctx)
+}
+
+func (tx *postgresOrderTx) DeleteReportDemoOrders(ctx context.Context) error {
+	return tx.queries.DeleteReportDemoOrders(ctx)
 }
 
 func (tx *postgresOrderTx) SetOrderStatus(ctx context.Context, orderID int64, expected, target string) (db.Order, error) {

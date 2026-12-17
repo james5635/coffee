@@ -28,6 +28,25 @@ func (p *Postgres) GetUserByID(ctx context.Context, userID int64) (db.User, erro
 	return row, nil
 }
 
+// CreateUser inserts a user account.
+func (p *Postgres) CreateUser(ctx context.Context, params db.CreateUserParams) (db.User, error) {
+	return p.queries.CreateUser(ctx, params)
+}
+
+// GetRoleByName returns the role with the given name, or ErrNotFound.
+func (p *Postgres) GetRoleByName(ctx context.Context, name string) (db.GetRoleByNameRow, error) {
+	row, err := p.queries.GetRoleByName(ctx, name)
+	if err != nil {
+		return db.GetRoleByNameRow{}, mapQueryError(err)
+	}
+	return row, nil
+}
+
+// AssignRoleToUser grants a role to a user (idempotent).
+func (p *Postgres) AssignRoleToUser(ctx context.Context, params db.AssignRoleToUserParams) error {
+	return p.queries.AssignRoleToUser(ctx, params)
+}
+
 // ListUserRoles returns the roles assigned to the given user, ordered by role name.
 func (p *Postgres) ListUserRoles(ctx context.Context, userID int64) ([]db.Role, error) {
 	rows, err := p.queries.ListUserRoles(ctx, userID)

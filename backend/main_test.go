@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/james5635/coffee/backend/db"
 	"github.com/james5635/coffee/backend/graphql/resolver"
 	"github.com/james5635/coffee/backend/service"
 	"github.com/james5635/coffee/backend/utils"
@@ -490,4 +491,12 @@ func TestGraphQLHandlerExpiredBearerWithRefreshCookieLogoutClearsCookie(t *testi
 	if !strings.Contains(setCookie, "Max-Age=-1") && !strings.Contains(setCookie, "Max-Age=0") {
 		t.Errorf("expected cookie cleared (Max-Age=-1) in Set-Cookie: %q", setCookie)
 	}
+}
+
+func (s *stubAuthService) Register(ctx context.Context, input service.RegisterInput) (db.User, error) {
+	return db.User{}, nil
+}
+
+func (s *stubAuthService) CreateStaffUser(ctx context.Context, input service.CreateStaffInput) (db.User, error) {
+	return db.User{}, nil
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/james5635/coffee/backend/db"
 	"github.com/james5635/coffee/backend/service"
 	"github.com/james5635/coffee/backend/utils"
 )
@@ -173,4 +174,12 @@ func TestMeResolverPropagatesServiceError(t *testing.T) {
 	if _, err := r.Me(context.Background()); !errors.Is(err, service.ErrUnauthenticated) {
 		t.Fatalf("Me: expected %v, got %v", service.ErrUnauthenticated, err)
 	}
+}
+
+func (f *fakeAuthService) Register(ctx context.Context, input service.RegisterInput) (db.User, error) {
+	return db.User{}, nil
+}
+
+func (f *fakeAuthService) CreateStaffUser(ctx context.Context, input service.CreateStaffInput) (db.User, error) {
+	return db.User{}, nil
 }

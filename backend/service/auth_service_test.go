@@ -450,3 +450,34 @@ func TestViewerAnonymousFailsClosed(t *testing.T) {
 		t.Fatalf("Viewer: expected %v, got %v", ErrUnauthenticated, err)
 	}
 }
+
+func (f *fakeAuthRepository) CreateUser(ctx context.Context, params db.CreateUserParams) (db.User, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.nextID++
+	user := db.User{
+		ID: f.nextID, Email: params.Email, PasswordHash: params.PasswordHash,
+		DisplayName: params.DisplayName, Phone: params.Phone,
+		IsActive: true, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	}
+	f.users[user.ID] = user
+	f.byEmail[user.Email] = user.ID
+	return user, nil
+}
+
+func (f *fakeAuthRepository) GetRoleByName(ctx context.Context, name string) (db.GetRoleByNameRow, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, roles := range f.roles {
+		for _, role := range roles {
+			if role.Name == name {
+				return db.GetRoleByNameRow{ID: role.ID, Name: role.Name, Description: role.Description}, nil
+			}
+		}
+	}
+	return db.GetRoleByNameRow{}, repository.ErrNotFound
+}
+
+func (f *fakeAuthRepository) AssignRoleToUser(ctx context.Context, params db.AssignRoleToUserParams) error {
+	return nil
+}

@@ -46,8 +46,8 @@ func TestSeedIsIdempotent(t *testing.T) {
 	}
 	orders := count(t, conn, `SELECT count(*) FROM orders WHERE notes = 'report-demo'`)
 	payments := count(t, conn, `SELECT count(*) FROM payments WHERE external_reference LIKE 'report-demo%'`)
-	if orders != demoDays*3 {
-		t.Fatalf("demo orders = %d, want %d", orders, demoDays*3)
+	if orders != 45*3 {
+		t.Fatalf("demo orders = %d, want %d", orders, 45*3)
 	}
 	if payments != 133 {
 		t.Fatalf("demo payments = %d, want 133 (130 payments + 3 refunds)", payments)

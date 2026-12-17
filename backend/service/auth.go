@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
@@ -47,6 +48,22 @@ type AuthService interface {
 	Logout(ctx context.Context, refreshToken string) error
 	Authenticate(ctx context.Context, accessToken string) (utils.Principal, error)
 	Viewer(ctx context.Context) (Viewer, error)
+	Register(ctx context.Context, input RegisterInput) (db.User, error)
+	CreateStaffUser(ctx context.Context, input CreateStaffInput) (db.User, error)
+}
+
+// RegisterInput is the self-registration payload. It always creates a
+// customer account.
+type RegisterInput struct {
+	Email       string
+	Password    string
+	DisplayName string
+}
+
+// CreateStaffInput is the admin payload for creating a staff account.
+type CreateStaffInput struct {
+	RegisterInput
+	Role string
 }
 
 type authService struct {
@@ -61,6 +78,69 @@ type authService struct {
 // access JWTs (typically from JWT_SECRET/JWT_ISSUER/JWT_AUDIENCE env vars).
 func NewAuthService(repository repository.AuthRepository, secret, issuer, audience string) AuthService {
 	return &authService{repository: repository, secret: secret, issuer: issuer, audience: audience}
+}
+
+// Register creates a customer account (BR-ACC-08: self-registration never
+// creates staff).
+func (s *authService) Register(ctx context.Context, input RegisterInput) (db.User, error) {
+	return s.createUser(ctx, input, "customer")
+}
+
+// CreateStaffUser creates a staff account with the given role. Only an admin
+// (user.manage) may call it.
+func (s *authService) CreateStaffUser(ctx context.Context, input CreateStaffInput) (db.User, error) {
+	principal, err := principalFor(ctx)
+	if err != nil {
+		return db.User{}, err
+	}
+	if err := requirePermission(principal, "user.manage"); err != nil {
+		return db.User{}, err
+	}
+	if strings.TrimSpace(input.Role) == "" || input.Role == "customer" {
+		return db.User{}, fmt.Errorf("%w: staff role is required", ErrInvalidInput)
+	}
+	return s.createUser(ctx, input.RegisterInput, input.Role)
+}
+
+// createUser validates the account payload, hashes the password, and assigns
+// the role.
+func (s *authService) createUser(ctx context.Context, input RegisterInput, roleName string) (db.User, error) {
+	email := strings.ToLower(strings.TrimSpace(input.Email))
+	displayName := strings.TrimSpace(input.DisplayName)
+	if !strings.Contains(email, "@") {
+		return db.User{}, fmt.Errorf("%w: a valid email is required", ErrInvalidInput)
+	}
+	if len(input.Password) < 8 {
+		return db.User{}, fmt.Errorf("%w: password must be at least 8 characters", ErrInvalidInput)
+	}
+	if displayName == "" {
+		displayName = email
+	}
+
+	if _, err := s.repository.GetUserByEmail(ctx, email); err == nil {
+		return db.User{}, fmt.Errorf("%w: email is already registered", ErrConflict)
+	} else if !errors.Is(err, repository.ErrNotFound) {
+		return db.User{}, fmt.Errorf("check user: %w", err)
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(input.Password), bcrypt.DefaultCost)
+	if err != nil {
+		return db.User{}, fmt.Errorf("hash password: %w", err)
+	}
+	user, err := s.repository.CreateUser(ctx, db.CreateUserParams{
+		Email: email, PasswordHash: string(hash), DisplayName: displayName,
+	})
+	if err != nil {
+		return db.User{}, fmt.Errorf("create user: %w", err)
+	}
+	role, err := s.repository.GetRoleByName(ctx, roleName)
+	if err != nil {
+		return db.User{}, fmt.Errorf("resolve role %q: %w", roleName, err)
+	}
+	if err := s.repository.AssignRoleToUser(ctx, db.AssignRoleToUserParams{UserID: user.ID, RoleID: role.ID}); err != nil {
+		return db.User{}, fmt.Errorf("assign role %q: %w", roleName, err)
+	}
+	return user, nil
 }
 
 func (s *authService) Login(ctx context.Context, email, password string) (TokenPair, error) {

@@ -3,63 +3,102 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
-	"io"
 
-	"golang.org/x/crypto/bcrypt"
+	"github.com/james5635/coffee/backend/repository"
+	"github.com/james5635/coffee/backend/service"
+	"github.com/james5635/coffee/backend/storage"
+	"github.com/james5635/coffee/backend/utils"
 )
-
-// objectStore is the object storage surface used by the seeder.
-type objectStore interface {
-	Put(ctx context.Context, key string, body io.Reader, contentType string) error
-	Delete(ctx context.Context, key string) error
-}
 
 const demoPassword = "password123"
 
-// Seed inserts the base demo data and regenerates the report demo dataset.
-// It is idempotent: running it repeatedly leaves the same rows.
-func Seed(ctx context.Context, conn *sql.DB, objects objectStore) error {
-	tx, err := conn.BeginTx(ctx, nil)
+// Seed inserts the demo dataset through the service layer.
+func Seed(ctx context.Context, conn *sql.DB, objects *storage.Store) error {
+	store, err := repository.NewPostgres(conn)
 	if err != nil {
-		return fmt.Errorf("begin seed transaction: %w", err)
+		return err
 	}
-	defer tx.Rollback()
-	if err := seedCatalog(ctx, tx); err != nil {
-		return fmt.Errorf("seed catalog: %w", err)
+	ctx = withSeedPrincipal(ctx)
+
+	authService := service.NewAuthService(store, "seed-secret", "seed", "seed")
+	menuService := service.NewMenuService(store)
+	inventoryService := service.NewInventoryService(store)
+	orderService := service.NewOrderService(store)
+	settingsService := service.NewSettingsService(store)
+
+	if _, err := settingsService.Ensure(ctx, service.ShopSettingsInput{
+		Name: "Coffee Shop", Currency: "USD", Timezone: "Asia/Phnom_Penh", TaxRate: "0",
+	}); err != nil {
+		return err
 	}
-	if err := seedPeople(ctx, tx); err != nil {
-		return fmt.Errorf("seed people: %w", err)
+	if err := seedUsers(ctx, authService); err != nil {
+		return err
 	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit seed transaction: %w", err)
+	categoryIDs, err := seedCategories(ctx, menuService)
+	if err != nil {
+		return err
 	}
-	if err := seedReportDemo(ctx, conn); err != nil {
-		return fmt.Errorf("seed report demo: %w", err)
+	productIDs, err := seedProducts(ctx, menuService, categoryIDs)
+	if err != nil {
+		return err
 	}
-	return syncImages(ctx, objects)
+	if err := seedModifiers(ctx, menuService, productIDs); err != nil {
+		return err
+	}
+	if err := seedInventory(ctx, inventoryService, productIDs); err != nil {
+		return err
+	}
+	if err := seedProductImages(ctx, menuService, objects, productIDs); err != nil {
+		return err
+	}
+	return orderService.ImportReportDemo(ctx)
 }
 
-// execID runs an INSERT ... RETURNING id statement and returns the id.
-func execID(ctx context.Context, tx *sql.Tx, query string, args ...any) (int64, error) {
-	var id int64
-	if err := tx.QueryRowContext(ctx, query, args...).Scan(&id); err != nil {
-		return 0, fmt.Errorf("%w", err)
-	}
-	return id, nil
+// withSeedPrincipal grants the seeding process the permissions of an admin.
+func withSeedPrincipal(ctx context.Context) context.Context {
+	principal := utils.NewPrincipal(1, []string{"owner_admin"}, []string{
+		"user.manage", "menu.manage", "inventory.manage",
+		"settings.read", "settings.manage", "report.sales.read",
+		"order.create", "order.update_status", "order.cancel",
+		"order.read.all", "order.read.preparation_queue",
+		"payment.accept", "payment.refund",
+	})
+	return utils.WithPrincipal(ctx, principal)
 }
 
-// seedCatalog inserts the shop settings, menu, modifiers, inventory and
-// recipes. Each statement is idempotent (ON CONFLICT).
-func seedCatalog(ctx context.Context, tx *sql.Tx) error {
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO shop_settings (id, name, currency, timezone, tax_rate)
-		VALUES (1, 'Coffee Shop', 'USD', 'Asia/Phnom_Penh', 0)
-		ON CONFLICT (id) DO NOTHING`); err != nil {
-		return fmt.Errorf("shop settings: %w", err)
+func seedUsers(ctx context.Context, authService service.AuthService) error {
+	if _, err := authService.Register(ctx, service.RegisterInput{
+		Email: "customer@coffee.local", Password: demoPassword, DisplayName: "Cara Customer",
+	}); err != nil && !errors.Is(err, service.ErrConflict) {
+		return fmt.Errorf("customer account: %w", err)
 	}
+	for _, staff := range []struct {
+		email       string
+		displayName string
+		role        string
+	}{
+		{"owner@coffee.local", "Olive Owner", "owner_admin"},
+		{"manager@coffee.local", "Manny Manager", "manager"},
+		{"cashier@coffee.local", "Cass Cashier", "cashier"},
+		{"barista@coffee.local", "Bree Barista", "barista"},
+	} {
+		_, err := authService.CreateStaffUser(ctx, service.CreateStaffInput{
+			RegisterInput: service.RegisterInput{
+				Email: staff.email, Password: demoPassword, DisplayName: staff.displayName,
+			},
+			Role: staff.role,
+		})
+		if err != nil && !errors.Is(err, service.ErrConflict) {
+			return fmt.Errorf("staff account %q: %w", staff.email, err)
+		}
+	}
+	return nil
+}
 
-	categoryIDs := make(map[string]int64)
+func seedCategories(ctx context.Context, menuService service.MenuService) (map[string]int64, error) {
+	ids := make(map[string]int64)
 	for _, category := range []struct {
 		name        string
 		description string
@@ -69,27 +108,20 @@ func seedCatalog(ctx context.Context, tx *sql.Tx) error {
 		{"Tea", "Tea and other non-coffee drinks", 2},
 		{"Pastries", "Fresh pastries", 3},
 	} {
-		id, err := execID(ctx, tx, `
-			INSERT INTO categories (name, description, sort_order)
-			VALUES ($1, $2, $3)
-			ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
-			RETURNING id`, category.name, category.description, category.sortOrder)
-		if err != nil {
-			return fmt.Errorf("category %q: %w", category.name, err)
+		created, err := menuService.CreateCategory(ctx, category.name, category.description, category.sortOrder)
+		if errors.Is(err, service.ErrConflict) {
+			created, err = menuService.CategoryByName(ctx, category.name)
 		}
-		categoryIDs[category.name] = id
+		if err != nil {
+			return nil, fmt.Errorf("category %q: %w", category.name, err)
+		}
+		ids[category.name] = created.ID
 	}
+	return ids, nil
+}
 
-	var supplierID int64
-	if err := tx.QueryRowContext(ctx, `
-		INSERT INTO suppliers (name, notes)
-		VALUES ('House Roaster', 'Demo supplier')
-		ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
-		RETURNING id`).Scan(&supplierID); err != nil {
-		return fmt.Errorf("supplier: %w", err)
-	}
-
-	productIDs := make(map[string]int64)
+func seedProducts(ctx context.Context, menuService service.MenuService, categoryIDs map[string]int64) (map[string]int64, error) {
+	ids := make(map[string]int64)
 	for _, product := range []struct {
 		category    string
 		name        string
@@ -102,23 +134,32 @@ func seedCatalog(ctx context.Context, tx *sql.Tx) error {
 		{"Tea", "Black Tea", "Cup of black tea", "2.75", "DRINK-TEA"},
 		{"Pastries", "Butter Croissant", "Flaky butter croissant", "3.25", "FOOD-CRO"},
 	} {
-		id, err := execID(ctx, tx, `
-			INSERT INTO products (category_id, name, description, price, sku)
-			VALUES ($1, $2, $3, $4, $5)
-			ON CONFLICT (sku) DO UPDATE SET sku = EXCLUDED.sku
-			RETURNING id`,
-			categoryIDs[product.category], product.name, product.description, product.price, product.sku)
-		if err != nil {
-			return fmt.Errorf("product %q: %w", product.sku, err)
+		categoryID := categoryIDs[product.category]
+		created, err := menuService.CreateProduct(ctx, service.CreateProductInput{
+			CategoryID: &categoryID, Name: product.name, Description: product.description,
+			Price: product.price, SKU: product.sku,
+		})
+		if errors.Is(err, service.ErrConflict) {
+			existing, lookupErr := menuService.ProductBySku(ctx, product.sku)
+			if lookupErr != nil {
+				return nil, fmt.Errorf("product %q: %w", product.sku, lookupErr)
+			}
+			ids[product.sku] = existing.ID
+			continue
 		}
-		productIDs[product.sku] = id
+		if err != nil {
+			return nil, fmt.Errorf("product %q: %w", product.sku, err)
+		}
+		ids[product.sku] = created.ID
 	}
+	return ids, nil
+}
 
-	groupID, err := execID(ctx, tx, `
-		INSERT INTO modifier_groups (name, min_selections, max_selections, is_required)
-		VALUES ('Milk choice', 0, 1, FALSE)
-		ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
-		RETURNING id`)
+func seedModifiers(ctx context.Context, menuService service.MenuService, productIDs map[string]int64) error {
+	group, err := menuService.CreateModifierGroup(ctx, "Milk choice", 0, 1, false)
+	if errors.Is(err, service.ErrConflict) {
+		group, err = menuService.ModifierGroupByName(ctx, "Milk choice")
+	}
 	if err != nil {
 		return fmt.Errorf("modifier group: %w", err)
 	}
@@ -131,43 +172,74 @@ func seedCatalog(ctx context.Context, tx *sql.Tx) error {
 		{"Oat milk", "0.75", 2},
 		{"Almond milk", "0.75", 3},
 	} {
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO modifiers (group_id, name, price_delta, sort_order)
-			VALUES ($1, $2, $3, $4)
-			ON CONFLICT (group_id, name) DO UPDATE SET name = EXCLUDED.name`,
-			groupID, modifier.name, modifier.priceDelta, modifier.sortOrder); err != nil {
+		if _, err := menuService.AddModifier(ctx, group.ID, modifier.name, modifier.priceDelta, modifier.sortOrder); err != nil {
 			return fmt.Errorf("modifier %q: %w", modifier.name, err)
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO product_modifier_groups (product_id, group_id, sort_order)
-		VALUES ($1, $2, 1)
-		ON CONFLICT (product_id, group_id) DO NOTHING`, productIDs["DRINK-CAP"], groupID); err != nil {
+	if err := menuService.AttachModifierGroup(ctx, productIDs["DRINK-CAP"], group.ID, 1); err != nil {
 		return fmt.Errorf("attach modifier group: %w", err)
 	}
+	return nil
+}
 
-	inventoryIDs := make(map[string]int64)
+func seedInventory(ctx context.Context, inventoryService service.InventoryService, productIDs map[string]int64) error {
+	supplier, err := inventoryService.SupplierByName(ctx, "House Roaster")
+	if errors.Is(err, service.ErrNotFound) {
+		supplier, err = inventoryService.CreateSupplier(ctx, "House Roaster", stringPointer("Demo supplier"))
+	}
+	if err != nil {
+		return fmt.Errorf("supplier: %w", err)
+	}
+
+	itemIDs := make(map[string]int64)
 	for _, item := range []struct {
 		name         string
 		unit         string
 		lowThreshold string
 		unitCost     string
 	}{
-		{"Espresso beans", "g", "500", "0.0250"},
-		{"Whole milk", "ml", "2000", "0.0015"},
-		{"Black tea leaves", "g", "200", "0.0180"},
-		{"Croissants", "each", "6", "1.1000"},
+		{"Espresso beans", "g", "500.00", "0.0250"},
+		{"Whole milk", "ml", "2000.00", "0.0015"},
+		{"Black tea leaves", "g", "200.00", "0.0180"},
+		{"Croissants", "each", "6.00", "1.1000"},
 	} {
-		id, err := execID(ctx, tx, `
-			INSERT INTO inventory_items (name, unit, low_stock_threshold, supplier_id, unit_cost)
-			VALUES ($1, $2, $3, $4, $5)
-			ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
-			RETURNING id`,
-			item.name, item.unit, item.lowThreshold, supplierID, item.unitCost)
+		existing, err := inventoryService.ItemByName(ctx, item.name)
+		if err == nil {
+			itemIDs[item.name] = existing.ID
+			continue
+		}
+		if !errors.Is(err, service.ErrNotFound) {
+			return fmt.Errorf("inventory item %q: %w", item.name, err)
+		}
+		created, err := inventoryService.CreateItem(ctx, service.CreateInventoryItemInput{
+			Name: item.name, Unit: item.unit, LowStockThreshold: item.lowThreshold,
+			UnitCost: item.unitCost, SupplierID: &supplier.ID,
+		})
 		if err != nil {
 			return fmt.Errorf("inventory item %q: %w", item.name, err)
 		}
-		inventoryIDs[item.name] = id
+		itemIDs[item.name] = created.ID
+	}
+
+	for _, stock := range []struct {
+		ingredient string
+		quantity   string
+	}{
+		{"Espresso beans", "5000.000"},
+		{"Whole milk", "20000.000"},
+		{"Black tea leaves", "1000.000"},
+		{"Croissants", "24.000"},
+	} {
+		exists, err := inventoryService.StockMovementExists(ctx, itemIDs[stock.ingredient], "Demo opening stock")
+		if err != nil {
+			return fmt.Errorf("opening stock %q: %w", stock.ingredient, err)
+		}
+		if exists {
+			continue
+		}
+		if _, err := inventoryService.AddStock(ctx, itemIDs[stock.ingredient], stock.quantity, "purchase", "Demo opening stock"); err != nil {
+			return fmt.Errorf("opening stock %q: %w", stock.ingredient, err)
+		}
 	}
 
 	for _, recipe := range []struct {
@@ -181,90 +253,29 @@ func seedCatalog(ctx context.Context, tx *sql.Tx) error {
 		{"DRINK-TEA", "Black tea leaves", "3.000"},
 		{"FOOD-CRO", "Croissants", "1.000"},
 	} {
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO product_recipes (product_id, inventory_item_id, quantity)
-			VALUES ($1, $2, $3)
-			ON CONFLICT (product_id, inventory_item_id) DO NOTHING`,
-			productIDs[recipe.sku], inventoryIDs[recipe.ingredient], recipe.quantity); err != nil {
+		if err := inventoryService.CreateRecipe(ctx, productIDs[recipe.sku], itemIDs[recipe.ingredient], recipe.quantity); err != nil {
 			return fmt.Errorf("recipe %q/%q: %w", recipe.sku, recipe.ingredient, err)
 		}
 	}
+	return nil
+}
 
-	for _, stock := range []struct {
-		ingredient string
-		quantity   string
-	}{
-		{"Espresso beans", "5000.000"},
-		{"Whole milk", "20000.000"},
-		{"Black tea leaves", "1000.000"},
-		{"Croissants", "24.000"},
-	} {
-		if err := seedOpeningStock(ctx, tx, inventoryIDs[stock.ingredient], stock.quantity); err != nil {
-			return fmt.Errorf("opening stock %q: %w", stock.ingredient, err)
+// seedProductImages updates product image paths and uploads the images when
+// object storage is configured.
+func seedProductImages(ctx context.Context, menuService service.MenuService, objects *storage.Store, productIDs map[string]int64) error {
+	var mediaService service.MediaService
+	if objects != nil {
+		mediaService = service.NewMediaService(objects)
+		if err := mediaService.EnsureBucket(ctx); err != nil {
+			return err
 		}
 	}
-
 	for _, image := range productImages {
-		if _, err := tx.ExecContext(ctx, `UPDATE products SET image_url = $1 WHERE sku = $2`, "/products/"+image.file, image.sku); err != nil {
+		if err := menuService.SetProductImage(ctx, productIDs[image.sku], "/products/"+image.file); err != nil {
 			return fmt.Errorf("product image %q: %w", image.sku, err)
 		}
 	}
-	return nil
+	return syncImages(ctx, mediaService)
 }
 
-// seedOpeningStock records the demo opening stock movement once.
-func seedOpeningStock(ctx context.Context, tx *sql.Tx, inventoryID int64, quantity string) error {
-	var exists bool
-	if err := tx.QueryRowContext(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM stock_movements
-			WHERE inventory_item_id = $1 AND note = 'Demo opening stock'
-		)`, inventoryID).Scan(&exists); err != nil {
-		return err
-	}
-	if exists {
-		return nil
-	}
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO stock_movements (inventory_item_id, quantity_delta, reason, note)
-		VALUES ($1, $2, 'purchase', 'Demo opening stock')`, inventoryID, quantity); err != nil {
-		return err
-	}
-	_, err := tx.ExecContext(ctx, `
-		UPDATE inventory_items SET quantity = quantity + $2, updated_at = now() WHERE id = $1`, inventoryID, quantity)
-	return err
-}
-
-// seedPeople inserts the demo accounts and assigns their roles.
-func seedPeople(ctx context.Context, tx *sql.Tx) error {
-	hash, err := bcrypt.GenerateFromPassword([]byte(demoPassword), bcrypt.DefaultCost)
-	if err != nil {
-		return fmt.Errorf("hash demo password: %w", err)
-	}
-	for _, user := range []struct {
-		email       string
-		displayName string
-		role        string
-	}{
-		{"owner@coffee.local", "Olive Owner", "owner_admin"},
-		{"manager@coffee.local", "Manny Manager", "manager"},
-		{"cashier@coffee.local", "Cass Cashier", "cashier"},
-		{"barista@coffee.local", "Bree Barista", "barista"},
-		{"customer@coffee.local", "Cara Customer", "customer"},
-	} {
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO users (email, password_hash, display_name)
-			VALUES ($1, $2, $3)
-			ON CONFLICT (email) DO NOTHING`, user.email, string(hash), user.displayName); err != nil {
-			return fmt.Errorf("user %q: %w", user.email, err)
-		}
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO user_roles (user_id, role_id)
-			SELECT u.id, r.id FROM users u JOIN roles r ON r.name = $2
-			WHERE u.email = $1
-			ON CONFLICT (user_id, role_id) DO NOTHING`, user.email, user.role); err != nil {
-			return fmt.Errorf("role for %q: %w", user.email, err)
-		}
-	}
-	return nil
-}
+func stringPointer(value string) *string { return &value }

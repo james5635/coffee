@@ -7,23 +7,21 @@ import (
 	"testing"
 )
 
-type fakeObjectStore struct {
-	keys    []string
-	content map[string]string
+type fakeMediaService struct {
+	names       []string
+	content     map[string]string
+	contentType map[string]string
 }
 
-func (f *fakeObjectStore) Put(_ context.Context, key string, body io.Reader, _ string) error {
+func (f *fakeMediaService) UploadProductImage(_ context.Context, name string, body io.Reader, contentType string) error {
 	data, _ := io.ReadAll(body)
-	f.keys = append(f.keys, key)
+	f.names = append(f.names, name)
 	if f.content == nil {
 		f.content = make(map[string]string)
+		f.contentType = make(map[string]string)
 	}
-	f.content[key] = string(data)
-	return nil
-}
-
-func (f *fakeObjectStore) Delete(_ context.Context, key string) error {
-	f.keys = append(f.keys, key)
+	f.content[name] = string(data)
+	f.contentType[name] = contentType
 	return nil
 }
 
@@ -45,25 +43,25 @@ func TestImageFilesSkipsNonImages(t *testing.T) {
 	}
 }
 
-func TestSyncImagesUploadsUnderProductsPrefix(t *testing.T) {
-	store := &fakeObjectStore{}
-	if err := syncImages(context.Background(), store); err != nil {
+func TestSyncImagesUploadsAllImages(t *testing.T) {
+	media := &fakeMediaService{}
+	if err := syncImages(context.Background(), media); err != nil {
 		t.Fatalf("syncImages: %v", err)
 	}
-	if len(store.keys) != len(productImages) {
-		t.Fatalf("uploaded %d objects, want %d", len(store.keys), len(productImages))
+	if len(media.names) != len(productImages) {
+		t.Fatalf("uploaded %d images, want %d", len(media.names), len(productImages))
 	}
-	for _, key := range store.keys {
-		if !strings.HasPrefix(key, "products/") {
-			t.Errorf("key %q is not under products/", key)
+	for _, name := range media.names {
+		if len(media.content[name]) == 0 {
+			t.Errorf("image %q is empty", name)
 		}
-		if len(store.content[key]) == 0 {
-			t.Errorf("object %q is empty", key)
+		if !strings.HasPrefix(media.contentType[name], "image/") {
+			t.Errorf("image %q content type = %q", name, media.contentType[name])
 		}
 	}
 }
 
-func TestSyncImagesWithoutStoreIsNoop(t *testing.T) {
+func TestSyncImagesWithoutMediaServiceIsNoop(t *testing.T) {
 	if err := syncImages(context.Background(), nil); err != nil {
 		t.Fatalf("syncImages(nil): %v", err)
 	}

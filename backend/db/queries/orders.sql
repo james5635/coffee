@@ -145,3 +145,33 @@ SELECT id, order_id, recorded_by, kind, status, method, amount,
 FROM payments
 WHERE order_id = $1
 ORDER BY created_at, id;
+
+-- name: ListProductsOrdered :many
+SELECT id, name, price
+FROM products
+ORDER BY id;
+
+-- name: ImportOrder :one
+INSERT INTO orders (
+    status, order_type, customer_name, customer_email, notes,
+    subtotal, discount_amount, tax_amount, total, currency,
+    created_at, updated_at, completed_at
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+RETURNING id, order_number, customer_id, created_by, status, order_type,
+          customer_name, customer_email, notes, subtotal, discount_amount,
+          tax_amount, total, currency, created_at, updated_at, completed_at;
+
+-- name: ImportPayment :one
+INSERT INTO payments (order_id, recorded_by, kind, status, method, amount, external_reference, created_at, settled_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING id, order_id, recorded_by, kind, status, method, amount,
+          external_reference, created_at, settled_at;
+
+-- name: DeleteReportDemoPayments :exec
+DELETE FROM payments
+WHERE external_reference IN ('report-demo', 'report-demo-refund')
+   OR order_id IN (SELECT id FROM orders WHERE notes = 'report-demo');
+
+-- name: DeleteReportDemoOrders :exec
+DELETE FROM orders WHERE notes = 'report-demo';
