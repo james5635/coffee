@@ -1,40 +1,146 @@
-# Agent Instructions
+# Agent Instructions — koffchak
 
-## Project shape
+Coffee shop management system. Go GraphQL API on PostgreSQL, Angular frontend.
 
-- **Project name:** koffchak — a coffee shop management system
-- `backend/` is a Go GraphQL API backed by PostgreSQL. `frontend/` is an Angular app (Apollo Client + GraphQL Code Generator for the GraphQL transport).
-- A tracked `pre-push` hook (`.githooks/`, installed with `task hooks:install` via `core.hooksPath`) runs `task verify` before every push; skip with `--no-verify` when needed.
-- Commit messages follow the format: `<type>(<scope>): <subject>` — e.g., `feat(backend): add order cancellation`, `fix(frontend): resolve prep queue race`, `chore(deps): update go modules`.
-- **Spec-Driven Development (SDD)**: Spec before code. For multi-step or user-facing work, write a short spec in `docs/superpowers/specs/` covering the problem, the desired behavior, acceptance criteria, edge cases, and what is explicitly out of scope. Implement to the spec; each acceptance criterion should map to a test. If implementation forces the design to change, update the spec in the same change so it never drifts from the code.
-- **Test-Driven Development (TDD)**: Red → Green → Refactor for every behavior change. Write one failing test that expresses the next requirement (red), make it pass with the simplest correct code (green), then clean up with the suite staying green (refactor). Start every bug fix with a failing regression test, and keep tests behavioral (public surface, not internals). Backend tests are Go `*_test.go` files next to the code; frontend tests are Vitest/Angular `*.spec.ts` files. Integration tests that need PostgreSQL skip when no database is available.
-- Object storage is SeaweedFS (`compose.yaml`, service `seaweedfs`, `weed mini`, S3 API on `:8333`): `my-bucket/products/` holds product images uploaded by the Go seeder (`backend/cmd/seed`) as part of `task seed`. The Angular dev proxy forwards `/products/*` to the backend (generated from `BACKEND_URL` by `frontend/scripts/proxy-config.mjs`), and the backend streams them from the bucket; production hosts need the same route. `config/s3.json` carries anonymous Read plus dev-only admin credentials.
-- Keep backend dependencies flowing from GraphQL resolvers to `service/` to `repository/` to generated `db/` queries. Services own business rules; `repository/` exposes the generated query rows through narrow ports.
-- Put shared business types in `backend/service/types.go` and request identity helpers in `backend/utils/`. `backend/db/models.go` is sqlc output and the only persistence model source; do not hand-write types in `backend/db/`.
-- Protected service operations read the principal from context and check permissions there. Public menu reads and guest order creation are intentional exceptions. The bearer middleware (`backend/main.go` — `bearerMiddleware`) populates the principal from the Phase 1 JWT; protected operations work with a valid token and fail closed without one.
+## Quick reference
 
-## Backend data and API changes
+| Need | Command |
+|---|---|
+| Full gate (vet, tests, build, codegen freshness) | `task verify` |
+| Backend tests (focused) | `task backend:test`, or `cd backend && go test ./service -run TestName` |
+| Frontend tests (focused) | `task frontend:test` |
+| Run backend / full dev stack | `task backend:dev` / `task dev` (`DATABASE_URL` defaults to the Compose DSN; export to override) |
+| Apply migrations | `task migrate` |
+| Seed demo data (idempotent) | `task seed` |
+| Install git hooks | `task hooks:install` |
+| Regenerate frontend GraphQL types | `npm run codegen` (in `frontend/`) |
 
-- Treat `backend/db/migrations/` as the schema source of truth and use Goose migrations for schema changes. Update sqlc queries in `backend/db/queries/`; generated `backend/db/*.sql.go` files are outputs.
-- Treat `backend/graphql/schema/*.graphqls` as the GraphQL schema source of truth (split by domain). `backend/graphql/generated/generated.go` and `backend/graphql/model/models_gen.go` are generated outputs; keep resolver behavior in the matching `backend/graphql/resolver/*.resolvers.go` files.
-- Money is represented as integer cents by `service.Money`; the database stores it as `NUMERIC` and generated rows expose it as a decimal string. Keep calculations decimal-safe and source prices/totals from server-side logic.
-- Read `Taskfile.yml` for the canonical local development, generation, migration, seed, and build tasks. `task backend`/`task dev` default `DATABASE_URL` to the local Compose DSN (override by exporting `DATABASE_URL`); `task verify` runs the full gate (backend `go test ./...` + build; frontend tests, build, and codegen freshness). Backend-specific generator configuration lives in `backend/sqlc.yaml` and `backend/gqlgen.yml`.
+`Taskfile.yml` is canonical for every other dev, generation, migration, seed and build task. Read it before inventing a command.
 
-## Frontend changes
+## Layout
 
-- Follow the existing Angular structure under `frontend/src/` and use the scripts in `frontend/package.json` for frontend workflows.
-- Keep API-facing UI behavior consistent with the GraphQL schema in `backend/graphql/schema/*.graphqls`.
-- GraphQL documents live in `frontend/src/graphql/operations/*.graphql`; `frontend/src/graphql/generated/` is committed output of `npm run codegen` (from the backend SDL). `npm test` fails when generated output is stale. Never hand-edit generated files.
-- Staff screens hide actions the current user cannot perform, from decoded access-token claims (`report.sales.read`, `payment.accept`, `payment.refund`, `order.read.preparation_queue`, `order.update_status`), with an authentication-only fallback when the claim is absent; the backend service layer remains the permission boundary.
+- `backend/` — Go API. `frontend/` — Angular app (Apollo Client + GraphQL Code Generator).
+- `compose.yaml` — local services, including `seaweedfs` (`weed mini`, S3 API on `:8333`).
+- `docs/` — requirements and plans (see [Documentation](#documentation)).
+- `.githooks/` — tracked `pre-push` hook; runs `task verify` before every push. Skip with `--no-verify` when needed.
+
+## Architecture
+
+### Backend layering
+
+Dependencies flow one way:
+
+```
+GraphQL resolvers → service/ → repository/ → generated db/ queries
+```
+
+- Services own business rules. `repository/` exposes generated query rows through narrow ports.
+- Business types live beside their domain in `backend/service/` (per-domain files, no shared `types.go`). Request identity helpers live in `backend/utils/`.
+- `backend/db/models.go` is sqlc output and the only persistence model source. Never hand-write types in `backend/db/`.
+
+### Roles and access
+
+- Exactly four roles: `admin`, `cashier`, `barista`, `customer` (BR-GEN-01). Permissions come from database role grants and are carried in the access-token principal.
+- Protected service operations read the principal from context and check permissions there. They fail closed without a valid token.
+- `bearerMiddleware` (`backend/main.go`) populates the principal from the JWT.
+- Anonymous access is limited to the public catalog: active categories, available products, prices, customizations (BR-ACC-04).
+
+### Object storage
+
+- Product images live in `my-bucket/products/`, uploaded by the Go seeder (`backend/cmd/seed`) as part of `task seed`.
+- The backend streams them from the bucket. The Angular dev proxy forwards `/products/*` to the backend (generated from `BACKEND_URL` by `frontend/scripts/proxy-config.mjs`). Production hosts need the same route.
+- `config/s3.json` carries anonymous Read plus dev-only admin credentials.
+
+## Backend rules
+
+**Schema and generated code**
+
+- `backend/db/migrations/` is the schema source of truth. Change schema with Goose migrations.
+- Edit sqlc queries in `backend/db/queries/`. `backend/db/*.sql.go` is generated output.
+- `backend/graphql/schema/*.graphqls` (split by domain) is the GraphQL source of truth. `generated/generated.go` and `model/models_gen.go` are generated. Resolver behavior goes in the matching `backend/graphql/resolver/*.resolvers.go`.
+- Generator config: `backend/sqlc.yaml`, `backend/gqlgen.yml`.
+
+**Data representation**
+
+- Money is integer cents via `service.Money`. The DB stores `NUMERIC`; generated rows expose a decimal string.
+- Stock quantities are thousandths (`quantity3`).
+- Never use floating point for money, quantities or tax.
+- Reports use the shop timezone for period boundaries. Date-only tables (expenses) compare against shop-local calendar dates.
+
+**Identity and security**
+
+- Public GraphQL IDs are opaque, tamper-evident tokens: render with `graphID` (`utils.EncodeID`), parse with `parseGraphID` (`utils.DecodeID`). Never expose internal sequence numbers. Human-readable order numbers are the deliberate exception. Authorization never relies on an ID value.
+- Passwords: Argon2id via `utils.HashPassword`, verified with `utils.VerifyPassword` (also accepts legacy bcrypt and rehashes on login). Never store, log or return plaintext.
+
+**Business rules**
+
+- Privileged mutations (users, roles, prices, promotions, settings, stock adjustments, refunds, forced completion) write their audit entry in the same transaction as the change, using the `*WithAudit` repository methods (BR-AUD-01).
+- Payment methods are cash and QR. The payment service accepts only methods enabled in shop settings (BR-PAY-01).
+
+## Frontend rules
+
+- Follow the existing structure under `frontend/src/`; use the scripts in `frontend/package.json`.
+- Keep UI behavior consistent with `backend/graphql/schema/*.graphqls`.
+- GraphQL documents live in `frontend/src/graphql/operations/*.graphql`. `frontend/src/graphql/generated/` is committed output of `npm run codegen` (from the backend SDL). `npm test` fails when it is stale. Never hand-edit it.
+- Staff screens hide actions the user cannot perform, based on decoded access-token claims: `report.sales.read`, `payment.accept`, `payment.refund`, `order.read.preparation_queue`, `order.update_status`. When a claim is absent, fall back to authentication-only. The backend service layer remains the real permission boundary.
+
+## Workflow
+
+### Spec-driven development
+
+Spec before code for multi-step or user-facing work. Write a short spec in `docs/superpowers/specs/` covering:
+
+1. Problem
+2. Desired behavior
+3. Acceptance criteria
+4. Edge cases
+5. Explicitly out of scope
+
+Implement to the spec; each acceptance criterion maps to a test. If implementation forces a design change, update the spec in the same change.
+
+### Test-driven development
+
+Red → Green → Refactor for every behavior change.
+
+1. **Red:** write one failing test for the next requirement.
+2. **Green:** simplest correct code to pass it.
+3. **Refactor:** clean up with the suite green.
+
+Every bug fix starts with a failing regression test. Keep tests behavioral (public surface, not internals).
+
+### Commits
+
+Format: `<type>(<scope>): <subject>`
+
+- `feat(backend): add order cancellation`
+- `fix(frontend): resolve prep queue race`
+- `chore(deps): update go modules`
 
 ## Testing (mandatory)
 
-Every implementation ships with tests in the same change. There is no "tests later". This applies to new features, bug fixes, refactors, config/build changes that alter behavior, and any other code change that can regress. A change without tests is not done.
+Every implementation ships with tests in the same change: features, bug fixes, refactors, and config/build changes that alter behavior. A change without tests is not done.
+
+- **Location:** backend tests are `*_test.go` beside the code; frontend tests are Vitest/Angular `*.spec.ts`. Test files mirror their source (`menu.go` → `menu_test.go`). No rule-bucket files like `rules_extra_test.go`.
+- **Naming:** descriptive identifiers; the rule reference goes in a comment, not the name:
+  ```go
+  // Covers BR-ORD-04: completion requires a zero balance.
+  func TestCompletionRequiresZeroBalance(t *testing.T) { ... }
+  ```
+- **Business-rule registry:** every `BR-*` rule in `docs/business-rules.md` must be registered in `businessRuleTests` in `backend/main_test.go`. `TestEveryBusinessRuleHasATest` fails on an unmapped rule or a mapping to a nonexistent test (BR-GEN-05). Add the test first, then register it.
+- **Fixtures:** shared test fixtures live in `service/helpers_test.go`.
+- **Integration tests** that need PostgreSQL skip when no database is available. Run `task migrate` before running them locally.
 
 ## Verification
 
-- Run `task verify` only when the change can affect shipped behavior, or when you are about to declare a non-trivial change done or push it.
-- While iterating, run the focused tests instead: `task backend:test`, `task frontend:test`, or a single test file (e.g. `cd backend && go test ./service -run TestName`).
+- While iterating: run focused tests (see Quick reference).
+- Run `task verify` when a change can affect shipped behavior, and before declaring a non-trivial change done or pushing it.
+- The `pre-push` hook runs `task verify` regardless.
+
+## Definition of done
+
+- [ ] Tests written and committed, including a regression test for any bug fix.
+- [ ] `task verify` green, for changes that affect shipped behavior. Docs-only changes need neither tests nor `task verify`, unless they describe behavior changed in the same work.
+- [ ] No secrets in the diff. No build output committed.
 
 ## Safety
 
@@ -42,16 +148,23 @@ Every implementation ships with tests in the same change. There is no "tests lat
 - Never commit secrets.
 - Don't commit build output.
 
-## Definition of done
-
-- Tests written and committed for the change (see "Testing (mandatory)"), including a regression test for any bug fix.
-- For changes that affect shipped behavior, `task verify` is green. Docs-only changes need neither tests nor `task verify` unless they describe behavior changed in the same work.
-- No secrets files in the diff.
-
 ## Documentation
 
-- `README.md` — runbook, shipped scope, product roles and permission model; `docs/plans.md` records broader product planning. Consult them when changing role behavior or product scope.
-- `PRODUCT.md` — durable product truth (users, positioning, constraints, principles). Read before changing scope, positioning, or anything user-facing in a way that outlives the task.
-- `DESIGN.md` — the visual design system (North Star "The Counter at Dawn"; Brewed Honey accent on Roast Stone neutrals). Read before UI work; `.impeccable/design.json` is its sidecar.
-- `docs/superpowers/` is gitignored — local agent workspace with design docs and implementation plans for past phases.
-- The seed is idempotent (`notes='report-demo'` rows) — `task seed` may be run repeatedly; demo accounts use password `password123`. Seed data is inserted by `backend/cmd/seed` (Go), not SQL files.
+Read before the relevant work:
+
+| File | Use it for |
+|---|---|
+| `docs/business-rules.md` | `BR-*` rules. **Authoritative:** if a requirement and a rule disagree, the rule wins. |
+| `docs/functional-requirements.md` | Product requirements. Read with the business rules before implementing or reviewing backend behavior. |
+| `README.md` | Runbook, shipped scope, roles and permission model. |
+| `docs/plans.md` | Broader product planning. |
+| `PRODUCT.md` | Durable product truth (users, positioning, constraints, principles). Read before changing scope, positioning, or lasting user-facing behavior. |
+| `DESIGN.md` | Visual design system ("The Counter at Dawn"; Brewed Honey accent on Roast Stone neutrals). Read before UI work. Sidecar: `.impeccable/design.json`. |
+| `docs/superpowers/` | Gitignored local agent workspace: design docs, specs and plans for past phases (e.g. `backend-completion.md`, `backend-review-fixes.md`, `backend-rule-completion.md`). |
+
+Seed notes:
+
+- `task seed` is idempotent (`notes='report-demo'` rows) and safe to repeat.
+- Seed data is inserted by `backend/cmd/seed` (Go), not SQL files.
+- Demo accounts use password `password123`.
+- The seeder bootstraps `admin@coffee.local` as a real account so audit entries have a valid actor.
