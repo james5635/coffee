@@ -116,6 +116,20 @@ Format: `<type>(<scope>): <subject>`
 - `fix(frontend): resolve prep queue race`
 - `chore(deps): update go modules`
 
+Commit after finishing each task: `git add <files> && git commit` once the task is done and verified (tests green). Don't leave finished work uncommitted.
+
+Only stage files written or modified for that task:
+
+```sh
+git add backend/service/orders.go backend/service/orders_service_test.go
+git commit -m "feat(backend): add order cancellation"
+```
+
+- Never `git add -A` blindly, and never commit files that are not part of the task (unrelated modifications, environment drift, other tools' output).
+- If unsure what changed, run `git status` first and stage explicit paths.
+- Build output is git-ignored: never force-add it.
+- Never commit secrets (`.env`, keys, passwords, tokens). `.env` is git-ignored.
+
 ## Testing (mandatory)
 
 Every implementation ships with tests in the same change: features, bug fixes, refactors, and config/build changes that alter behavior. A change without tests is not done.
@@ -145,8 +159,8 @@ Every implementation ships with tests in the same change: features, bug fixes, r
 ## Safety
 
 - Ask before deleting or rewriting anything you didn't create.
-- Never commit secrets.
-- Don't commit build output.
+- Never commit secrets (`.env`, keys, passwords, tokens). `.env` is git-ignored.
+- Don't commit build output; it is git-ignored — never force-add it.
 
 ## Documentation
 
