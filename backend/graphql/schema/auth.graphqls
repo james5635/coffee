@@ -9,6 +9,7 @@ type Viewer {
   id: ID!
   email: String!
   displayName: String!
+  phone: String
   roles: [String!]!
 }
 
@@ -43,6 +44,11 @@ input UpdateProfileInput {
   phone: String
 }
 
+input UpdateUserInput {
+  displayName: String
+  phone: String
+}
+
 input CreateStaffUserInput {
   email: String!
   password: String!
@@ -66,4 +72,5 @@ extend type Mutation {
   createStaffUser(input: CreateStaffUserInput!): Viewer!
   setUserRole(userId: ID!, role: String!): User!
   setUserActive(userId: ID!, isActive: Boolean!): User!
+  updateUser(userId: ID!, input: UpdateUserInput!): User!
 }

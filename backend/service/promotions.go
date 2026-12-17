@@ -16,11 +16,10 @@ import (
 
 type promotionService struct {
 	repository repository.PromotionRepository
-	audit      repository.AuditRepository
 }
 
-func NewPromotionService(repository repository.PromotionRepository, audit repository.AuditRepository) PromotionService {
-	return &promotionService{repository: repository, audit: audit}
+func NewPromotionService(repository repository.PromotionRepository) PromotionService {
+	return &promotionService{repository: repository}
 }
 
 func (s *promotionService) CreatePromotion(ctx context.Context, input CreatePromotionInput) (db.Promotion, error) {
@@ -57,7 +56,7 @@ func (s *promotionService) CreatePromotion(ctx context.Context, input CreateProm
 	if input.UsesPerCustomer != nil {
 		usesPerCustomer = sql.NullInt32{Int32: *input.UsesPerCustomer, Valid: true}
 	}
-	promotion, err := s.repository.CreatePromotion(ctx, db.CreatePromotionParams{
+	params := db.CreatePromotionParams{
 		Code:            strings.TrimSpace(input.Code),
 		Name:            strings.TrimSpace(input.Name),
 		Description:     strings.TrimSpace(input.Description),
@@ -71,21 +70,59 @@ func (s *promotionService) CreatePromotion(ctx context.Context, input CreateProm
 		StartsAt:        startsAt,
 		EndsAt:          endsAt,
 		CreatedBy:       nullInt64(&principal.UserID),
+	}
+	after := fmt.Sprintf("code=%s name=%s type=%s value=%s min_subtotal=%s active=%v",
+		params.Code, params.Name, params.Type, params.Value, params.MinSubtotal, params.IsActive)
+	promotion, err := s.repository.CreatePromotionWithAudit(ctx, params, db.CreateAuditLogParams{
+		ActorID: auditActorID(principal.UserID), Action: "create", Entity: "promotion",
+		AfterSummary: after,
 	})
 	if err != nil {
 		return db.Promotion{}, fmt.Errorf("create promotion: %w", err)
 	}
-	if err := s.auditCreate(ctx, principal.UserID, "create", "promotion", promotion.ID, "", promotionSummary(promotion)); err != nil {
+	return promotion, nil
+}
+
+// GetPromotion returns a promotion. Admins see every promotion; other roles
+// only currently-active public ones (BR-ACC-02, BR-PROMO-01).
+func (s *promotionService) GetPromotion(ctx context.Context, id int64) (db.Promotion, error) {
+	principal, err := principalFor(ctx)
+	if err != nil {
 		return db.Promotion{}, err
+	}
+	if id < 1 {
+		return db.Promotion{}, fmt.Errorf("%w: promotion is required", ErrInvalidInput)
+	}
+	promotion, err := s.repository.GetPromotionByID(ctx, id)
+	if err != nil {
+		return db.Promotion{}, serviceRepositoryError(err)
+	}
+	if principal.HasRole(OrderAdmin) {
+		return promotion, nil
+	}
+	if err := requirePermission(principal, "promotion.read"); err != nil {
+		return db.Promotion{}, err
+	}
+	if !activeNow(promotion) {
+		return db.Promotion{}, ErrNotFound
 	}
 	return promotion, nil
 }
 
-func (s *promotionService) GetPromotion(ctx context.Context, id int64) (db.Promotion, error) {
-	if id < 1 {
-		return db.Promotion{}, fmt.Errorf("%w: promotion is required", ErrInvalidInput)
+// activeNow reports whether a promotion is active and inside its validity
+// window.
+func activeNow(promotion db.Promotion) bool {
+	if !promotion.IsActive {
+		return false
 	}
-	return s.repository.GetPromotionByID(ctx, id)
+	now := time.Now().UTC()
+	if now.Before(promotion.StartsAt) {
+		return false
+	}
+	if promotion.EndsAt.Valid && now.After(promotion.EndsAt.Time) {
+		return false
+	}
+	return true
 }
 
 func (s *promotionService) ListPromotions(ctx context.Context, isActive *bool, pageSize, pageOffset int32) ([]db.Promotion, error) {
@@ -96,11 +133,13 @@ func (s *promotionService) ListPromotions(ctx context.Context, isActive *bool, p
 }
 
 func (s *promotionService) ListActivePublicPromotions(ctx context.Context) ([]db.Promotion, error) {
-	principal, authenticated := utils.PrincipalFromContext(ctx)
-	if authenticated {
-		if err := requirePermission(principal, "promotion.read"); err != nil {
-			return nil, err
-		}
+	// BR-ACC-04: only the catalog is anonymous; promotions require a principal.
+	principal, err := principalFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := requirePermission(principal, "promotion.read"); err != nil {
+		return nil, err
 	}
 	return s.repository.ListActivePublicPromotions(ctx)
 }
@@ -183,7 +222,7 @@ func (s *promotionService) UpdatePromotion(ctx context.Context, id int64, input 
 	if err := validatePromotionValues(promotionType, value, minSubtotal, maxDiscount); err != nil {
 		return db.Promotion{}, err
 	}
-	promotion, err := s.repository.UpdatePromotion(ctx, db.UpdatePromotionParams{
+	params := db.UpdatePromotionParams{
 		ID:              id,
 		Code:            code,
 		Name:            name,
@@ -197,16 +236,19 @@ func (s *promotionService) UpdatePromotion(ctx context.Context, id int64, input 
 		IsActive:        isActive,
 		StartsAt:        startsAt,
 		EndsAt:          endsAt,
-	})
-	if err != nil {
-		return db.Promotion{}, fmt.Errorf("update promotion: %w", err)
 	}
 	principal, err := principalFor(ctx)
 	if err != nil {
 		return db.Promotion{}, err
 	}
-	if err := s.auditCreate(ctx, principal.UserID, "update", "promotion", promotion.ID, before, promotionSummary(promotion)); err != nil {
-		return db.Promotion{}, err
+	after := fmt.Sprintf("code=%s name=%s type=%s value=%s min_subtotal=%s active=%v",
+		params.Code, params.Name, params.Type, params.Value, params.MinSubtotal, params.IsActive)
+	promotion, err := s.repository.UpdatePromotionWithAudit(ctx, params, db.CreateAuditLogParams{
+		ActorID: auditActorID(principal.UserID), Action: "update", Entity: "promotion",
+		BeforeSummary: before, AfterSummary: after,
+	})
+	if err != nil {
+		return db.Promotion{}, fmt.Errorf("update promotion: %w", err)
 	}
 	return promotion, nil
 }
@@ -222,14 +264,17 @@ func (s *promotionService) DeactivatePromotion(ctx context.Context, id int64) er
 	if err != nil {
 		return serviceRepositoryError(err)
 	}
-	if err := s.repository.DeactivatePromotion(ctx, id); err != nil {
-		return fmt.Errorf("deactivate promotion: %w", err)
-	}
 	principal, err := principalFor(ctx)
 	if err != nil {
 		return err
 	}
-	return s.auditCreate(ctx, principal.UserID, "deactivate", "promotion", id, promotionSummary(current), "is_active=false")
+	if err := s.repository.DeactivatePromotionWithAudit(ctx, id, db.CreateAuditLogParams{
+		ActorID: auditActorID(principal.UserID), Action: "deactivate", Entity: "promotion",
+		BeforeSummary: promotionSummary(current), AfterSummary: "is_active=false",
+	}); err != nil {
+		return fmt.Errorf("deactivate promotion: %w", err)
+	}
+	return nil
 }
 
 // promotionLookup is the query surface shared by the promotion repository and
@@ -389,18 +434,6 @@ func computePromotionDiscount(subtotal Money, pType string, value Money, maxDisc
 		discount = subtotal
 	}
 	return discount, nil
-}
-
-func (s *promotionService) auditCreate(ctx context.Context, actorID int64, action, entity string, entityID int64, before, after string) error {
-	_, err := s.audit.CreateAuditLog(ctx, db.CreateAuditLogParams{
-		ActorID:       auditActorID(actorID),
-		Action:        action,
-		Entity:        entity,
-		EntityID:      nullInt64(&entityID),
-		BeforeSummary: before,
-		AfterSummary:  after,
-	})
-	return err
 }
 
 func promotionSummary(p db.Promotion) string {

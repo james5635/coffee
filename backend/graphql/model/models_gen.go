@@ -149,6 +149,7 @@ type CreateProductInput struct {
 	Description *string `json:"description,omitempty"`
 	Price       string  `json:"price"`
 	Sku         *string `json:"sku,omitempty"`
+	IsAvailable *bool   `json:"isAvailable,omitempty"`
 }
 
 type CreateProductPayload struct {
@@ -428,6 +429,8 @@ type Payment struct {
 	ExternalReference *string       `json:"externalReference,omitempty"`
 	CreatedAt         time.Time     `json:"createdAt"`
 	SettledAt         *time.Time    `json:"settledAt,omitempty"`
+	OrderNumber       string        `json:"orderNumber"`
+	CashierName       *string       `json:"cashierName,omitempty"`
 }
 
 type PaymentMethodPoint struct {
@@ -848,6 +851,11 @@ type UpdateSupplierPayload struct {
 	Supplier *Supplier `json:"supplier"`
 }
 
+type UpdateUserInput struct {
+	DisplayName *string `json:"displayName,omitempty"`
+	Phone       *string `json:"phone,omitempty"`
+}
+
 type User struct {
 	ID          string    `json:"id"`
 	Email       string    `json:"email"`
@@ -864,6 +872,7 @@ type Viewer struct {
 	ID          string   `json:"id"`
 	Email       string   `json:"email"`
 	DisplayName string   `json:"displayName"`
+	Phone       *string  `json:"phone,omitempty"`
 	Roles       []string `json:"roles"`
 }
 

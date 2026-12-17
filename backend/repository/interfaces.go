@@ -43,12 +43,18 @@ type MenuRepository interface {
 	RestoreCategory(ctx context.Context, id int64) error
 	// Staff product listing includes unavailable products (FR-PRD-03).
 	ListStaffProducts(ctx context.Context) ([]db.Product, error)
+	// Audited catalog mutations (BR-AUD-01).
+	CreateProductWithAudit(ctx context.Context, params db.CreateProductParams, audit db.CreateAuditLogParams) (db.Product, error)
+	UpdateProductWithAudit(ctx context.Context, params db.UpdateProductParams, audit db.CreateAuditLogParams) (db.Product, error)
+	ArchiveProductWithAudit(ctx context.Context, id int64, audit db.CreateAuditLogParams) error
+	RestoreProductWithAudit(ctx context.Context, id int64, audit db.CreateAuditLogParams) error
 }
 
 // SettingsRepository owns the singleton shop settings row.
 type SettingsRepository interface {
 	GetShopSettings(ctx context.Context) (db.ShopSetting, error)
 	UpdateShopSettings(ctx context.Context, params db.UpdateShopSettingsParams) (db.ShopSetting, error)
+	UpdateShopSettingsWithAudit(ctx context.Context, params db.UpdateShopSettingsParams, audit db.CreateAuditLogParams) (db.ShopSetting, error)
 	EnsureShopSettings(ctx context.Context, params db.EnsureShopSettingsParams) error
 }
 
@@ -89,6 +95,19 @@ type InventoryRepository interface {
 	UpdatePurchaseOrderLine(ctx context.Context, params db.UpdatePurchaseOrderLineParams) error
 	DeletePurchaseOrderLine(ctx context.Context, params db.DeletePurchaseOrderLineParams) error
 	ReceivePurchaseOrderLine(ctx context.Context, params db.ReceivePurchaseOrderLineParams) error
+	// WithinReceivingTx runs purchase-order receiving atomically (BR-GEN-06).
+	WithinReceivingTx(ctx context.Context, fn func(ReceivingTx) error) error
+}
+
+// ReceivingTx is the purchase-order receiving transaction surface.
+type ReceivingTx interface {
+	GetPurchaseOrder(ctx context.Context, id int64) (db.PurchaseOrder, error)
+	ListPurchaseOrderLines(ctx context.Context, purchaseOrderID int64) ([]db.PurchaseOrderLine, error)
+	AddStockMovement(ctx context.Context, params db.AddStockMovementParams) (db.AddStockMovementRow, error)
+	ReceivePurchaseOrderLine(ctx context.Context, params db.ReceivePurchaseOrderLineParams) error
+	UpdatePurchaseOrderStatus(ctx context.Context, params db.UpdatePurchaseOrderStatusParams) error
+	GetInventoryItemByID(ctx context.Context, id int64) (db.InventoryItem, error)
+	UpdateInventoryItem(ctx context.Context, params db.UpdateInventoryItemParams) (db.InventoryItem, error)
 }
 
 // OrderRepository exposes the generated order queries consumed by OrderService.
@@ -159,6 +178,10 @@ type PromotionRepository interface {
 	CountPromotionUsesByCustomer(ctx context.Context, promotionID, customerID int64) (int32, error)
 	PromotionUseExistsForOrder(ctx context.Context, orderID int64) (bool, error)
 	CreatePromotionUse(ctx context.Context, params db.CreatePromotionUseParams) (db.PromotionUse, error)
+	// Audited mutations write the change and its audit entry atomically (BR-AUD-01).
+	CreatePromotionWithAudit(ctx context.Context, params db.CreatePromotionParams, audit db.CreateAuditLogParams) (db.Promotion, error)
+	UpdatePromotionWithAudit(ctx context.Context, params db.UpdatePromotionParams, audit db.CreateAuditLogParams) (db.Promotion, error)
+	DeactivatePromotionWithAudit(ctx context.Context, id int64, audit db.CreateAuditLogParams) error
 }
 
 // ExpenseRepository exposes the expense queries consumed by ExpenseService.
@@ -168,11 +191,15 @@ type ExpenseRepository interface {
 	ListExpenses(ctx context.Context, category string, startDate, endDate string, pageSize, pageOffset int32) ([]db.Expense, error)
 	UpdateExpense(ctx context.Context, params db.UpdateExpenseParams) (db.Expense, error)
 	DeleteExpense(ctx context.Context, id int64) error
+	CreateExpenseWithAudit(ctx context.Context, params db.CreateExpenseParams, audit db.CreateAuditLogParams) (db.Expense, error)
+	UpdateExpenseWithAudit(ctx context.Context, params db.UpdateExpenseParams, audit db.CreateAuditLogParams) (db.Expense, error)
+	DeleteExpenseWithAudit(ctx context.Context, id int64, audit db.CreateAuditLogParams) error
 }
 
 // EmployeeRepository exposes the employee (staff user) queries consumed by
 // EmployeeService.
 type EmployeeRepository interface {
+	GetUserByEmail(ctx context.Context, email string) (db.User, error)
 	ListEmployees(ctx context.Context) ([]db.ListEmployeesRow, error)
 	GetEmployeeByID(ctx context.Context, id int64) (db.GetEmployeeByIDRow, error)
 	SetEmployeeActive(ctx context.Context, id int64, isActive bool) error
@@ -184,6 +211,7 @@ type EmployeeRepository interface {
 	RemoveRoleFromUser(ctx context.Context, params db.RemoveRoleFromUserParams) error
 	ListUserRoles(ctx context.Context, userID int64) ([]db.Role, error)
 	ListRoles(ctx context.Context) ([]db.Role, error)
+	ReplaceUserRoleWithAudit(ctx context.Context, userID, roleID int64, audit db.CreateAuditLogParams) error
 }
 
 // CustomerRepository exposes the customer queries consumed by CustomerService.
@@ -279,6 +307,9 @@ type AuthRepository interface {
 	CreateAuditLog(ctx context.Context, params db.CreateAuditLogParams) (db.AuditLog, error)
 	GetCustomerByUserID(ctx context.Context, userID int64) (db.Customer, error)
 	UpdateCustomerProfile(ctx context.Context, params db.UpdateCustomerProfileParams) (db.Customer, error)
+	ReplaceUserRoleWithAudit(ctx context.Context, userID, roleID int64, audit db.CreateAuditLogParams) error
+	SetUserActiveWithAudit(ctx context.Context, userID int64, isActive bool, audit db.CreateAuditLogParams) error
+	UpdateUserProfileWithAudit(ctx context.Context, params db.UpdateUserProfileParams, audit db.CreateAuditLogParams) (db.User, error)
 	// RotateRefreshToken revokes the refresh token with the given ID and inserts
 	// a new refresh token for the user in a single transaction. If either
 	// operation fails the transaction is rolled back, so a user is never left

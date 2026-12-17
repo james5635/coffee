@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"time"
 
@@ -179,4 +180,52 @@ func (p *Postgres) RemoveRoleFromUser(ctx context.Context, params db.RemoveRoleF
 // ListRoles returns every role.
 func (p *Postgres) ListRoles(ctx context.Context) ([]db.Role, error) {
 	return p.queries.ListRoles(ctx)
+}
+
+// Audited user/role administration (BR-AUD-01).
+
+// ReplaceUserRoleWithAudit removes every role, assigns the new one and writes the
+// audit entry in one transaction (BR-GEN-02).
+func (p *Postgres) ReplaceUserRoleWithAudit(ctx context.Context, userID, roleID int64, audit db.CreateAuditLogParams) error {
+	return p.inTx(ctx, func(q *db.Queries) error {
+		if err := q.RemoveAllRolesFromUser(ctx, userID); err != nil {
+			return err
+		}
+		if err := q.AssignRoleToUser(ctx, db.AssignRoleToUserParams{UserID: userID, RoleID: roleID}); err != nil {
+			return err
+		}
+		audit.EntityID = sql.NullInt64{Int64: userID, Valid: true}
+		_, err := q.CreateAuditLog(ctx, audit)
+		return err
+	})
+}
+
+func (p *Postgres) SetUserActiveWithAudit(ctx context.Context, userID int64, isActive bool, audit db.CreateAuditLogParams) error {
+	return p.inTx(ctx, func(q *db.Queries) error {
+		rows, err := q.SetUserActive(ctx, db.SetUserActiveParams{ID: userID, IsActive: isActive})
+		if err != nil {
+			return err
+		}
+		if rows == 0 {
+			return ErrNotFound
+		}
+		audit.EntityID = sql.NullInt64{Int64: userID, Valid: true}
+		_, err = q.CreateAuditLog(ctx, audit)
+		return err
+	})
+}
+
+func (p *Postgres) UpdateUserProfileWithAudit(ctx context.Context, params db.UpdateUserProfileParams, audit db.CreateAuditLogParams) (db.User, error) {
+	var user db.User
+	err := p.inTx(ctx, func(q *db.Queries) error {
+		var err error
+		user, err = q.UpdateUserProfile(ctx, params)
+		if err != nil {
+			return err
+		}
+		audit.EntityID = sql.NullInt64{Int64: user.ID, Valid: true}
+		_, err = q.CreateAuditLog(ctx, audit)
+		return err
+	})
+	return user, err
 }

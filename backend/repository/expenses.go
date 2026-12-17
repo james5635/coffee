@@ -71,3 +71,46 @@ func nullDatePtr(v string) sql.NullTime {
 	}
 	return sql.NullTime{Time: parsed, Valid: true}
 }
+
+// Audited mutations (BR-AUD-01): the change and its audit entry commit together.
+
+func (p *Postgres) CreateExpenseWithAudit(ctx context.Context, params db.CreateExpenseParams, audit db.CreateAuditLogParams) (db.Expense, error) {
+	var expense db.Expense
+	err := p.inTx(ctx, func(q *db.Queries) error {
+		var err error
+		expense, err = q.CreateExpense(ctx, params)
+		if err != nil {
+			return err
+		}
+		audit.EntityID = sql.NullInt64{Int64: expense.ID, Valid: true}
+		_, err = q.CreateAuditLog(ctx, audit)
+		return err
+	})
+	return expense, err
+}
+
+func (p *Postgres) UpdateExpenseWithAudit(ctx context.Context, params db.UpdateExpenseParams, audit db.CreateAuditLogParams) (db.Expense, error) {
+	var expense db.Expense
+	err := p.inTx(ctx, func(q *db.Queries) error {
+		var err error
+		expense, err = q.UpdateExpense(ctx, params)
+		if err != nil {
+			return err
+		}
+		audit.EntityID = sql.NullInt64{Int64: expense.ID, Valid: true}
+		_, err = q.CreateAuditLog(ctx, audit)
+		return err
+	})
+	return expense, err
+}
+
+func (p *Postgres) DeleteExpenseWithAudit(ctx context.Context, id int64, audit db.CreateAuditLogParams) error {
+	return p.inTx(ctx, func(q *db.Queries) error {
+		if err := q.DeleteExpense(ctx, id); err != nil {
+			return err
+		}
+		audit.EntityID = sql.NullInt64{Int64: id, Valid: true}
+		_, err := q.CreateAuditLog(ctx, audit)
+		return err
+	})
+}

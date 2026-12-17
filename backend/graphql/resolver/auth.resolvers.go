@@ -121,6 +121,21 @@ func (r *mutationResolver) SetUserActive(ctx context.Context, userID string, isA
 	return graphUser(user), nil
 }
 
+// UpdateUser is the resolver for the updateUser field.
+func (r *mutationResolver) UpdateUser(ctx context.Context, userID string, input model.UpdateUserInput) (*model.User, error) {
+	id, err := parseGraphID(userID)
+	if err != nil {
+		return nil, err
+	}
+	user, err := r.Auth.UpdateUser(ctx, id, service.UpdateProfileInput{
+		DisplayName: input.DisplayName, Phone: input.Phone,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return graphUser(user), nil
+}
+
 // SalesSummary is the resolver for the salesSummary field.
 func (r *queryResolver) Me(ctx context.Context) (*model.Viewer, error) {
 	v, err := r.Auth.Viewer(ctx)

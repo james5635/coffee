@@ -157,3 +157,11 @@ func (f *fakeReportsService) FinancialReport(ctx context.Context, start, end tim
 func (f *fakeReportsService) ExportSalesReportCSV(ctx context.Context, start, end time.Time) (string, error) {
 	return "", f.err
 }
+
+func (f *fakeReportsService) ExportInventoryReportCSV(ctx context.Context, start, end time.Time) (string, error) {
+	return "", f.err
+}
+
+func (f *fakeReportsService) ExportFinancialReportCSV(ctx context.Context, start, end time.Time) (string, error) {
+	return "", f.err
+}

@@ -33,6 +33,10 @@ func (f *fakeSettingsRepository) UpdateShopSettings(ctx context.Context, params 
 	return f.settings, nil
 }
 
+func (f *fakeSettingsRepository) UpdateShopSettingsWithAudit(ctx context.Context, params db.UpdateShopSettingsParams, audit db.CreateAuditLogParams) (db.ShopSetting, error) {
+	return f.UpdateShopSettings(ctx, params)
+}
+
 func (f *fakeSettingsRepository) EnsureShopSettings(ctx context.Context, params db.EnsureShopSettingsParams) error {
 	if f.exists {
 		return nil
@@ -59,9 +63,9 @@ func (f *fakeAuditRepository) ListAuditLogs(ctx context.Context, filter reposito
 	return nil, nil
 }
 
-func newSettingsService(t *testing.T, repo *fakeSettingsRepository, audit *fakeAuditRepository) *settingsService {
+func newSettingsService(t *testing.T, repo *fakeSettingsRepository) *settingsService {
 	t.Helper()
-	return &settingsService{repository: repo, audit: audit}
+	return &settingsService{repository: repo}
 }
 
 func adminContext() context.Context {
@@ -70,8 +74,7 @@ func adminContext() context.Context {
 
 func TestSettingsUpdateValidatesConfiguration(t *testing.T) {
 	repo := &fakeSettingsRepository{}
-	audit := &fakeAuditRepository{}
-	svc := newSettingsService(t, repo, audit)
+	svc := newSettingsService(t, repo)
 
 	updated, err := svc.Update(adminContext(), ShopSettingsInput{
 		Name: "Koffchak", Currency: "usd", Timezone: "Asia/Phnom_Penh", TaxRate: "0.05",
@@ -82,9 +85,6 @@ func TestSettingsUpdateValidatesConfiguration(t *testing.T) {
 	}
 	if updated.Currency != "USD" || updated.TaxRate != "0.05000" {
 		t.Errorf("currency/tax = %q/%q, want USD/0.05000", updated.Currency, updated.TaxRate)
-	}
-	if len(audit.entries) != 1 || audit.entries[0].Entity != "settings" {
-		t.Errorf("audit entries = %+v, want one settings entry", audit.entries)
 	}
 }
 
@@ -102,7 +102,7 @@ func TestSettingsUpdateRejectsInvalidValues(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			svc := newSettingsService(t, &fakeSettingsRepository{}, &fakeAuditRepository{})
+			svc := newSettingsService(t, &fakeSettingsRepository{})
 			if _, err := svc.Update(adminContext(), tc.input); !errors.Is(err, ErrInvalidInput) {
 				t.Errorf("expected ErrInvalidInput, got %v", err)
 			}
@@ -111,7 +111,7 @@ func TestSettingsUpdateRejectsInvalidValues(t *testing.T) {
 }
 
 func TestSettingsUpdateRequiresAdmin(t *testing.T) {
-	svc := newSettingsService(t, &fakeSettingsRepository{}, &fakeAuditRepository{})
+	svc := newSettingsService(t, &fakeSettingsRepository{})
 	cashier := ctxWithPrincipal(principal(2, []string{"cashier"}, []string{"settings.read"}))
 	if _, err := svc.Update(cashier, ShopSettingsInput{
 		Name: "Shop", Currency: "USD", Timezone: "UTC", TaxRate: "0", PaymentMethods: []string{"cash"},
@@ -122,7 +122,7 @@ func TestSettingsUpdateRequiresAdmin(t *testing.T) {
 
 func TestSettingsGetRequiresReadPermission(t *testing.T) {
 	repo := &fakeSettingsRepository{exists: true, settings: db.ShopSetting{ID: 1, Name: "Shop"}}
-	svc := newSettingsService(t, repo, &fakeAuditRepository{})
+	svc := newSettingsService(t, repo)
 	if _, err := svc.Get(context.Background()); !errors.Is(err, ErrUnauthenticated) {
 		t.Errorf("anonymous: expected ErrUnauthenticated, got %v", err)
 	}
@@ -138,7 +138,7 @@ func TestSettingsGetRequiresReadPermission(t *testing.T) {
 
 func TestSettingsEnsureDefaultsPaymentMethods(t *testing.T) {
 	repo := &fakeSettingsRepository{}
-	svc := newSettingsService(t, repo, &fakeAuditRepository{})
+	svc := newSettingsService(t, repo)
 	if _, err := svc.Ensure(adminContext(), ShopSettingsInput{
 		Name: "Shop", Currency: "USD", Timezone: "UTC", TaxRate: "0",
 	}); err != nil {

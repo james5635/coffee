@@ -738,3 +738,26 @@ func (f *fakeAuthRepository) GetCustomerByUserID(ctx context.Context, userID int
 func (f *fakeAuthRepository) UpdateCustomerProfile(ctx context.Context, params db.UpdateCustomerProfileParams) (db.Customer, error) {
 	return db.Customer{ID: params.ID, DisplayName: params.DisplayName, Phone: params.Phone}, nil
 }
+
+func (f *fakeAuthRepository) ReplaceUserRoleWithAudit(ctx context.Context, userID, roleID int64, audit db.CreateAuditLogParams) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.roles[userID] = nil
+	for _, roles := range f.roles {
+		for _, role := range roles {
+			if role.ID == roleID {
+				f.roles[userID] = append(f.roles[userID], role)
+				return nil
+			}
+		}
+	}
+	return repository.ErrNotFound
+}
+
+func (f *fakeAuthRepository) SetUserActiveWithAudit(ctx context.Context, userID int64, isActive bool, audit db.CreateAuditLogParams) error {
+	return f.SetUserActive(ctx, userID, isActive)
+}
+
+func (f *fakeAuthRepository) UpdateUserProfileWithAudit(ctx context.Context, params db.UpdateUserProfileParams, audit db.CreateAuditLogParams) (db.User, error) {
+	return f.UpdateUserProfile(ctx, params)
+}

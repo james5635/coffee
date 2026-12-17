@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -38,7 +39,18 @@ func (s *employeeService) CreateEmployee(ctx context.Context, input CreateEmploy
 		Role: role,
 	})
 	if err != nil {
-		return EmployeeView{}, err
+		// FR-EMP-02: an existing account is linked instead of duplicated.
+		if !errors.Is(err, ErrConflict) {
+			return EmployeeView{}, err
+		}
+		existing, lookupErr := s.repository.GetUserByEmail(ctx, strings.ToLower(strings.TrimSpace(input.Email)))
+		if lookupErr != nil {
+			return EmployeeView{}, err
+		}
+		if _, roleErr := s.accounts.SetUserRole(ctx, existing.ID, role); roleErr != nil {
+			return EmployeeView{}, roleErr
+		}
+		user = existing
 	}
 	var hireDate sql.NullTime
 	if strings.TrimSpace(input.HireDate) != "" {
@@ -103,27 +115,15 @@ func (s *employeeService) UpdateEmployeeRole(ctx context.Context, id int64, role
 			return EmployeeView{}, fmt.Errorf("%w: cannot demote the last active admin", ErrForbidden)
 		}
 	}
-	roles, err := s.repository.ListUserRoles(ctx, id)
-	if err != nil {
-		return EmployeeView{}, err
-	}
 	newRole, err := s.repository.GetRoleByName(ctx, role)
 	if err != nil {
 		return EmployeeView{}, fmt.Errorf("resolve role %q: %w", role, err)
 	}
-	for _, old := range roles {
-		if err := s.repository.RemoveRoleFromUser(ctx, db.RemoveRoleFromUserParams{UserID: id, RoleID: old.ID}); err != nil {
-			return EmployeeView{}, fmt.Errorf("remove role: %w", err)
-		}
-	}
-	if err := s.repository.AssignRoleToUser(ctx, db.AssignRoleToUserParams{UserID: id, RoleID: newRole.ID}); err != nil {
-		return EmployeeView{}, fmt.Errorf("assign role: %w", err)
-	}
-	if _, err := s.audit.CreateAuditLog(ctx, db.CreateAuditLogParams{
+	if err := s.repository.ReplaceUserRoleWithAudit(ctx, id, newRole.ID, db.CreateAuditLogParams{
 		ActorID: auditActorID(principal.UserID), Action: "update_role", Entity: "employee",
-		EntityID: nullInt64(&id), BeforeSummary: current.RoleName, AfterSummary: role,
+		BeforeSummary: current.RoleName, AfterSummary: role,
 	}); err != nil {
-		return EmployeeView{}, fmt.Errorf("record audit log: %w", err)
+		return EmployeeView{}, fmt.Errorf("replace role: %w", err)
 	}
 	return employeeView(current.ID, current.Email, current.DisplayName, current.Phone, current.Position, current.HireDate, current.IsActive, role, current.CreatedAt), nil
 }

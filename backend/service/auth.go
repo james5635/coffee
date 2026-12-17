@@ -38,6 +38,7 @@ type Viewer struct {
 	ID          int64
 	Email       string
 	DisplayName string
+	Phone       string
 	Roles       []string
 }
 
@@ -56,6 +57,7 @@ type AuthService interface {
 	Roles(ctx context.Context) ([]RoleView, error)
 	SetUserRole(ctx context.Context, userID int64, role string) (UserView, error)
 	SetUserActive(ctx context.Context, userID int64, isActive bool) (UserView, error)
+	UpdateUser(ctx context.Context, userID int64, input UpdateProfileInput) (UserView, error)
 }
 
 // RoleView is a role with the permissions granted to it (FR-ROLE-02).
@@ -131,7 +133,18 @@ func (s *authService) CreateStaffUser(ctx context.Context, input CreateStaffInpu
 	if strings.TrimSpace(input.Role) == "" || input.Role == "customer" {
 		return db.User{}, fmt.Errorf("%w: staff role is required", ErrInvalidInput)
 	}
-	return s.createUser(ctx, input.RegisterInput, input.Role)
+	user, err := s.createUser(ctx, input.RegisterInput, input.Role)
+	if err != nil {
+		return db.User{}, err
+	}
+	if _, err := s.repository.CreateAuditLog(ctx, db.CreateAuditLogParams{
+		ActorID: auditActorID(principal.UserID), Action: "create", Entity: "user",
+		EntityID:     nullInt64(&user.ID),
+		AfterSummary: fmt.Sprintf("email=%s role=%s", user.Email, input.Role),
+	}); err != nil {
+		return db.User{}, fmt.Errorf("record audit log: %w", err)
+	}
+	return user, nil
 }
 
 // createUser validates the account payload, hashes the password, and assigns
@@ -220,7 +233,7 @@ func (s *authService) UpdateProfile(ctx context.Context, input UpdateProfileInpu
 		roles = append(roles, role)
 	}
 	sort.Strings(roles)
-	return Viewer{ID: user.ID, Email: user.Email, DisplayName: user.DisplayName, Roles: roles}, nil
+	return Viewer{ID: user.ID, Email: user.Email, DisplayName: user.DisplayName, Phone: nullStringValue(user.Phone), Roles: roles}, nil
 }
 
 // UpdatePassword changes the authenticated user's password after verifying the
@@ -367,7 +380,7 @@ func (s *authService) Viewer(ctx context.Context) (Viewer, error) {
 		roles = append(roles, role)
 	}
 	sort.Strings(roles)
-	return Viewer{ID: user.ID, Email: user.Email, DisplayName: user.DisplayName, Roles: roles}, nil
+	return Viewer{ID: user.ID, Email: user.Email, DisplayName: user.DisplayName, Phone: nullStringValue(user.Phone), Roles: roles}, nil
 }
 
 // issueTokenPair issues a fresh access token and a rotated refresh token for
@@ -524,23 +537,14 @@ func (s *authService) SetUserRole(ctx context.Context, userID int64, role string
 	if err != nil {
 		return UserView{}, fmt.Errorf("resolve role %q: %w", role, err)
 	}
-	for _, current := range currentRoles {
-		if err := s.repository.RemoveRoleFromUser(ctx, db.RemoveRoleFromUserParams{UserID: userID, RoleID: current.ID}); err != nil {
-			return UserView{}, fmt.Errorf("remove role: %w", err)
-		}
-	}
-	if err := s.repository.AssignRoleToUser(ctx, db.AssignRoleToUserParams{UserID: userID, RoleID: newRole.ID}); err != nil {
-		return UserView{}, fmt.Errorf("assign role: %w", err)
-	}
-	if _, err := s.repository.CreateAuditLog(ctx, db.CreateAuditLogParams{
+	if err := s.repository.ReplaceUserRoleWithAudit(ctx, userID, newRole.ID, db.CreateAuditLogParams{
 		ActorID:       auditActorID(principal.UserID),
 		Action:        "update_role",
 		Entity:        "user",
-		EntityID:      nullInt64(&userID),
 		BeforeSummary: roleNames(currentRoles),
 		AfterSummary:  role,
 	}); err != nil {
-		return UserView{}, fmt.Errorf("record audit log: %w", err)
+		return UserView{}, fmt.Errorf("replace role: %w", err)
 	}
 	return userView(user.ID, user.Email, user.DisplayName, user.Phone, user.Position, user.HireDate, user.IsActive, role, user.CreatedAt), nil
 }
@@ -587,18 +591,14 @@ func (s *authService) SetUserActive(ctx context.Context, userID int64, isActive 
 			return UserView{}, fmt.Errorf("revoke sessions: %w", err)
 		}
 	}
-	if err := s.repository.SetUserActive(ctx, userID, isActive); err != nil {
-		return UserView{}, serviceRepositoryError(err)
-	}
-	if _, err := s.repository.CreateAuditLog(ctx, db.CreateAuditLogParams{
+	if err := s.repository.SetUserActiveWithAudit(ctx, userID, isActive, db.CreateAuditLogParams{
 		ActorID:       auditActorID(principal.UserID),
 		Action:        "set_active",
 		Entity:        "user",
-		EntityID:      nullInt64(&userID),
 		BeforeSummary: fmt.Sprintf("is_active=%v", user.IsActive),
 		AfterSummary:  fmt.Sprintf("is_active=%v", isActive),
 	}); err != nil {
-		return UserView{}, fmt.Errorf("record audit log: %w", err)
+		return UserView{}, serviceRepositoryError(err)
 	}
 	return userView(user.ID, user.Email, user.DisplayName, user.Phone, user.Position, user.HireDate, isActive, roleName, user.CreatedAt), nil
 }
@@ -645,4 +645,64 @@ func (s *authService) Roles(ctx context.Context) ([]RoleView, error) {
 		views = append(views, RoleView{Name: role.Name, Description: role.Description, Permissions: codes})
 	}
 	return views, nil
+}
+
+// UpdateUser updates another account's profile fields. Admin only (FR-USR-01).
+func (s *authService) UpdateUser(ctx context.Context, userID int64, input UpdateProfileInput) (UserView, error) {
+	principal, err := principalFor(ctx)
+	if err != nil {
+		return UserView{}, err
+	}
+	if err := requirePermission(principal, "user.manage"); err != nil {
+		return UserView{}, err
+	}
+	if input.DisplayName == nil && input.Phone == nil {
+		return UserView{}, fmt.Errorf("%w: nothing to update", ErrInvalidInput)
+	}
+	user, err := s.repository.GetUserByID(ctx, userID)
+	if err != nil {
+		return UserView{}, serviceRepositoryError(err)
+	}
+	displayName := user.DisplayName
+	if input.DisplayName != nil {
+		displayName = strings.TrimSpace(*input.DisplayName)
+		if displayName == "" {
+			return UserView{}, fmt.Errorf("%w: display name is required", ErrInvalidInput)
+		}
+	}
+	phone := user.Phone
+	if input.Phone != nil {
+		trimmed := strings.TrimSpace(*input.Phone)
+		phone = sql.NullString{String: trimmed, Valid: trimmed != ""}
+	}
+	updated, err := s.repository.UpdateUserProfileWithAudit(ctx, db.UpdateUserProfileParams{
+		ID: userID, DisplayName: displayName, Phone: phone,
+	}, db.CreateAuditLogParams{
+		ActorID: auditActorID(principal.UserID), Action: "update", Entity: "user",
+		BeforeSummary: fmt.Sprintf("display_name=%s phone=%s", user.DisplayName, nullStringValue(user.Phone)),
+		AfterSummary:  fmt.Sprintf("display_name=%s phone=%s", displayName, nullStringValue(phone)),
+	})
+	if err != nil {
+		return UserView{}, fmt.Errorf("update user: %w", err)
+	}
+	if customer, err := s.repository.GetCustomerByUserID(ctx, userID); err == nil {
+		if _, err := s.repository.UpdateCustomerProfile(ctx, db.UpdateCustomerProfileParams{
+			ID: customer.ID, DisplayName: displayName, Phone: phone,
+		}); err != nil {
+			return UserView{}, fmt.Errorf("update customer profile: %w", err)
+		}
+	} else if !errors.Is(err, repository.ErrNotFound) {
+		return UserView{}, fmt.Errorf("get customer: %w", err)
+	}
+	roles, err := s.repository.ListUserRoles(ctx, userID)
+	if err != nil {
+		return UserView{}, err
+	}
+	roleName := ""
+	for _, role := range roles {
+		if roleName == "" || role.Name == "admin" {
+			roleName = role.Name
+		}
+	}
+	return userView(updated.ID, updated.Email, updated.DisplayName, updated.Phone, updated.Position, updated.HireDate, updated.IsActive, roleName, updated.CreatedAt), nil
 }

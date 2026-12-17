@@ -28,6 +28,8 @@ type Payment {
   externalReference: String
   createdAt: Time!
   settledAt: Time
+  orderNumber: ID!
+  cashierName: String
 }
 
 input RecordPaymentInput {

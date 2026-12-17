@@ -34,8 +34,8 @@ WHERE category_id = $1
 ORDER BY name;
 
 -- name: CreateProduct :one
-INSERT INTO products (category_id, name, description, price, sku)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO products (category_id, name, description, price, sku, is_available)
+VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING *;
 
 -- name: SetProductAvailability :execrows

@@ -524,3 +524,7 @@ func (s *stubAuthService) SetUserActive(ctx context.Context, userID int64, isAct
 func (s *stubAuthService) Roles(ctx context.Context) ([]service.RoleView, error) {
 	return nil, nil
 }
+
+func (s *stubAuthService) UpdateUser(ctx context.Context, userID int64, input service.UpdateProfileInput) (service.UserView, error) {
+	return service.UserView{}, nil
+}

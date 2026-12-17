@@ -229,3 +229,81 @@ func (p *Postgres) UpdateShopSettings(ctx context.Context, params db.UpdateShopS
 func (p *Postgres) EnsureShopSettings(ctx context.Context, params db.EnsureShopSettingsParams) error {
 	return p.queries.EnsureShopSettings(ctx, params)
 }
+
+// UpdateShopSettingsWithAudit persists settings and their audit entry atomically.
+
+func (p *Postgres) UpdateShopSettingsWithAudit(ctx context.Context, params db.UpdateShopSettingsParams, audit db.CreateAuditLogParams) (db.ShopSetting, error) {
+	var settings db.ShopSetting
+	err := p.inTx(ctx, func(q *db.Queries) error {
+		var err error
+		settings, err = q.UpdateShopSettings(ctx, params)
+		if err != nil {
+			return err
+		}
+		_, err = q.CreateAuditLog(ctx, audit)
+		return err
+	})
+	return settings, err
+}
+
+// Audited catalog mutations (BR-AUD-01).
+
+func (p *Postgres) CreateProductWithAudit(ctx context.Context, params db.CreateProductParams, audit db.CreateAuditLogParams) (db.Product, error) {
+	var product db.Product
+	err := p.inTx(ctx, func(q *db.Queries) error {
+		var err error
+		product, err = q.CreateProduct(ctx, params)
+		if err != nil {
+			return err
+		}
+		audit.EntityID = sql.NullInt64{Int64: product.ID, Valid: true}
+		_, err = q.CreateAuditLog(ctx, audit)
+		return err
+	})
+	return product, err
+}
+
+func (p *Postgres) UpdateProductWithAudit(ctx context.Context, params db.UpdateProductParams, audit db.CreateAuditLogParams) (db.Product, error) {
+	var product db.Product
+	err := p.inTx(ctx, func(q *db.Queries) error {
+		var err error
+		product, err = q.UpdateProduct(ctx, params)
+		if err != nil {
+			return err
+		}
+		audit.EntityID = sql.NullInt64{Int64: product.ID, Valid: true}
+		_, err = q.CreateAuditLog(ctx, audit)
+		return err
+	})
+	return product, err
+}
+
+func (p *Postgres) ArchiveProductWithAudit(ctx context.Context, id int64, audit db.CreateAuditLogParams) error {
+	return p.inTx(ctx, func(q *db.Queries) error {
+		rows, err := q.ArchiveProduct(ctx, id)
+		if err != nil {
+			return err
+		}
+		if rows == 0 {
+			return ErrNotFound
+		}
+		audit.EntityID = sql.NullInt64{Int64: id, Valid: true}
+		_, err = q.CreateAuditLog(ctx, audit)
+		return err
+	})
+}
+
+func (p *Postgres) RestoreProductWithAudit(ctx context.Context, id int64, audit db.CreateAuditLogParams) error {
+	return p.inTx(ctx, func(q *db.Queries) error {
+		rows, err := q.RestoreProduct(ctx, id)
+		if err != nil {
+			return err
+		}
+		if rows == 0 {
+			return ErrNotFound
+		}
+		audit.EntityID = sql.NullInt64{Int64: id, Valid: true}
+		_, err = q.CreateAuditLog(ctx, audit)
+		return err
+	})
+}

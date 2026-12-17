@@ -71,6 +71,7 @@ input CreateProductInput {
   description: String
   price: Decimal!
   sku: String
+  isAvailable: Boolean
 }
 
 type UpdateProductPayload {
@@ -193,8 +194,8 @@ input RestoreCategoryInput {
 }
 
 extend type Query {
-  categories(includeInactive: Boolean): [Category!]!
-  products(categoryId: ID, includeUnavailable: Boolean): [Product!]!
+  categories(includeInactive: Boolean, pageSize: Int, pageOffset: Int): [Category!]!
+  products(categoryId: ID, includeUnavailable: Boolean, pageSize: Int, pageOffset: Int): [Product!]!
 }
 
 extend type Mutation {

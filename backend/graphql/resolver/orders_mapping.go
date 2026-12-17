@@ -44,7 +44,7 @@ func graphOrder(order service.OrderView) *model.Order {
 		result.Items = append(result.Items, mappedItem)
 	}
 	for _, payment := range order.Payments {
-		result.Payments = append(result.Payments, graphPayment(payment))
+		result.Payments = append(result.Payments, graphPaymentWith(payment, graphID(order.OrderNumber.Int64), nil))
 	}
 	for _, entry := range order.History {
 		result.StatusHistory = append(result.StatusHistory, graphStatusEntry(entry))

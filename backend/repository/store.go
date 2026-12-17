@@ -22,6 +22,22 @@ func NewPostgres(conn *sql.DB) (*Postgres, error) {
 	return &Postgres{conn: conn, queries: db.New(conn)}, nil
 }
 
+// inTx runs a mutation callback in a database transaction.
+func (p *Postgres) inTx(ctx context.Context, fn func(*db.Queries) error) error {
+	tx, err := p.conn.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin transaction: %w", err)
+	}
+	defer tx.Rollback()
+	if err := fn(p.queries.WithTx(tx)); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit transaction: %w", err)
+	}
+	return nil
+}
+
 func (p *Postgres) WithinOrderTx(ctx context.Context, fn func(OrderTx) error) error {
 	if fn == nil {
 		return errors.New("order transaction callback is required")
@@ -58,9 +74,63 @@ func (p *Postgres) WithinPaymentTx(ctx context.Context, fn func(PaymentTx) error
 	return nil
 }
 
+func (p *Postgres) WithinReceivingTx(ctx context.Context, fn func(ReceivingTx) error) error {
+	if fn == nil {
+		return errors.New("receiving transaction callback is required")
+	}
+	tx, err := p.conn.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin receiving transaction: %w", err)
+	}
+	defer tx.Rollback()
+	if err := fn(&postgresReceivingTx{queries: p.queries.WithTx(tx)}); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit receiving transaction: %w", err)
+	}
+	return nil
+}
+
+type postgresReceivingTx struct{ queries *db.Queries }
+
+func (tx *postgresReceivingTx) GetPurchaseOrder(ctx context.Context, id int64) (db.PurchaseOrder, error) {
+	return tx.queries.GetPurchaseOrder(ctx, id)
+}
+
+func (tx *postgresReceivingTx) ListPurchaseOrderLines(ctx context.Context, purchaseOrderID int64) ([]db.PurchaseOrderLine, error) {
+	return tx.queries.ListPurchaseOrderLines(ctx, purchaseOrderID)
+}
+
+func (tx *postgresReceivingTx) AddStockMovement(ctx context.Context, params db.AddStockMovementParams) (db.AddStockMovementRow, error) {
+	return tx.queries.AddStockMovement(ctx, params)
+}
+
+func (tx *postgresReceivingTx) ReceivePurchaseOrderLine(ctx context.Context, params db.ReceivePurchaseOrderLineParams) error {
+	return tx.queries.ReceivePurchaseOrderLine(ctx, params)
+}
+
+func (tx *postgresReceivingTx) UpdatePurchaseOrderStatus(ctx context.Context, params db.UpdatePurchaseOrderStatusParams) error {
+	return tx.queries.UpdatePurchaseOrderStatus(ctx, params)
+}
+
+func (tx *postgresReceivingTx) GetInventoryItemByID(ctx context.Context, id int64) (db.InventoryItem, error) {
+	return tx.queries.GetInventoryItemByID(ctx, id)
+}
+
+func (tx *postgresReceivingTx) UpdateInventoryItem(ctx context.Context, params db.UpdateInventoryItemParams) (db.InventoryItem, error) {
+	return tx.queries.UpdateInventoryItem(ctx, params)
+}
+
 func mapQueryError(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
+	}
+	// Unique violations surface as conflicts so services can turn them into a
+	// stable, friendly error code.
+	var pgErr interface{ SQLState() string }
+	if errors.As(err, &pgErr) && pgErr.SQLState() == "23505" {
+		return ErrConflict
 	}
 	return err
 }

@@ -980,3 +980,115 @@ func (tx *fakeOrderTxForConsume) UpdatePendingOrderTotals(ctx context.Context, p
 func (tx *fakeOrderTxForConsume) PromotionUseExistsForOrder(ctx context.Context, orderID int64) (bool, error) {
 	return false, nil
 }
+
+// --- Receiving transaction (BR-GEN-06) ---
+
+type fakeReceivingTx struct{ repo *fakeInventoryRepository }
+
+func (f *fakeInventoryRepository) WithinReceivingTx(ctx context.Context, fn func(repository.ReceivingTx) error) error {
+	// Snapshot the mutable state so a failed receipt rolls back like the real
+	// database transaction (BR-GEN-06).
+	f.mu.Lock()
+	items := make(map[int64]db.InventoryItem, len(f.items))
+	for k, v := range f.items {
+		items[k] = v
+	}
+	orders := make(map[int64]db.PurchaseOrder, len(f.purchaseOrders))
+	for k, v := range f.purchaseOrders {
+		orders[k] = v
+	}
+	lines := make(map[int64]db.PurchaseOrderLine, len(f.poLines))
+	for k, v := range f.poLines {
+		lines[k] = v
+	}
+	movements := append([]db.AddStockMovementRow(nil), f.movements...)
+	f.mu.Unlock()
+
+	err := fn(&fakeReceivingTx{repo: f})
+	if err != nil {
+		f.mu.Lock()
+		f.items = items
+		f.purchaseOrders = orders
+		f.poLines = lines
+		f.movements = movements
+		f.mu.Unlock()
+	}
+	return err
+}
+
+func (tx *fakeReceivingTx) GetPurchaseOrder(ctx context.Context, id int64) (db.PurchaseOrder, error) {
+	return tx.repo.GetPurchaseOrder(ctx, id)
+}
+
+func (tx *fakeReceivingTx) ListPurchaseOrderLines(ctx context.Context, purchaseOrderID int64) ([]db.PurchaseOrderLine, error) {
+	return tx.repo.ListPurchaseOrderLines(ctx, purchaseOrderID)
+}
+
+func (tx *fakeReceivingTx) AddStockMovement(ctx context.Context, params db.AddStockMovementParams) (db.AddStockMovementRow, error) {
+	return tx.repo.AddStockMovement(ctx, params)
+}
+
+func (tx *fakeReceivingTx) ReceivePurchaseOrderLine(ctx context.Context, params db.ReceivePurchaseOrderLineParams) error {
+	return tx.repo.ReceivePurchaseOrderLine(ctx, params)
+}
+
+func (tx *fakeReceivingTx) UpdatePurchaseOrderStatus(ctx context.Context, params db.UpdatePurchaseOrderStatusParams) error {
+	return tx.repo.UpdatePurchaseOrderStatus(ctx, params.ID, params.Status)
+}
+
+func (tx *fakeReceivingTx) GetInventoryItemByID(ctx context.Context, id int64) (db.InventoryItem, error) {
+	return tx.repo.GetItemByID(ctx, id)
+}
+
+func (tx *fakeReceivingTx) UpdateInventoryItem(ctx context.Context, params db.UpdateInventoryItemParams) (db.InventoryItem, error) {
+	return tx.repo.UpdateItem(ctx, params)
+}
+
+func TestCreatePurchaseOrderRejectsInactiveSupplier(t *testing.T) {
+	repo := newFakeInventoryRepository()
+	svc := NewInventoryService(repo)
+	admin := principal(1, []string{"admin"}, []string{"inventory.manage", "supplier.manage"})
+	ctx := ctxWithPrincipal(admin)
+	supplier, err := svc.CreateSupplier(ctx, "Closed Supplier", nil)
+	if err != nil {
+		t.Fatalf("CreateSupplier: %v", err)
+	}
+	if _, err := svc.UpdateSupplier(ctx, supplier.ID, supplier.Name, "", "", "", "", false); err != nil {
+		t.Fatalf("UpdateSupplier: %v", err)
+	}
+	if _, err := svc.CreatePurchaseOrder(ctx, supplier.ID, "", admin.UserID); err == nil {
+		t.Fatal("expected inactive supplier to be rejected (BR-PUR-01)")
+	}
+}
+
+func TestReceivePurchaseOrderRejectsDuplicateLineReceipt(t *testing.T) {
+	repo := newFakeInventoryRepository()
+	svc := NewInventoryService(repo)
+	admin := principal(1, []string{"admin"}, []string{"inventory.manage", "supplier.manage"})
+	ctx := ctxWithPrincipal(admin)
+	supplier, _ := svc.CreateSupplier(ctx, "Supplier", nil)
+	item, _ := svc.CreateItem(ctx, CreateInventoryItemInput{Name: "Milk", Unit: "ml", LowStockThreshold: "0", UnitCost: ""})
+	po, _ := svc.CreatePurchaseOrder(ctx, supplier.ID, "", admin.UserID)
+	if _, err := svc.CreatePurchaseOrderLine(ctx, po.ID, item.ID, "10.000", "0.0100"); err != nil {
+		t.Fatalf("create line: %v", err)
+	}
+	if err := svc.OrderPurchaseOrder(ctx, po.ID); err != nil {
+		t.Fatalf("order: %v", err)
+	}
+	err := svc.ReceivePurchaseOrder(ctx, po.ID, []PurchaseOrderLineReceipt{
+		{LineID: 1, ReceivedQuantity: "1.000"},
+		{LineID: 1, ReceivedQuantity: "2.000"},
+	})
+	if err == nil {
+		t.Fatal("expected duplicate line receipts to be rejected")
+	}
+	// The rejected operation wrote nothing (the whole receipt rolled back).
+	po, _ = svc.GetPurchaseOrder(ctx, po.ID)
+	if po.Status != "ordered" {
+		t.Errorf("status = %s, want ordered", po.Status)
+	}
+	lines, _ := svc.ListPurchaseOrderLines(ctx, po.ID)
+	if len(lines) != 1 || lines[0].ReceivedQuantity != "0.000" {
+		t.Errorf("received quantity = %+v, want 0.000", lines)
+	}
+}

@@ -401,9 +401,13 @@ func (s *inventoryService) CreatePurchaseOrder(ctx context.Context, supplierID i
 	if supplierID < 1 {
 		return db.PurchaseOrder{}, fmt.Errorf("%w: supplier is required", ErrInvalidInput)
 	}
-	// Supplier must exist and be active.
-	if _, err := s.repository.GetSupplierByID(ctx, supplierID); err != nil {
+	// BR-PUR-01: the supplier must exist and be active.
+	supplier, err := s.repository.GetSupplierByID(ctx, supplierID)
+	if err != nil {
 		return db.PurchaseOrder{}, serviceRepositoryError(err)
+	}
+	if !supplier.IsActive {
+		return db.PurchaseOrder{}, fmt.Errorf("%w: supplier is inactive", ErrInvalidInput)
 	}
 	return s.repository.CreatePurchaseOrder(ctx, db.CreatePurchaseOrderParams{
 		SupplierID: supplierID, Notes: notes, CreatedBy: nullInt64(&createdBy),
@@ -457,8 +461,12 @@ func (s *inventoryService) UpdatePurchaseOrder(ctx context.Context, id int64, su
 	if supplierID < 1 {
 		return fmt.Errorf("%w: supplier is required", ErrInvalidInput)
 	}
-	if _, err := s.repository.GetSupplierByID(ctx, supplierID); err != nil {
+	supplier, err := s.repository.GetSupplierByID(ctx, supplierID)
+	if err != nil {
 		return serviceRepositoryError(err)
+	}
+	if !supplier.IsActive {
+		return fmt.Errorf("%w: supplier is inactive", ErrInvalidInput)
 	}
 	return s.repository.UpdatePurchaseOrder(ctx, db.UpdatePurchaseOrderParams{ID: id, SupplierID: supplierID, Notes: notes})
 }
@@ -560,117 +568,121 @@ func (s *inventoryService) DeletePurchaseOrderLine(ctx context.Context, orderID,
 }
 
 // ReceivePurchaseOrder records received quantities, adds stock movements exactly
-// once, and moves the order to RECEIVED when fully received. Admin only.
+// once, refreshes ingredient costs, and moves the order to RECEIVED when fully
+// received. Everything runs in one transaction (BR-GEN-06). Admin only.
 func (s *inventoryService) ReceivePurchaseOrder(ctx context.Context, id int64, receipts []PurchaseOrderLineReceipt) error {
 	if err := requireAdmin(ctx); err != nil {
 		return err
 	}
-	order, err := s.repository.GetPurchaseOrder(ctx, id)
-	if err != nil {
-		return serviceRepositoryError(err)
-	}
-	if order.Status != OrderOrdered {
-		return fmt.Errorf("%w: only an ORDERED purchase order can be received", ErrInvalidState)
-	}
 	if len(receipts) == 0 {
 		return fmt.Errorf("%w: at least one line receipt is required", ErrInvalidInput)
 	}
-
-	lines, err := s.repository.ListPurchaseOrderLines(ctx, id)
-	if err != nil {
-		return err
-	}
-	lineByID := make(map[int64]db.PurchaseOrderLine, len(lines))
-	for _, line := range lines {
-		lineByID[line.ID] = line
-	}
-
 	principal, err := principalFor(ctx)
 	if err != nil {
 		return err
 	}
-
-	for _, receipt := range receipts {
-		line, ok := lineByID[receipt.LineID]
-		if !ok {
-			return fmt.Errorf("%w: purchase order line %d not found", ErrInvalidInput, receipt.LineID)
-		}
-		received, err := parseQuantity3(receipt.ReceivedQuantity)
+	return s.repository.WithinReceivingTx(ctx, func(tx repository.ReceivingTx) error {
+		order, err := tx.GetPurchaseOrder(ctx, id)
 		if err != nil {
-			return fmt.Errorf("%w: invalid received quantity", ErrInvalidInput)
+			return serviceRepositoryError(err)
 		}
-		if received.Cmp(quantity3(0)) < 0 {
-			return fmt.Errorf("%w: received quantity cannot be negative", ErrInvalidInput)
+		if order.Status != OrderOrdered {
+			return fmt.Errorf("%w: only an ORDERED purchase order can be received", ErrInvalidState)
 		}
-		current, err := parseQuantity3(line.ReceivedQuantity)
+		lines, err := tx.ListPurchaseOrderLines(ctx, id)
 		if err != nil {
-			return fmt.Errorf("parse received quantity: %w", err)
+			return err
 		}
-		if received.Cmp(current) < 0 {
-			return fmt.Errorf("%w: received quantity cannot be reduced", ErrInvalidInput)
+		lineByID := make(map[int64]db.PurchaseOrderLine, len(lines))
+		for _, line := range lines {
+			lineByID[line.ID] = line
 		}
-		ordered, err := parseQuantity3(line.Quantity)
-		if err != nil {
-			return fmt.Errorf("parse ordered quantity: %w", err)
-		}
-		if received.Cmp(ordered) > 0 {
-			return fmt.Errorf("%w: line %d cannot be over-received", ErrInvalidInput, receipt.LineID)
-		}
-		delta := received.Sub(current)
-		if delta.Cmp(quantity3(0)) > 0 {
-			// Add stock exactly once: only the newly received amount (BR-INV-05).
-			note := fmt.Sprintf("Purchase order #%d receipt", order.ID)
-			params := db.AddStockMovementParams{
-				ID: line.InventoryItemID, Quantity: delta.String(),
-				Reason: "purchase", Note: note, RecordedBy: nullInt64(&principal.UserID),
+		seen := make(map[int64]bool, len(receipts))
+		for _, receipt := range receipts {
+			if seen[receipt.LineID] {
+				return fmt.Errorf("%w: duplicate receipt for line %d", ErrInvalidInput, receipt.LineID)
 			}
-			if _, err := s.repository.AddStockMovement(ctx, params); err != nil {
-				return fmt.Errorf("receive stock: %w", err)
+			seen[receipt.LineID] = true
+			line, ok := lineByID[receipt.LineID]
+			if !ok {
+				return fmt.Errorf("%w: purchase order line %d not found", ErrInvalidInput, receipt.LineID)
 			}
-			// BR-PUR-04: the receipt refreshes the ingredient's unit cost.
-			item, err := s.repository.GetItemByID(ctx, line.InventoryItemID)
+			received, err := parseQuantity3(receipt.ReceivedQuantity)
 			if err != nil {
-				return fmt.Errorf("load ingredient: %w", err)
+				return fmt.Errorf("%w: invalid received quantity", ErrInvalidInput)
 			}
-			if _, err := s.repository.UpdateItem(ctx, db.UpdateInventoryItemParams{
-				ID: item.ID, Name: item.Name, LowStockThreshold: item.LowStockThreshold,
-				UnitCost:   sql.NullString{String: line.UnitCost, Valid: true},
-				SupplierID: item.SupplierID, IsActive: item.IsActive,
+			if received.Cmp(quantity3(0)) < 0 {
+				return fmt.Errorf("%w: received quantity cannot be negative", ErrInvalidInput)
+			}
+			current, err := parseQuantity3(line.ReceivedQuantity)
+			if err != nil {
+				return fmt.Errorf("parse received quantity: %w", err)
+			}
+			if received.Cmp(current) < 0 {
+				return fmt.Errorf("%w: received quantity cannot be reduced", ErrInvalidInput)
+			}
+			ordered, err := parseQuantity3(line.Quantity)
+			if err != nil {
+				return fmt.Errorf("parse ordered quantity: %w", err)
+			}
+			if received.Cmp(ordered) > 0 {
+				return fmt.Errorf("%w: line %d cannot be over-received", ErrInvalidInput, receipt.LineID)
+			}
+			delta := received.Sub(current)
+			if delta.Cmp(quantity3(0)) > 0 {
+				// Add stock exactly once: only the newly received amount (BR-INV-05).
+				note := fmt.Sprintf("Purchase order #%d receipt", order.ID)
+				if _, err := tx.AddStockMovement(ctx, db.AddStockMovementParams{
+					ID: line.InventoryItemID, Quantity: delta.String(),
+					Reason: "purchase", Note: note, RecordedBy: nullInt64(&principal.UserID),
+				}); err != nil {
+					return fmt.Errorf("receive stock: %w", err)
+				}
+				// BR-PUR-04: the receipt refreshes the ingredient's unit cost.
+				item, err := tx.GetInventoryItemByID(ctx, line.InventoryItemID)
+				if err != nil {
+					return fmt.Errorf("load ingredient: %w", err)
+				}
+				if _, err := tx.UpdateInventoryItem(ctx, db.UpdateInventoryItemParams{
+					ID: item.ID, Name: item.Name, LowStockThreshold: item.LowStockThreshold,
+					UnitCost:   sql.NullString{String: line.UnitCost, Valid: true},
+					SupplierID: item.SupplierID, IsActive: item.IsActive,
+				}); err != nil {
+					return fmt.Errorf("update ingredient cost: %w", err)
+				}
+			}
+			if err := tx.ReceivePurchaseOrderLine(ctx, db.ReceivePurchaseOrderLineParams{
+				ID: receipt.LineID, PurchaseOrderID: id, ReceivedQuantity: receipt.ReceivedQuantity,
 			}); err != nil {
-				return fmt.Errorf("update ingredient cost: %w", err)
+				return fmt.Errorf("record receipt: %w", err)
 			}
 		}
-		if err := s.repository.ReceivePurchaseOrderLine(ctx, db.ReceivePurchaseOrderLineParams{
-			ID: receipt.LineID, PurchaseOrderID: id, ReceivedQuantity: receipt.ReceivedQuantity,
-		}); err != nil {
-			return fmt.Errorf("record receipt: %w", err)
-		}
-	}
 
-	// Re-check whether all lines are now fully received.
-	lines, err = s.repository.ListPurchaseOrderLines(ctx, id)
-	if err != nil {
-		return err
-	}
-	allReceived := len(lines) > 0
-	for _, line := range lines {
-		q, err := parseQuantity3(line.Quantity)
+		// Re-check whether all lines are now fully received.
+		lines, err = tx.ListPurchaseOrderLines(ctx, id)
 		if err != nil {
 			return err
 		}
-		r, err := parseQuantity3(line.ReceivedQuantity)
-		if err != nil {
-			return err
+		allReceived := len(lines) > 0
+		for _, line := range lines {
+			q, err := parseQuantity3(line.Quantity)
+			if err != nil {
+				return err
+			}
+			received, err := parseQuantity3(line.ReceivedQuantity)
+			if err != nil {
+				return err
+			}
+			if received.Cmp(q) < 0 {
+				allReceived = false
+				break
+			}
 		}
-		if r.Cmp(q) < 0 {
-			allReceived = false
-			break
+		if allReceived {
+			return tx.UpdatePurchaseOrderStatus(ctx, db.UpdatePurchaseOrderStatusParams{ID: id, Status: OrderReceived})
 		}
-	}
-	if allReceived {
-		return s.repository.UpdatePurchaseOrderStatus(ctx, id, OrderReceived)
-	}
-	return nil
+		return nil
+	})
 }
 
 // quantity3 is a stock quantity expressed in thousandths of the base unit

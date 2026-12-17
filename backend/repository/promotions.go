@@ -90,3 +90,46 @@ func nullBoolPtr(v *bool) sql.NullBool {
 	}
 	return sql.NullBool{Bool: *v, Valid: true}
 }
+
+// Audited mutations (BR-AUD-01): the change and its audit entry commit together.
+
+func (p *Postgres) CreatePromotionWithAudit(ctx context.Context, params db.CreatePromotionParams, audit db.CreateAuditLogParams) (db.Promotion, error) {
+	var promotion db.Promotion
+	err := p.inTx(ctx, func(q *db.Queries) error {
+		var err error
+		promotion, err = q.CreatePromotion(ctx, params)
+		if err != nil {
+			return err
+		}
+		audit.EntityID = sql.NullInt64{Int64: promotion.ID, Valid: true}
+		_, err = q.CreateAuditLog(ctx, audit)
+		return err
+	})
+	return promotion, err
+}
+
+func (p *Postgres) UpdatePromotionWithAudit(ctx context.Context, params db.UpdatePromotionParams, audit db.CreateAuditLogParams) (db.Promotion, error) {
+	var promotion db.Promotion
+	err := p.inTx(ctx, func(q *db.Queries) error {
+		var err error
+		promotion, err = q.UpdatePromotion(ctx, params)
+		if err != nil {
+			return err
+		}
+		audit.EntityID = sql.NullInt64{Int64: promotion.ID, Valid: true}
+		_, err = q.CreateAuditLog(ctx, audit)
+		return err
+	})
+	return promotion, err
+}
+
+func (p *Postgres) DeactivatePromotionWithAudit(ctx context.Context, id int64, audit db.CreateAuditLogParams) error {
+	return p.inTx(ctx, func(q *db.Queries) error {
+		if err := q.DeactivatePromotion(ctx, id); err != nil {
+			return err
+		}
+		audit.EntityID = sql.NullInt64{Int64: id, Valid: true}
+		_, err := q.CreateAuditLog(ctx, audit)
+		return err
+	})
+}

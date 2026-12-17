@@ -317,8 +317,8 @@ func (r *mutationResolver) UploadProductImage(ctx context.Context, productID str
 }
 
 // Categories is the resolver for the categories field.
-func (r *queryResolver) Categories(ctx context.Context, includeInactive *bool) ([]*model.Category, error) {
-	categories, err := r.Menu.Categories(ctx, derefBool(includeInactive))
+func (r *queryResolver) Categories(ctx context.Context, includeInactive *bool, pageSize *int32, pageOffset *int32) ([]*model.Category, error) {
+	categories, err := r.Menu.Categories(ctx, derefBool(includeInactive), derefInt32(pageSize), derefInt32(pageOffset))
 	if err != nil {
 		return nil, err
 	}
@@ -330,7 +330,7 @@ func (r *queryResolver) Categories(ctx context.Context, includeInactive *bool) (
 }
 
 // Products is the resolver for the products field.
-func (r *queryResolver) Products(ctx context.Context, categoryID *string, includeUnavailable *bool) ([]*model.Product, error) {
+func (r *queryResolver) Products(ctx context.Context, categoryID *string, includeUnavailable *bool, pageSize *int32, pageOffset *int32) ([]*model.Product, error) {
 	var id *int64
 	if categoryID != nil {
 		parsed, err := parseGraphID(*categoryID)
@@ -339,7 +339,7 @@ func (r *queryResolver) Products(ctx context.Context, categoryID *string, includ
 		}
 		id = &parsed
 	}
-	products, err := r.Menu.Products(ctx, id, derefBool(includeUnavailable))
+	products, err := r.Menu.Products(ctx, id, derefBool(includeUnavailable), derefInt32(pageSize), derefInt32(pageOffset))
 	if err != nil {
 		return nil, err
 	}

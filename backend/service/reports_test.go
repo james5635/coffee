@@ -543,3 +543,29 @@ func (f *fakeReportsRepository) ProductConsumption(ctx context.Context, start, e
 func (f *fakeReportsRepository) StockMovementsInRange(ctx context.Context, start, end time.Time, limit int32) ([]db.StockMovement, error) {
 	return nil, nil
 }
+
+func TestLocalDateUsesShopTimezone(t *testing.T) {
+	loc, err := time.LoadLocation("Asia/Phnom_Penh")
+	if err != nil {
+		t.Skipf("timezone data unavailable: %v", err)
+	}
+	// 2026-12-17T18:00Z is 2026-12-18 01:00 in Phnom Penh (+07).
+	instant := time.Date(2026, 12, 17, 18, 0, 0, 0, time.UTC)
+	got := localDate(instant, loc)
+	want := time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)
+	if !got.Equal(want) {
+		t.Errorf("localDate = %s, want %s", got, want)
+	}
+}
+
+func TestShopLocationFallsBackToUTC(t *testing.T) {
+	for _, name := range []string{"", "Not/AZone"} {
+		loc, err := shopLocation(name)
+		if err != nil {
+			t.Fatalf("shopLocation(%q): %v", name, err)
+		}
+		if loc != time.UTC {
+			t.Errorf("shopLocation(%q) = %s, want UTC", name, loc)
+		}
+	}
+}

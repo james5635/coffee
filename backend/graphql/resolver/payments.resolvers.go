@@ -30,8 +30,7 @@ func (r *mutationResolver) RecordPayment(ctx context.Context, input model.Record
 	if err != nil {
 		return nil, err
 	}
-	result := graphPayment(payment)
-	return result, nil
+	return r.paymentWithReceipt(ctx, payment), nil
 }
 
 // IssueRefund is the resolver for the issueRefund field.
@@ -51,6 +50,5 @@ func (r *mutationResolver) IssueRefund(ctx context.Context, input model.IssueRef
 	if err != nil {
 		return nil, err
 	}
-	result := graphPayment(payment)
-	return result, nil
+	return r.paymentWithReceipt(ctx, payment), nil
 }

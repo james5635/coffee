@@ -28,6 +28,8 @@ type ReportsService interface {
 	InventoryReport(ctx context.Context, start, end time.Time) (InventoryReport, error)
 	FinancialReport(ctx context.Context, start, end time.Time) (FinancialReport, error)
 	ExportSalesReportCSV(ctx context.Context, start, end time.Time) (string, error)
+	ExportInventoryReportCSV(ctx context.Context, start, end time.Time) (string, error)
+	ExportFinancialReportCSV(ctx context.Context, start, end time.Time) (string, error)
 }
 
 // NewReportService constructs a ReportsService backed by the given repository.
@@ -433,7 +435,7 @@ func (s *reportService) GetDashboard(ctx context.Context) (Dashboard, error) {
 	if !isAdmin && !isCashier && !isBarista {
 		return Dashboard{}, ErrForbidden
 	}
-	_, _, _, start, end, err := s.shopDay(ctx)
+	loc, _, _, start, end, err := s.shopDay(ctx)
 	if err != nil {
 		return Dashboard{}, err
 	}
@@ -492,7 +494,7 @@ func (s *reportService) GetDashboard(ctx context.Context) (Dashboard, error) {
 			return Dashboard{}, fmt.Errorf("low stock: %w", err)
 		}
 		dashboard.LowStock = low
-		expense, err := s.repository.ExpenseTotal(ctx, start, end)
+		expense, err := s.repository.ExpenseTotal(ctx, localDate(start, loc), localDate(end, loc))
 		if err != nil {
 			return Dashboard{}, fmt.Errorf("expense total: %w", err)
 		}
@@ -654,7 +656,12 @@ func (s *reportService) FinancialReport(ctx context.Context, start, end time.Tim
 	if err != nil {
 		return FinancialReport{}, err
 	}
-	expensesRaw, err := s.repository.ExpenseTotal(ctx, start, end)
+	loc, err := shopLocation(settings.Timezone)
+	if err != nil {
+		return FinancialReport{}, err
+	}
+	// Expenses are date-only and belong to the shop timezone (BR-EXP-03).
+	expensesRaw, err := s.repository.ExpenseTotal(ctx, localDate(start, loc), localDate(end, loc))
 	if err != nil {
 		return FinancialReport{}, fmt.Errorf("expense total: %w", err)
 	}
@@ -748,4 +755,69 @@ func (s *reportService) authorizeRange(ctx context.Context, principal utils.Prin
 		return time.Time{}, time.Time{}, fmt.Errorf("%w: cashiers can only report on today", ErrForbidden)
 	}
 	return start, end, nil
+}
+
+// localDate returns the shop-local calendar date of an instant as a UTC
+// midnight, so date-only columns compare in the shop timezone.
+func localDate(value time.Time, loc *time.Location) time.Time {
+	local := value.In(loc)
+	return time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, time.UTC)
+}
+
+// shopLocation resolves the shop timezone, defaulting to UTC.
+func shopLocation(name string) (*time.Location, error) {
+	if name == "" {
+		return time.UTC, nil
+	}
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		return time.UTC, nil
+	}
+	return loc, nil
+}
+
+// ExportInventoryReportCSV renders the inventory report as CSV (FR-RPT-05).
+func (s *reportService) ExportInventoryReportCSV(ctx context.Context, start, end time.Time) (string, error) {
+	report, err := s.InventoryReport(ctx, start, end)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	b.WriteString("low_stock,name,unit,quantity,threshold\n")
+	for _, item := range report.LowStock {
+		fmt.Fprintf(&b, "true,%q,%q,%s,%s\n", item.Name, item.Unit, item.Quantity, item.LowStockThreshold)
+	}
+	b.WriteString("\nstock,name,unit,quantity,threshold\n")
+	for _, item := range report.Stock {
+		fmt.Fprintf(&b, "false,%q,%q,%s,%s\n", item.Name, item.Unit, item.Quantity, item.LowStockThreshold)
+	}
+	b.WriteString("\nmovement,item,reason,delta,note,created_at\n")
+	for _, movement := range report.Movements {
+		fmt.Fprintf(&b, "movement,%d,%q,%q,%q,%s\n", movement.InventoryItemID, movement.Reason, movement.QuantityDelta, movement.Note, movement.CreatedAt.Format(time.RFC3339))
+	}
+	b.WriteString("\nconsumption,product,ingredient,unit,quantity\n")
+	for _, line := range report.Consumption {
+		fmt.Fprintf(&b, "consumption,%q,%q,%q,%s\n", line.ProductName, line.InventoryItemName, line.Unit, line.Quantity)
+	}
+	return b.String(), nil
+}
+
+// ExportFinancialReportCSV renders the financial report as CSV (FR-RPT-05).
+func (s *reportService) ExportFinancialReportCSV(ctx context.Context, start, end time.Time) (string, error) {
+	report, err := s.FinancialReport(ctx, start, end)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	b.WriteString("metric,value\n")
+	writeCSVRow(&b, "currency", report.Currency)
+	writeCSVRow(&b, "start", report.Start.Format(time.RFC3339))
+	writeCSVRow(&b, "end", report.End.Format(time.RFC3339))
+	writeCSVRow(&b, "revenue", utils.FormatMoney(report.Revenue))
+	writeCSVRow(&b, "refunds", utils.FormatMoney(report.Refunds))
+	writeCSVRow(&b, "net_sales", utils.FormatMoney(report.NetSales))
+	writeCSVRow(&b, "expenses", utils.FormatMoney(report.Expenses))
+	writeCSVRow(&b, "purchase_costs", utils.FormatMoney(report.PurchaseCosts))
+	writeCSVRow(&b, "profit", utils.FormatMoney(report.Profit))
+	return b.String(), nil
 }

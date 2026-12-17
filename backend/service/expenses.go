@@ -13,11 +13,10 @@ import (
 
 type expenseService struct {
 	repository repository.ExpenseRepository
-	audit      repository.AuditRepository
 }
 
-func NewExpenseService(repository repository.ExpenseRepository, audit repository.AuditRepository) ExpenseService {
-	return &expenseService{repository: repository, audit: audit}
+func NewExpenseService(repository repository.ExpenseRepository) ExpenseService {
+	return &expenseService{repository: repository}
 }
 
 func (s *expenseService) CreateExpense(ctx context.Context, input CreateExpenseInput) (db.Expense, error) {
@@ -32,18 +31,20 @@ func (s *expenseService) CreateExpense(ctx context.Context, input CreateExpenseI
 	if err != nil {
 		return db.Expense{}, err
 	}
-	expense, err := s.repository.CreateExpense(ctx, db.CreateExpenseParams{
+	params := db.CreateExpenseParams{
 		Date:        expenseDate,
 		Category:    category,
 		Amount:      amount,
 		Description: description,
 		CreatedBy:   nullInt64(&principal.UserID),
+	}
+	expense, err := s.repository.CreateExpenseWithAudit(ctx, params, db.CreateAuditLogParams{
+		ActorID: auditActorID(principal.UserID), Action: "create", Entity: "expense",
+		AfterSummary: fmt.Sprintf("date=%s category=%s amount=%s description=%s",
+			params.Date.Format("2006-01-02"), params.Category, params.Amount, params.Description),
 	})
 	if err != nil {
 		return db.Expense{}, fmt.Errorf("create expense: %w", err)
-	}
-	if err := s.auditCreate(ctx, principal.UserID, "create", "expense", expense.ID, "", expenseSummary(expense)); err != nil {
-		return db.Expense{}, err
 	}
 	return expense, nil
 }
@@ -106,22 +107,25 @@ func (s *expenseService) UpdateExpense(ctx context.Context, id int64, input Upda
 	if err != nil {
 		return db.Expense{}, fmt.Errorf("%w: invalid date (use YYYY-MM-DD)", ErrInvalidInput)
 	}
-	expense, err := s.repository.UpdateExpense(ctx, db.UpdateExpenseParams{
+	params := db.UpdateExpenseParams{
 		ID:          id,
 		Date:        parsedDate,
 		Category:    category,
 		Amount:      parsedAmount,
 		Description: description,
-	})
-	if err != nil {
-		return db.Expense{}, fmt.Errorf("update expense: %w", err)
 	}
 	principal, err := principalFor(ctx)
 	if err != nil {
 		return db.Expense{}, err
 	}
-	if err := s.auditCreate(ctx, principal.UserID, "update", "expense", expense.ID, before, expenseSummary(expense)); err != nil {
-		return db.Expense{}, err
+	expense, err := s.repository.UpdateExpenseWithAudit(ctx, params, db.CreateAuditLogParams{
+		ActorID: auditActorID(principal.UserID), Action: "update", Entity: "expense",
+		BeforeSummary: before,
+		AfterSummary: fmt.Sprintf("date=%s category=%s amount=%s description=%s",
+			params.Date.Format("2006-01-02"), params.Category, params.Amount, params.Description),
+	})
+	if err != nil {
+		return db.Expense{}, fmt.Errorf("update expense: %w", err)
 	}
 	return expense, nil
 }
@@ -137,14 +141,17 @@ func (s *expenseService) DeleteExpense(ctx context.Context, id int64) error {
 	if err != nil {
 		return serviceRepositoryError(err)
 	}
-	if err := s.repository.DeleteExpense(ctx, id); err != nil {
-		return fmt.Errorf("delete expense: %w", err)
-	}
 	principal, err := principalFor(ctx)
 	if err != nil {
 		return err
 	}
-	return s.auditCreate(ctx, principal.UserID, "delete", "expense", id, expenseSummary(current), "")
+	if err := s.repository.DeleteExpenseWithAudit(ctx, id, db.CreateAuditLogParams{
+		ActorID: auditActorID(principal.UserID), Action: "delete", Entity: "expense",
+		BeforeSummary: expenseSummary(current),
+	}); err != nil {
+		return fmt.Errorf("delete expense: %w", err)
+	}
+	return nil
 }
 
 func validateExpenseInput(input CreateExpenseInput) (time.Time, string, string, string, error) {
@@ -172,18 +179,6 @@ func validateExpenseInput(input CreateExpenseInput) (time.Time, string, string, 
 		return time.Time{}, "", "", "", fmt.Errorf("%w: expense description is required", ErrInvalidInput)
 	}
 	return expenseDate, category, amount, description, nil
-}
-
-func (s *expenseService) auditCreate(ctx context.Context, actorID int64, action, entity string, entityID int64, before, after string) error {
-	_, err := s.audit.CreateAuditLog(ctx, db.CreateAuditLogParams{
-		ActorID:       auditActorID(actorID),
-		Action:        action,
-		Entity:        entity,
-		EntityID:      nullInt64(&entityID),
-		BeforeSummary: before,
-		AfterSummary:  after,
-	})
-	return err
 }
 
 func expenseSummary(e db.Expense) string {

@@ -246,7 +246,7 @@ func insertReportPlan(ctx context.Context, tx repository.OrderTx, plan reportPla
 		payment, err := tx.ImportPayment(ctx, db.ImportPaymentParams{
 			OrderID: row.ID, Kind: "payment", Status: order.PaymentStatus,
 			Method: order.PaymentMethod, Amount: order.Total,
-			ExternalReference: sql.NullString{String: demoNotes, Valid: true},
+			ExternalReference: sql.NullString{String: fmt.Sprintf("%s-%d", demoNotes, row.ID), Valid: true},
 			CreatedAt:         order.CreatedAt, SettledAt: settledAt,
 		})
 		if err != nil {
@@ -261,7 +261,7 @@ func insertReportPlan(ctx context.Context, tx repository.OrderTx, plan reportPla
 		if _, err := tx.ImportPayment(ctx, db.ImportPaymentParams{
 			OrderID: orderIDs[refund.OrderIndex], Kind: "refund", Status: "succeeded",
 			Method: refund.Method, Amount: refund.Amount,
-			ExternalReference: sql.NullString{String: demoRefundNotes, Valid: true},
+			ExternalReference: sql.NullString{String: fmt.Sprintf("%s-%d", demoRefundNotes, orderIDs[refund.OrderIndex]), Valid: true},
 			CreatedAt:         refund.CreatedAt, SettledAt: sql.NullTime{Time: refund.CreatedAt, Valid: true},
 		}); err != nil {
 			return fmt.Errorf("insert demo refund: %w", err)

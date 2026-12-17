@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -31,11 +32,10 @@ type SettingsService interface {
 
 type settingsService struct {
 	repository repository.SettingsRepository
-	audit      repository.AuditRepository
 }
 
-func NewSettingsService(repo repository.SettingsRepository, audit repository.AuditRepository) SettingsService {
-	return &settingsService{repository: repo, audit: audit}
+func NewSettingsService(repo repository.SettingsRepository) SettingsService {
+	return &settingsService{repository: repo}
 }
 
 func (s *settingsService) Get(ctx context.Context) (db.ShopSetting, error) {
@@ -76,7 +76,7 @@ func (s *settingsService) Update(ctx context.Context, input ShopSettingsInput) (
 			return db.ShopSetting{}, fmt.Errorf("ensure shop settings: %w", err)
 		}
 	}
-	updated, err := s.repository.UpdateShopSettings(ctx, db.UpdateShopSettingsParams{
+	params := db.UpdateShopSettingsParams{
 		Name:           validated.Name,
 		Currency:       validated.Currency,
 		Timezone:       validated.Timezone,
@@ -84,19 +84,17 @@ func (s *settingsService) Update(ctx context.Context, input ShopSettingsInput) (
 		ReceiptFooter:  validated.ReceiptFooter,
 		PaymentMethods: methods,
 		UpdatedBy:      nullInt64(&principal.UserID),
+	}
+	after := fmt.Sprintf("name=%s currency=%s timezone=%s tax_rate=%s payment_methods=%s",
+		params.Name, params.Currency, params.Timezone, params.TaxRate, params.PaymentMethods)
+	updated, err := s.repository.UpdateShopSettingsWithAudit(ctx, params, db.CreateAuditLogParams{
+		ActorID: auditActorID(principal.UserID), Action: "update", Entity: "settings",
+		EntityID:      sql.NullInt64{Int64: 1, Valid: true},
+		BeforeSummary: settingsSummary(before),
+		AfterSummary:  after,
 	})
 	if err != nil {
 		return db.ShopSetting{}, fmt.Errorf("update shop settings: %w", err)
-	}
-	if _, err := s.audit.CreateAuditLog(ctx, db.CreateAuditLogParams{
-		ActorID:       auditActorID(principal.UserID),
-		Action:        "update",
-		Entity:        "settings",
-		EntityID:      nullInt64(int64Pointer(int64(before.ID))),
-		BeforeSummary: settingsSummary(before),
-		AfterSummary:  settingsSummary(updated),
-	}); err != nil {
-		return db.ShopSetting{}, fmt.Errorf("record audit log: %w", err)
 	}
 	return updated, nil
 }

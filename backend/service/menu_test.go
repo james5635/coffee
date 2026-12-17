@@ -287,7 +287,7 @@ func menuCtxWith(roles, perms []string) context.Context {
 }
 
 func newMenuService(repo repository.MenuRepository) *menuService {
-	return &menuService{repository: repo, audit: &fakeAuditRepository{}}
+	return &menuService{repository: repo}
 }
 
 func requireManageCtx(t *testing.T) context.Context {
@@ -654,7 +654,7 @@ func TestArchiveAndRestoreCategory(t *testing.T) {
 	if !archived.IsArchived || archived.IsActive {
 		t.Errorf("archived = %+v, want archived and inactive", archived)
 	}
-	active, err := svc.Categories(context.Background(), false)
+	active, err := svc.Categories(context.Background(), false, 0, 0)
 	if err != nil {
 		t.Fatalf("Categories: %v", err)
 	}
@@ -663,7 +663,7 @@ func TestArchiveAndRestoreCategory(t *testing.T) {
 			t.Errorf("archived category still listed in the public catalog")
 		}
 	}
-	all, err := svc.Categories(ctx, true)
+	all, err := svc.Categories(ctx, true, 0, 0)
 	if err != nil {
 		t.Fatalf("Categories(includeInactive): %v", err)
 	}
@@ -688,15 +688,49 @@ func TestArchiveAndRestoreCategory(t *testing.T) {
 func TestProductsIncludeUnavailableRequiresStaff(t *testing.T) {
 	repo := newFakeMenuRepository()
 	svc := newMenuService(repo)
-	if _, err := svc.Products(context.Background(), nil, true); !errors.Is(err, ErrUnauthenticated) {
+	if _, err := svc.Products(context.Background(), nil, true, 0, 0); !errors.Is(err, ErrUnauthenticated) {
 		t.Errorf("anonymous: expected ErrUnauthenticated, got %v", err)
 	}
 	customer := ctxWithPrincipal(principal(9, []string{"customer"}, []string{"product.read"}))
-	if _, err := svc.Products(customer, nil, true); !errors.Is(err, ErrForbidden) {
+	if _, err := svc.Products(customer, nil, true, 0, 0); !errors.Is(err, ErrForbidden) {
 		t.Errorf("customer: expected ErrForbidden, got %v", err)
 	}
 	staff := ctxWithPrincipal(principal(2, []string{"barista"}, []string{"product.read"}))
-	if _, err := svc.Products(staff, nil, true); err != nil {
+	if _, err := svc.Products(staff, nil, true, 0, 0); err != nil {
 		t.Errorf("barista: unexpected error %v", err)
+	}
+}
+
+// --- Audited catalog mutations ---
+
+func (f *fakeMenuRepository) CreateProductWithAudit(ctx context.Context, params db.CreateProductParams, audit db.CreateAuditLogParams) (db.Product, error) {
+	return f.CreateProduct(ctx, params)
+}
+
+func (f *fakeMenuRepository) UpdateProductWithAudit(ctx context.Context, params db.UpdateProductParams, audit db.CreateAuditLogParams) (db.Product, error) {
+	return f.UpdateProduct(ctx, params)
+}
+
+func (f *fakeMenuRepository) ArchiveProductWithAudit(ctx context.Context, id int64, audit db.CreateAuditLogParams) error {
+	return f.ArchiveProduct(ctx, id)
+}
+
+func (f *fakeMenuRepository) RestoreProductWithAudit(ctx context.Context, id int64, audit db.CreateAuditLogParams) error {
+	return f.RestoreProduct(ctx, id)
+}
+
+func TestPaginateBounds(t *testing.T) {
+	rows := []int{1, 2, 3, 4, 5}
+	if got := paginate(rows, 2, 1); len(got) != 2 || got[0] != 2 {
+		t.Errorf("paginate(2,1) = %v, want [2 3]", got)
+	}
+	if got := paginate(rows, 0, 0); len(got) != 5 {
+		t.Errorf("default page = %v, want all rows", got)
+	}
+	if got := paginate(rows, 2, 10); len(got) != 0 {
+		t.Errorf("out-of-range page = %v, want empty", got)
+	}
+	if got := paginate(rows, 2, -1); len(got) != 2 || got[0] != 1 {
+		t.Errorf("negative offset = %v, want first page", got)
 	}
 }

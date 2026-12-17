@@ -148,8 +148,8 @@ func (q *Queries) CreateModifierGroup(ctx context.Context, arg CreateModifierGro
 }
 
 const createProduct = `-- name: CreateProduct :one
-INSERT INTO products (category_id, name, description, price, sku)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO products (category_id, name, description, price, sku, is_available)
+VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING id, category_id, name, description, price, sku, is_available, created_at, updated_at, image_url, is_archived
 `
 
@@ -159,6 +159,7 @@ type CreateProductParams struct {
 	Description string
 	Price       string
 	Sku         sql.NullString
+	IsAvailable bool
 }
 
 func (q *Queries) CreateProduct(ctx context.Context, arg CreateProductParams) (Product, error) {
@@ -168,6 +169,7 @@ func (q *Queries) CreateProduct(ctx context.Context, arg CreateProductParams) (P
 		arg.Description,
 		arg.Price,
 		arg.Sku,
+		arg.IsAvailable,
 	)
 	var i Product
 	err := row.Scan(

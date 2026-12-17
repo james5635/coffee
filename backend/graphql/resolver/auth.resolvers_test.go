@@ -207,3 +207,7 @@ func (f *fakeAuthService) SetUserActive(ctx context.Context, userID int64, isAct
 func (f *fakeAuthService) Roles(ctx context.Context) ([]service.RoleView, error) {
 	return nil, nil
 }
+
+func (f *fakeAuthService) UpdateUser(ctx context.Context, userID int64, input service.UpdateProfileInput) (service.UserView, error) {
+	return service.UserView{}, nil
+}

@@ -9,8 +9,8 @@ import (
 )
 
 type MenuService interface {
-	Categories(ctx context.Context, includeInactive bool) ([]db.Category, error)
-	Products(ctx context.Context, categoryID *int64, includeUnavailable bool) ([]ProductView, error)
+	Categories(ctx context.Context, includeInactive bool, pageSize, pageOffset int32) ([]db.Category, error)
+	Products(ctx context.Context, categoryID *int64, includeUnavailable bool, pageSize, pageOffset int32) ([]ProductView, error)
 	ProductByID(ctx context.Context, id int64) (db.Product, error)
 	Product(ctx context.Context, id int64) (ProductView, error)
 	ArchiveCategory(ctx context.Context, id int64) (db.Category, error)

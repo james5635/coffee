@@ -45,6 +45,10 @@ ON CONFLICT (user_id, role_id) DO NOTHING;
 DELETE FROM user_roles
 WHERE user_id = $1 AND role_id = $2;
 
+-- name: RemoveAllRolesFromUser :exec
+DELETE FROM user_roles
+WHERE user_id = $1;
+
 -- name: GetRefreshTokenByHash :one
 SELECT id, user_id, token_hash, expires_at, revoked_at, created_at
 FROM refresh_tokens

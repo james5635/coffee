@@ -106,17 +106,17 @@ func runServer(cmd *cobra.Command) error {
 	inventoryService := service.NewInventoryService(store)
 
 	resolvers := &resolver.Resolver{
-		Menu:             service.NewMenuService(store, store),
+		Menu:             service.NewMenuService(store),
 		Ordering:         service.NewOrderService(store, inventoryService),
 		Payments:         service.NewPaymentService(store),
 		Auth:             authService,
 		Reports:          service.NewReportService(store, store),
 		Inventory:        inventoryService,
-		PromotionService: service.NewPromotionService(store, store),
-		ExpenseService:   service.NewExpenseService(store, store),
+		PromotionService: service.NewPromotionService(store),
+		ExpenseService:   service.NewExpenseService(store),
 		EmployeeService:  service.NewEmployeeService(store, store, authService),
 		CustomerService:  service.NewCustomerService(store),
-		Settings:         service.NewSettingsService(store, store),
+		Settings:         service.NewSettingsService(store),
 		Audit:            service.NewAuditService(store),
 	}
 

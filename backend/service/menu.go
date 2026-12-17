@@ -18,31 +18,15 @@ type CreateProductInput struct {
 	Description string
 	Price       string
 	SKU         string
+	IsAvailable bool
 }
 
 type menuService struct {
 	repository repository.MenuRepository
-	audit      repository.AuditRepository
 }
 
-func NewMenuService(repo repository.MenuRepository, audit repository.AuditRepository) MenuService {
-	return &menuService{repository: repo, audit: audit}
-}
-
-// auditChange records a privileged catalog change (BR-AUD-01).
-func (s *menuService) auditChange(ctx context.Context, action, entity string, entityID int64, before, after string) error {
-	if s.audit == nil {
-		return nil
-	}
-	principal, err := principalFor(ctx)
-	if err != nil {
-		return err
-	}
-	_, err = s.audit.CreateAuditLog(ctx, db.CreateAuditLogParams{
-		ActorID: auditActorID(principal.UserID), Action: action, Entity: entity,
-		EntityID: nullInt64(&entityID), BeforeSummary: before, AfterSummary: after,
-	})
-	return err
+func NewMenuService(repo repository.MenuRepository) MenuService {
+	return &menuService{repository: repo}
 }
 
 func productSummary(p db.Product) string {
@@ -53,17 +37,24 @@ func categorySummary(c db.Category) string {
 	return fmt.Sprintf("name=%s active=%v archived=%v", c.Name, c.IsActive, c.IsArchived)
 }
 
-func (s *menuService) Categories(ctx context.Context, includeInactive bool) ([]db.Category, error) {
+func (s *menuService) Categories(ctx context.Context, includeInactive bool, pageSize, pageOffset int32) ([]db.Category, error) {
+	var categories []db.Category
+	var err error
 	if includeInactive {
 		if err := s.requireManage(ctx); err != nil {
 			return nil, err
 		}
-		return s.repository.ListAllCategories(ctx)
+		categories, err = s.repository.ListAllCategories(ctx)
+	} else {
+		categories, err = s.repository.ListCategories(ctx)
 	}
-	return s.repository.ListCategories(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return paginate(categories, pageSize, pageOffset), nil
 }
 
-func (s *menuService) Products(ctx context.Context, categoryID *int64, includeUnavailable bool) ([]ProductView, error) {
+func (s *menuService) Products(ctx context.Context, categoryID *int64, includeUnavailable bool, pageSize, pageOffset int32) ([]ProductView, error) {
 	var products []db.Product
 	var err error
 	if includeUnavailable {
@@ -93,6 +84,7 @@ func (s *menuService) Products(ctx context.Context, categoryID *int64, includeUn
 	if err != nil {
 		return nil, err
 	}
+	products = paginate(products, pageSize, pageOffset)
 	views := make([]ProductView, 0, len(products))
 	for _, product := range products {
 		groups, err := s.productGroups(ctx, product.ID)
@@ -192,15 +184,20 @@ func (s *menuService) CreateProduct(ctx context.Context, input CreateProductInpu
 	} else if !errors.Is(err, repository.ErrNotFound) {
 		return db.Product{}, fmt.Errorf("check product: %w", err)
 	}
-	product, err := s.repository.CreateProduct(ctx, db.CreateProductParams{
+	params := db.CreateProductParams{
 		CategoryID: nullInt64(input.CategoryID), Name: name, Description: input.Description,
-		Price: input.Price, Sku: nullString(&sku),
+		Price: input.Price, Sku: nullString(&sku), IsAvailable: input.IsAvailable,
+	}
+	principal, err := principalFor(ctx)
+	if err != nil {
+		return db.Product{}, err
+	}
+	product, err := s.repository.CreateProductWithAudit(ctx, params, db.CreateAuditLogParams{
+		ActorID: auditActorID(principal.UserID), Action: "create", Entity: "product",
+		AfterSummary: fmt.Sprintf("name=%s price=%s sku=%s available=%v", params.Name, params.Price, sku, params.IsAvailable),
 	})
 	if err != nil {
 		return db.Product{}, fmt.Errorf("create product: %w", err)
-	}
-	if err := s.auditChange(ctx, "create", "product", product.ID, "", productSummary(product)); err != nil {
-		return db.Product{}, err
 	}
 	return product, nil
 }
@@ -360,15 +357,21 @@ func (s *menuService) UpdateProduct(ctx context.Context, id int64, input UpdateP
 	if err != nil {
 		return db.Product{}, fmt.Errorf("get product: %w", serviceRepositoryError(err))
 	}
-	product, err := s.repository.UpdateProduct(ctx, db.UpdateProductParams{
+	params := db.UpdateProductParams{
 		ID: id, CategoryID: nullInt64(input.CategoryID), Name: name, Description: input.Description,
 		Price: input.Price, Sku: nullString(&sku), IsAvailable: input.IsAvailable,
+	}
+	principal, err := principalFor(ctx)
+	if err != nil {
+		return db.Product{}, err
+	}
+	product, err := s.repository.UpdateProductWithAudit(ctx, params, db.CreateAuditLogParams{
+		ActorID: auditActorID(principal.UserID), Action: "update", Entity: "product",
+		BeforeSummary: productSummary(before),
+		AfterSummary:  fmt.Sprintf("name=%s price=%s sku=%s available=%v", params.Name, params.Price, sku, params.IsAvailable),
 	})
 	if err != nil {
 		return db.Product{}, fmt.Errorf("update product: %w", serviceRepositoryError(err))
-	}
-	if err := s.auditChange(ctx, "update", "product", product.ID, productSummary(before), productSummary(product)); err != nil {
-		return db.Product{}, err
 	}
 	return product, nil
 }
@@ -386,15 +389,19 @@ func (s *menuService) ArchiveProduct(ctx context.Context, productID int64) (db.P
 	if err != nil {
 		return db.Product{}, fmt.Errorf("get product: %w", serviceRepositoryError(err))
 	}
-	if err := s.repository.ArchiveProduct(ctx, productID); err != nil {
+	principal, err := principalFor(ctx)
+	if err != nil {
+		return db.Product{}, err
+	}
+	if err := s.repository.ArchiveProductWithAudit(ctx, productID, db.CreateAuditLogParams{
+		ActorID: auditActorID(principal.UserID), Action: "archive", Entity: "product",
+		BeforeSummary: productSummary(before), AfterSummary: "archived=true",
+	}); err != nil {
 		return db.Product{}, fmt.Errorf("archive product: %w", serviceRepositoryError(err))
 	}
 	product, err := s.repository.GetProductByID(ctx, productID)
 	if err != nil {
 		return db.Product{}, fmt.Errorf("get product: %w", serviceRepositoryError(err))
-	}
-	if err := s.auditChange(ctx, "archive", "product", productID, productSummary(before), productSummary(product)); err != nil {
-		return db.Product{}, err
 	}
 	return product, nil
 }
@@ -407,15 +414,19 @@ func (s *menuService) RestoreProduct(ctx context.Context, productID int64) (db.P
 	if productID < 1 {
 		return db.Product{}, fmt.Errorf("%w: product is required", ErrInvalidInput)
 	}
-	if err := s.repository.RestoreProduct(ctx, productID); err != nil {
+	principal, err := principalFor(ctx)
+	if err != nil {
+		return db.Product{}, err
+	}
+	if err := s.repository.RestoreProductWithAudit(ctx, productID, db.CreateAuditLogParams{
+		ActorID: auditActorID(principal.UserID), Action: "restore", Entity: "product",
+		AfterSummary: "archived=false",
+	}); err != nil {
 		return db.Product{}, fmt.Errorf("restore product: %w", serviceRepositoryError(err))
 	}
 	product, err := s.repository.GetProductByID(ctx, productID)
 	if err != nil {
 		return db.Product{}, fmt.Errorf("get product: %w", serviceRepositoryError(err))
-	}
-	if err := s.auditChange(ctx, "restore", "product", productID, "", productSummary(product)); err != nil {
-		return db.Product{}, err
 	}
 	return product, nil
 }
@@ -591,4 +602,18 @@ type ModifierGroupView struct {
 	IsRequired    bool
 	SortOrder     int32
 	Options       []db.Modifier
+}
+
+// paginate applies the shared page bounds to an in-memory list.
+func paginate[T any](rows []T, pageSize, pageOffset int32) []T {
+	pageSize, pageOffset = clampPage(pageSize, pageOffset)
+	start := int(pageOffset)
+	if start >= len(rows) {
+		return []T{}
+	}
+	end := start + int(pageSize)
+	if end > len(rows) {
+		end = len(rows)
+	}
+	return rows[start:end]
 }

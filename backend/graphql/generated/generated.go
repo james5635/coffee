@@ -309,6 +309,7 @@ type ComplexityRoot struct {
 		UpdateRecipe            func(childComplexity int, input model.UpdateRecipeInput) int
 		UpdateShopSettings      func(childComplexity int, input model.UpdateShopSettingsInput) int
 		UpdateSupplier          func(childComplexity int, input model.UpdateSupplierInput) int
+		UpdateUser              func(childComplexity int, userID string, input model.UpdateUserInput) int
 		UploadProductImage      func(childComplexity int, productID string, file graphql.Upload) int
 	}
 
@@ -363,11 +364,13 @@ type ComplexityRoot struct {
 
 	Payment struct {
 		Amount            func(childComplexity int) int
+		CashierName       func(childComplexity int) int
 		CreatedAt         func(childComplexity int) int
 		ExternalReference func(childComplexity int) int
 		ID                func(childComplexity int) int
 		Kind              func(childComplexity int) int
 		Method            func(childComplexity int) int
+		OrderNumber       func(childComplexity int) int
 		SettledAt         func(childComplexity int) int
 		Status            func(childComplexity int) int
 	}
@@ -435,43 +438,45 @@ type ComplexityRoot struct {
 	}
 
 	Query struct {
-		ActivePromotions  func(childComplexity int) int
-		AuditLogs         func(childComplexity int, entity *string, actorID *string, from *time.Time, to *time.Time, pageSize *int32, pageOffset *int32) int
-		Categories        func(childComplexity int, includeInactive *bool) int
-		Customer          func(childComplexity int, id string) int
-		CustomerOrders    func(childComplexity int, customerID string, pageSize *int32, pageOffset *int32) int
-		Customers         func(childComplexity int, q *string, pageSize *int32, pageOffset *int32) int
-		Dashboard         func(childComplexity int) int
-		Employee          func(childComplexity int, id string) int
-		Employees         func(childComplexity int) int
-		Expense           func(childComplexity int, id string) int
-		Expenses          func(childComplexity int, category *string, startDate *string, endDate *string, pageSize *int32, pageOffset *int32) int
-		ExportSalesReport func(childComplexity int, start time.Time, end time.Time) int
-		FinancialReport   func(childComplexity int, start time.Time, end time.Time) int
-		InventoryItem     func(childComplexity int, id string) int
-		InventoryItems    func(childComplexity int) int
-		InventoryReport   func(childComplexity int, start time.Time, end time.Time) int
-		LowStockInventory func(childComplexity int) int
-		Me                func(childComplexity int) int
-		MyOrders          func(childComplexity int, pageSize *int32, pageOffset *int32) int
-		Order             func(childComplexity int, id string) int
-		Orders            func(childComplexity int, status *model.OrderStatus, pageSize *int32, pageOffset *int32) int
-		PreparationQueue  func(childComplexity int) int
-		Products          func(childComplexity int, categoryID *string, includeUnavailable *bool) int
-		Promotion         func(childComplexity int, id string) int
-		Promotions        func(childComplexity int, isActive *bool, pageSize *int32, pageOffset *int32) int
-		PurchaseOrder     func(childComplexity int, id string) int
-		PurchaseOrders    func(childComplexity int) int
-		Receipt           func(childComplexity int, orderID string) int
-		Recipes           func(childComplexity int, productID string) int
-		Roles             func(childComplexity int) int
-		SalesReport       func(childComplexity int, start time.Time, end time.Time) int
-		SalesSummary      func(childComplexity int) int
-		ShopSettings      func(childComplexity int) int
-		StockMovements    func(childComplexity int, inventoryItemID string, limit *int32) int
-		Supplier          func(childComplexity int, id string) int
-		Suppliers         func(childComplexity int) int
-		Users             func(childComplexity int, q *string, pageSize *int32, pageOffset *int32) int
+		ActivePromotions      func(childComplexity int) int
+		AuditLogs             func(childComplexity int, entity *string, actorID *string, from *time.Time, to *time.Time, pageSize *int32, pageOffset *int32) int
+		Categories            func(childComplexity int, includeInactive *bool, pageSize *int32, pageOffset *int32) int
+		Customer              func(childComplexity int, id string) int
+		CustomerOrders        func(childComplexity int, customerID string, pageSize *int32, pageOffset *int32) int
+		Customers             func(childComplexity int, q *string, pageSize *int32, pageOffset *int32) int
+		Dashboard             func(childComplexity int) int
+		Employee              func(childComplexity int, id string) int
+		Employees             func(childComplexity int) int
+		Expense               func(childComplexity int, id string) int
+		Expenses              func(childComplexity int, category *string, startDate *string, endDate *string, pageSize *int32, pageOffset *int32) int
+		ExportFinancialReport func(childComplexity int, start time.Time, end time.Time) int
+		ExportInventoryReport func(childComplexity int, start time.Time, end time.Time) int
+		ExportSalesReport     func(childComplexity int, start time.Time, end time.Time) int
+		FinancialReport       func(childComplexity int, start time.Time, end time.Time) int
+		InventoryItem         func(childComplexity int, id string) int
+		InventoryItems        func(childComplexity int) int
+		InventoryReport       func(childComplexity int, start time.Time, end time.Time) int
+		LowStockInventory     func(childComplexity int) int
+		Me                    func(childComplexity int) int
+		MyOrders              func(childComplexity int, pageSize *int32, pageOffset *int32) int
+		Order                 func(childComplexity int, id string) int
+		Orders                func(childComplexity int, status *model.OrderStatus, pageSize *int32, pageOffset *int32) int
+		PreparationQueue      func(childComplexity int) int
+		Products              func(childComplexity int, categoryID *string, includeUnavailable *bool, pageSize *int32, pageOffset *int32) int
+		Promotion             func(childComplexity int, id string) int
+		Promotions            func(childComplexity int, isActive *bool, pageSize *int32, pageOffset *int32) int
+		PurchaseOrder         func(childComplexity int, id string) int
+		PurchaseOrders        func(childComplexity int) int
+		Receipt               func(childComplexity int, orderID string) int
+		Recipes               func(childComplexity int, productID string) int
+		Roles                 func(childComplexity int) int
+		SalesReport           func(childComplexity int, start time.Time, end time.Time) int
+		SalesSummary          func(childComplexity int) int
+		ShopSettings          func(childComplexity int) int
+		StockMovements        func(childComplexity int, inventoryItemID string, limit *int32) int
+		Supplier              func(childComplexity int, id string) int
+		Suppliers             func(childComplexity int) int
+		Users                 func(childComplexity int, q *string, pageSize *int32, pageOffset *int32) int
 	}
 
 	Receipt struct {
@@ -672,6 +677,7 @@ type ComplexityRoot struct {
 		DisplayName func(childComplexity int) int
 		Email       func(childComplexity int) int
 		ID          func(childComplexity int) int
+		Phone       func(childComplexity int) int
 		Roles       func(childComplexity int) int
 	}
 }
@@ -690,6 +696,7 @@ type MutationResolver interface {
 	CreateStaffUser(ctx context.Context, input model.CreateStaffUserInput) (*model.Viewer, error)
 	SetUserRole(ctx context.Context, userID string, role string) (*model.User, error)
 	SetUserActive(ctx context.Context, userID string, isActive bool) (*model.User, error)
+	UpdateUser(ctx context.Context, userID string, input model.UpdateUserInput) (*model.User, error)
 	CreateCategory(ctx context.Context, input model.CreateCategoryInput) (*model.CreateCategoryPayload, error)
 	UpdateCategory(ctx context.Context, input model.UpdateCategoryInput) (*model.UpdateCategoryPayload, error)
 	CreateProduct(ctx context.Context, input model.CreateProductInput) (*model.CreateProductPayload, error)
@@ -748,8 +755,8 @@ type QueryResolver interface {
 	Me(ctx context.Context) (*model.Viewer, error)
 	Users(ctx context.Context, q *string, pageSize *int32, pageOffset *int32) ([]*model.User, error)
 	Roles(ctx context.Context) ([]*model.Role, error)
-	Categories(ctx context.Context, includeInactive *bool) ([]*model.Category, error)
-	Products(ctx context.Context, categoryID *string, includeUnavailable *bool) ([]*model.Product, error)
+	Categories(ctx context.Context, includeInactive *bool, pageSize *int32, pageOffset *int32) ([]*model.Category, error)
+	Products(ctx context.Context, categoryID *string, includeUnavailable *bool, pageSize *int32, pageOffset *int32) ([]*model.Product, error)
 	Customers(ctx context.Context, q *string, pageSize *int32, pageOffset *int32) ([]*model.Customer, error)
 	Customer(ctx context.Context, id string) (*model.Customer, error)
 	CustomerOrders(ctx context.Context, customerID string, pageSize *int32, pageOffset *int32) ([]*model.Order, error)
@@ -780,6 +787,8 @@ type QueryResolver interface {
 	InventoryReport(ctx context.Context, start time.Time, end time.Time) (*model.InventoryReport, error)
 	FinancialReport(ctx context.Context, start time.Time, end time.Time) (*model.FinancialReport, error)
 	ExportSalesReport(ctx context.Context, start time.Time, end time.Time) (string, error)
+	ExportInventoryReport(ctx context.Context, start time.Time, end time.Time) (string, error)
+	ExportFinancialReport(ctx context.Context, start time.Time, end time.Time) (string, error)
 	ShopSettings(ctx context.Context) (*model.ShopSettings, error)
 }
 
@@ -2173,6 +2182,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateSupplier(childComplexity, args["input"].(model.UpdateSupplierInput)), true
+	case "Mutation.updateUser":
+		if e.ComplexityRoot.Mutation.UpdateUser == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateUser_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateUser(childComplexity, args["userId"].(string), args["input"].(model.UpdateUserInput)), true
 	case "Mutation.uploadProductImage":
 		if e.ComplexityRoot.Mutation.UploadProductImage == nil {
 			break
@@ -2417,6 +2437,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Payment.Amount(childComplexity), true
+	case "Payment.cashierName":
+		if e.ComplexityRoot.Payment.CashierName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Payment.CashierName(childComplexity), true
 	case "Payment.createdAt":
 		if e.ComplexityRoot.Payment.CreatedAt == nil {
 			break
@@ -2447,6 +2473,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Payment.Method(childComplexity), true
+	case "Payment.orderNumber":
+		if e.ComplexityRoot.Payment.OrderNumber == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Payment.OrderNumber(childComplexity), true
 	case "Payment.settledAt":
 		if e.ComplexityRoot.Payment.SettledAt == nil {
 			break
@@ -2774,7 +2806,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.Categories(childComplexity, args["includeInactive"].(*bool)), true
+		return e.ComplexityRoot.Query.Categories(childComplexity, args["includeInactive"].(*bool), args["pageSize"].(*int32), args["pageOffset"].(*int32)), true
 	case "Query.customer":
 		if e.ComplexityRoot.Query.Customer == nil {
 			break
@@ -2853,6 +2885,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Expenses(childComplexity, args["category"].(*string), args["startDate"].(*string), args["endDate"].(*string), args["pageSize"].(*int32), args["pageOffset"].(*int32)), true
+	case "Query.exportFinancialReport":
+		if e.ComplexityRoot.Query.ExportFinancialReport == nil {
+			break
+		}
+
+		args, err := ec.field_Query_exportFinancialReport_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.ExportFinancialReport(childComplexity, args["start"].(time.Time), args["end"].(time.Time)), true
+	case "Query.exportInventoryReport":
+		if e.ComplexityRoot.Query.ExportInventoryReport == nil {
+			break
+		}
+
+		args, err := ec.field_Query_exportInventoryReport_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.ExportInventoryReport(childComplexity, args["start"].(time.Time), args["end"].(time.Time)), true
 	case "Query.exportSalesReport":
 		if e.ComplexityRoot.Query.ExportSalesReport == nil {
 			break
@@ -2965,7 +3019,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.Products(childComplexity, args["categoryId"].(*string), args["includeUnavailable"].(*bool)), true
+		return e.ComplexityRoot.Query.Products(childComplexity, args["categoryId"].(*string), args["includeUnavailable"].(*bool), args["pageSize"].(*int32), args["pageOffset"].(*int32)), true
 	case "Query.promotion":
 		if e.ComplexityRoot.Query.Promotion == nil {
 			break
@@ -3802,6 +3856,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Viewer.ID(childComplexity), true
+	case "Viewer.phone":
+		if e.ComplexityRoot.Viewer.Phone == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Viewer.Phone(childComplexity), true
 	case "Viewer.roles":
 		if e.ComplexityRoot.Viewer.Roles == nil {
 			break
@@ -3862,6 +3922,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("UpdateRecipeInput", ec.unmarshalInputUpdateRecipeInput),
 			graphql.NewInputUnmarshaler("UpdateShopSettingsInput", ec.unmarshalInputUpdateShopSettingsInput),
 			graphql.NewInputUnmarshaler("UpdateSupplierInput", ec.unmarshalInputUpdateSupplierInput),
+			graphql.NewInputUnmarshaler("UpdateUserInput", ec.unmarshalInputUpdateUserInput),
 		)
 	}
 	first := true
@@ -3973,6 +4034,7 @@ type Viewer {
   id: ID!
   email: String!
   displayName: String!
+  phone: String
   roles: [String!]!
 }
 
@@ -4007,6 +4069,11 @@ input UpdateProfileInput {
   phone: String
 }
 
+input UpdateUserInput {
+  displayName: String
+  phone: String
+}
+
 input CreateStaffUserInput {
   email: String!
   password: String!
@@ -4030,6 +4097,7 @@ extend type Mutation {
   createStaffUser(input: CreateStaffUserInput!): Viewer!
   setUserRole(userId: ID!, role: String!): User!
   setUserActive(userId: ID!, isActive: Boolean!): User!
+  updateUser(userId: ID!, input: UpdateUserInput!): User!
 }
 `, BuiltIn: false},
 	{Name: "../schema/base.graphqls", Input: `scalar Decimal
@@ -4114,6 +4182,7 @@ input CreateProductInput {
   description: String
   price: Decimal!
   sku: String
+  isAvailable: Boolean
 }
 
 type UpdateProductPayload {
@@ -4236,8 +4305,8 @@ input RestoreCategoryInput {
 }
 
 extend type Query {
-  categories(includeInactive: Boolean): [Category!]!
-  products(categoryId: ID, includeUnavailable: Boolean): [Product!]!
+  categories(includeInactive: Boolean, pageSize: Int, pageOffset: Int): [Category!]!
+  products(categoryId: ID, includeUnavailable: Boolean, pageSize: Int, pageOffset: Int): [Product!]!
 }
 
 extend type Mutation {
@@ -4689,6 +4758,8 @@ type Payment {
   externalReference: String
   createdAt: Time!
   settledAt: Time
+  orderNumber: ID!
+  cashierName: String
 }
 
 input RecordPaymentInput {
@@ -5022,6 +5093,8 @@ extend type Query {
   inventoryReport(start: Time!, end: Time!): InventoryReport!
   financialReport(start: Time!, end: Time!): FinancialReport!
   exportSalesReport(start: Time!, end: Time!): String!
+  exportInventoryReport(start: Time!, end: Time!): String!
+  exportFinancialReport(start: Time!, end: Time!): String!
 }
 `, BuiltIn: false},
 	{Name: "../schema/settings.graphqls", Input: `# --- Shop settings (FR-SET-01/02, BR-SET) ---
@@ -5597,6 +5670,10 @@ func (ec *executionContext) childFields_Payment(ctx context.Context, field graph
 		return ec.fieldContext_Payment_createdAt(ctx, field)
 	case "settledAt":
 		return ec.fieldContext_Payment_settledAt(ctx, field)
+	case "orderNumber":
+		return ec.fieldContext_Payment_orderNumber(ctx, field)
+	case "cashierName":
+		return ec.fieldContext_Payment_cashierName(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Payment", field.Name)
 }
@@ -6121,6 +6198,8 @@ func (ec *executionContext) childFields_Viewer(ctx context.Context, field graphq
 		return ec.fieldContext_Viewer_email(ctx, field)
 	case "displayName":
 		return ec.fieldContext_Viewer_displayName(ctx, field)
+	case "phone":
+		return ec.fieldContext_Viewer_phone(ctx, field)
 	case "roles":
 		return ec.fieldContext_Viewer_roles(ctx, field)
 	}
@@ -7175,6 +7254,28 @@ func (ec *executionContext) field_Mutation_updateSupplier_args(ctx context.Conte
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_updateUser_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "userId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["userId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (model.UpdateUserInput, error) {
+			return ec.unmarshalNUpdateUserInput2githubᚗcomᚋjames5635ᚋcoffeeᚋbackendᚋgraphqlᚋmodelᚐUpdateUserInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_uploadProductImage_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -7276,6 +7377,22 @@ func (ec *executionContext) field_Query_categories_args(ctx context.Context, raw
 		return nil, err
 	}
 	args["includeInactive"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "pageSize",
+		func(ctx context.Context, v any) (*int32, error) {
+			return ec.unmarshalOInt2ᚖint32(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["pageSize"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "pageOffset",
+		func(ctx context.Context, v any) (*int32, error) {
+			return ec.unmarshalOInt2ᚖint32(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["pageOffset"] = arg2
 	return args, nil
 }
 
@@ -7424,6 +7541,50 @@ func (ec *executionContext) field_Query_expenses_args(ctx context.Context, rawAr
 		return nil, err
 	}
 	args["pageOffset"] = arg4
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_exportFinancialReport_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "start",
+		func(ctx context.Context, v any) (time.Time, error) {
+			return ec.unmarshalNTime2timeᚐTime(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["start"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "end",
+		func(ctx context.Context, v any) (time.Time, error) {
+			return ec.unmarshalNTime2timeᚐTime(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["end"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_exportInventoryReport_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "start",
+		func(ctx context.Context, v any) (time.Time, error) {
+			return ec.unmarshalNTime2timeᚐTime(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["start"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "end",
+		func(ctx context.Context, v any) (time.Time, error) {
+			return ec.unmarshalNTime2timeᚐTime(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["end"] = arg1
 	return args, nil
 }
 
@@ -7592,6 +7753,22 @@ func (ec *executionContext) field_Query_products_args(ctx context.Context, rawAr
 		return nil, err
 	}
 	args["includeUnavailable"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "pageSize",
+		func(ctx context.Context, v any) (*int32, error) {
+			return ec.unmarshalOInt2ᚖint32(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["pageSize"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "pageOffset",
+		func(ctx context.Context, v any) (*int32, error) {
+			return ec.unmarshalOInt2ᚖint32(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["pageOffset"] = arg3
 	return args, nil
 }
 
@@ -11103,6 +11280,50 @@ func (ec *executionContext) fieldContext_Mutation_setUserActive(ctx context.Cont
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_updateUser(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_updateUser(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UpdateUser(ctx, fc.Args["userId"].(string), fc.Args["input"].(model.UpdateUserInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.User) graphql.Marshaler {
+			return ec.marshalNUser2ᚖgithubᚗcomᚋjames5635ᚋcoffeeᚋbackendᚋgraphqlᚋmodelᚐUser(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_updateUser(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_User(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_updateUser_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_createCategory(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -14462,6 +14683,52 @@ func (ec *executionContext) fieldContext_Payment_settledAt(_ context.Context, fi
 	return graphql.NewScalarFieldContext("Payment", field, false, false, "Time")
 }
 
+func (ec *executionContext) _Payment_orderNumber(ctx context.Context, field graphql.CollectedField, obj *model.Payment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Payment_orderNumber(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.OrderNumber, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Payment_orderNumber(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Payment", field, false, false, "ID")
+}
+
+func (ec *executionContext) _Payment_cashierName(ctx context.Context, field graphql.CollectedField, obj *model.Payment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Payment_cashierName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CashierName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Payment_cashierName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Payment", field, false, false, "String")
+}
+
 func (ec *executionContext) _PaymentMethodPoint_method(ctx context.Context, field graphql.CollectedField, obj *model.PaymentMethodPoint) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -15723,7 +15990,7 @@ func (ec *executionContext) _Query_categories(ctx context.Context, field graphql
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().Categories(ctx, fc.Args["includeInactive"].(*bool))
+			return ec.Resolvers.Query().Categories(ctx, fc.Args["includeInactive"].(*bool), fc.Args["pageSize"].(*int32), fc.Args["pageOffset"].(*int32))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v []*model.Category) graphql.Marshaler {
@@ -15767,7 +16034,7 @@ func (ec *executionContext) _Query_products(ctx context.Context, field graphql.C
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().Products(ctx, fc.Args["categoryId"].(*string), fc.Args["includeUnavailable"].(*bool))
+			return ec.Resolvers.Query().Products(ctx, fc.Args["categoryId"].(*string), fc.Args["includeUnavailable"].(*bool), fc.Args["pageSize"].(*int32), fc.Args["pageOffset"].(*int32))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v []*model.Product) graphql.Marshaler {
@@ -17007,6 +17274,94 @@ func (ec *executionContext) fieldContext_Query_exportSalesReport(ctx context.Con
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_exportSalesReport_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_exportInventoryReport(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_exportInventoryReport(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().ExportInventoryReport(ctx, fc.Args["start"].(time.Time), fc.Args["end"].(time.Time))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_exportInventoryReport(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_exportInventoryReport_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_exportFinancialReport(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_exportFinancialReport(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().ExportFinancialReport(ctx, fc.Args["start"].(time.Time), fc.Args["end"].(time.Time))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_exportFinancialReport(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_exportFinancialReport_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -19954,6 +20309,29 @@ func (ec *executionContext) fieldContext_Viewer_displayName(_ context.Context, f
 	return graphql.NewScalarFieldContext("Viewer", field, false, false, "String")
 }
 
+func (ec *executionContext) _Viewer_phone(ctx context.Context, field graphql.CollectedField, obj *model.Viewer) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Viewer_phone(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Phone, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Viewer_phone(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Viewer", field, false, false, "String")
+}
+
 func (ec *executionContext) _Viewer_roles(ctx context.Context, field graphql.CollectedField, obj *model.Viewer) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -21663,7 +22041,7 @@ func (ec *executionContext) unmarshalInputCreateProductInput(ctx context.Context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"categoryId", "name", "description", "price", "sku"}
+	fieldsInOrder := [...]string{"categoryId", "name", "description", "price", "sku", "isAvailable"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -21705,6 +22083,13 @@ func (ec *executionContext) unmarshalInputCreateProductInput(ctx context.Context
 				return it, err
 			}
 			it.Sku = data
+		case "isAvailable":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("isAvailable"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.IsAvailable = data
 		}
 	}
 	return it, nil
@@ -23885,6 +24270,55 @@ func UnmarshalUpdateSupplierInput(ctx context.Context, raw any) (model.UpdateSup
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputUpdateUserInput(ctx context.Context, obj any) (model.UpdateUserInput, error) {
+	var it model.UpdateUserInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"displayName", "phone"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "displayName":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("displayName"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.DisplayName = data
+		case "phone":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("phone"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Phone = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalUpdateUserInput unmarshals raw into the UpdateUserInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalUpdateUserInput(ctx context.Context, raw any) (model.UpdateUserInput, error) {
+	var out model.UpdateUserInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "UpdateUserInput", raw, &out)
+	return out, err
+}
+
 // endregion **************************** input.gotpl *****************************
 
 // region    ************************** interface.gotpl ***************************
@@ -25446,6 +25880,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "updateUser":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_updateUser(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "createCategory":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_createCategory(ctx, field)
@@ -26175,6 +26616,16 @@ func (ec *executionContext) _Payment(ctx context.Context, sel ast.SelectionSet, 
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
+		case "orderNumber":
+			out.Values[i] = ec._Payment_orderNumber(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "cashierName":
+			out.Values[i] = ec._Payment_cashierName(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -26801,6 +27252,18 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_exportSalesReport(ctx, field)
+				})
+		case "exportInventoryReport":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_exportInventoryReport(ctx, field)
+				})
+		case "exportFinancialReport":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_exportFinancialReport(ctx, field)
 				})
 		case "shopSettings":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
@@ -28197,6 +28660,11 @@ func (ec *executionContext) _Viewer(ctx context.Context, sel ast.SelectionSet, o
 		case "displayName":
 			out.Values[i] = ec._Viewer_displayName(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "phone":
+			out.Values[i] = ec._Viewer_phone(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		case "roles":
@@ -30038,6 +30506,11 @@ func (ec *executionContext) marshalNUpdateSupplierPayload2ᚖgithubᚗcomᚋjame
 		return graphql.Null
 	}
 	return ec._UpdateSupplierPayload(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNUpdateUserInput2githubᚗcomᚋjames5635ᚋcoffeeᚋbackendᚋgraphqlᚋmodelᚐUpdateUserInput(ctx context.Context, v any) (model.UpdateUserInput, error) {
+	res, err := ec.unmarshalInputUpdateUserInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) unmarshalNUpload2githubᚗcomᚋ99designsᚋgqlgenᚋgraphqlᚐUpload(ctx context.Context, v any) (graphql.Upload, error) {

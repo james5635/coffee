@@ -38,10 +38,10 @@ func Seed(ctx context.Context, conn *sql.DB, objects *storage.Store) error {
 	}
 	ctx = withSeedPrincipal(ctx, seedUser.ID)
 
-	menuService := service.NewMenuService(store, store)
+	menuService := service.NewMenuService(store)
 	inventoryService := service.NewInventoryService(store)
 	orderService := service.NewOrderService(store, inventoryService)
-	settingsService := service.NewSettingsService(store, store)
+	settingsService := service.NewSettingsService(store)
 
 	if _, err := settingsService.Ensure(ctx, service.ShopSettingsInput{
 		Name: "Coffee Shop", Currency: "USD", Timezone: "Asia/Phnom_Penh", TaxRate: "0",

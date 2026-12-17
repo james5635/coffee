@@ -61,3 +61,13 @@ func (r *queryResolver) FinancialReport(ctx context.Context, start time.Time, en
 func (r *queryResolver) ExportSalesReport(ctx context.Context, start time.Time, end time.Time) (string, error) {
 	return r.Reports.ExportSalesReportCSV(ctx, start, end)
 }
+
+// ExportInventoryReport is the resolver for the exportInventoryReport field.
+func (r *queryResolver) ExportInventoryReport(ctx context.Context, start time.Time, end time.Time) (string, error) {
+	return r.Reports.ExportInventoryReportCSV(ctx, start, end)
+}
+
+// ExportFinancialReport is the resolver for the exportFinancialReport field.
+func (r *queryResolver) ExportFinancialReport(ctx context.Context, start time.Time, end time.Time) (string, error) {
+	return r.Reports.ExportFinancialReportCSV(ctx, start, end)
+}

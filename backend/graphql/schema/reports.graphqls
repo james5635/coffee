@@ -124,4 +124,6 @@ extend type Query {
   inventoryReport(start: Time!, end: Time!): InventoryReport!
   financialReport(start: Time!, end: Time!): FinancialReport!
   exportSalesReport(start: Time!, end: Time!): String!
+  exportInventoryReport(start: Time!, end: Time!): String!
+  exportFinancialReport(start: Time!, end: Time!): String!
 }
