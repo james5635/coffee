@@ -19,12 +19,11 @@ RETURNING id, user_id, display_name, email, phone, created_at;
 -- name: CreateOrder :one
 INSERT INTO orders (
     customer_id, created_by, order_type, customer_name, customer_email, notes,
-    subtotal, discount_amount, tax_amount, total, currency
+    subtotal, discount_amount, promotion_code, promotion_discount,
+    tax_amount, total, currency, tax_rate
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-RETURNING id, order_number, customer_id, created_by, status, order_type,
-          customer_name, customer_email, notes, subtotal, discount_amount,
-          tax_amount, total, currency, created_at, updated_at, completed_at;
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+RETURNING *;
 
 -- name: AddOrderItem :one
 INSERT INTO order_items (
@@ -39,45 +38,30 @@ VALUES ($1, $2, $3, $4)
 RETURNING id, order_item_id, modifier_id, modifier_name, price_delta;
 
 -- name: GetOrderByID :one
-SELECT id, order_number, customer_id, created_by, status, order_type,
-       customer_name, customer_email, notes, subtotal, discount_amount,
-       tax_amount, total, currency, created_at, updated_at, completed_at
-FROM orders
+SELECT * FROM orders
 WHERE id = $1;
 
 -- name: GetOrderForUpdate :one
-SELECT id, order_number, customer_id, created_by, status, order_type,
-       customer_name, customer_email, notes, subtotal, discount_amount,
-       tax_amount, total, currency, created_at, updated_at, completed_at
-FROM orders
+SELECT * FROM orders
 WHERE id = $1
 FOR UPDATE;
 
 -- name: ListOrders :many
-SELECT id, order_number, customer_id, created_by, status, order_type,
-       customer_name, customer_email, notes, subtotal, discount_amount,
-       tax_amount, total, currency, created_at, updated_at, completed_at
-FROM orders
+SELECT * FROM orders
 WHERE (sqlc.narg('status')::text IS NULL OR status = sqlc.narg('status'))
 ORDER BY created_at DESC, id DESC
 LIMIT sqlc.arg('page_size') OFFSET sqlc.arg('page_offset');
 
 -- name: ListCustomerOrders :many
-SELECT id, order_number, customer_id, created_by, status, order_type,
-       customer_name, customer_email, notes, subtotal, discount_amount,
-       tax_amount, total, currency, created_at, updated_at, completed_at
-FROM orders
+SELECT * FROM orders
 WHERE customer_id = $1
 ORDER BY created_at DESC, id DESC
 LIMIT $2 OFFSET $3;
 
 -- name: ListPreparationQueue :many
-SELECT id, order_number, customer_id, created_by, status, order_type,
-       customer_name, customer_email, notes, subtotal, discount_amount,
-       tax_amount, total, currency, created_at, updated_at, completed_at
-FROM orders
+SELECT * FROM orders
 WHERE status IN ('accepted', 'preparing')
-ORDER BY created_at, id;
+ORDER BY COALESCE(accepted_at, created_at), id;
 
 -- name: ListOrderItems :many
 SELECT id, order_id, product_id, product_name, quantity, unit_price,
@@ -95,17 +79,18 @@ ORDER BY id;
 -- name: UpdateOrderStatusIfCurrent :one
 UPDATE orders
 SET status = $2, updated_at = now(),
+    accepted_at = CASE WHEN $2 = 'accepted' AND accepted_at IS NULL THEN now() ELSE accepted_at END,
     completed_at = CASE WHEN $2 = 'completed' THEN now() ELSE completed_at END
 WHERE id = $1 AND status = $3
-RETURNING id, order_number, customer_id, created_by, status, order_type,
-          customer_name, customer_email, notes, subtotal, discount_amount,
-          tax_amount, total, currency, created_at, updated_at, completed_at;
+RETURNING *;
 
 -- name: UpdatePendingOrderTotals :one
 UPDATE orders
-SET subtotal = $2, discount_amount = $3, tax_amount = $4, total = $5, updated_at = now()
+SET subtotal = $2, discount_amount = $3, tax_amount = $4, total = $5,
+    promotion_code = $6, promotion_discount = $7, manual_discount = $8,
+    updated_at = now()
 WHERE id = $1 AND status = 'pending'
-RETURNING id, order_number, subtotal, discount_amount, tax_amount, total, updated_at;
+RETURNING *;
 
 -- name: CreatePayment :one
 INSERT INTO payments (order_id, recorded_by, kind, method, amount, external_reference)
@@ -125,6 +110,13 @@ SELECT
     COALESCE(SUM(CASE WHEN kind = 'refund' THEN amount ELSE 0 END), 0)::NUMERIC(12,2) AS refunded_total
 FROM payments
 WHERE order_id = $1 AND status = 'succeeded';
+
+-- name: GetPaymentByExternalReference :one
+SELECT id, order_id, recorded_by, kind, status, method, amount,
+       external_reference, created_at, settled_at
+FROM payments
+WHERE external_reference = $1
+LIMIT 1;
 
 -- name: SetPaymentStatus :one
 UPDATE payments
@@ -158,9 +150,7 @@ INSERT INTO orders (
     created_at, updated_at, completed_at
 )
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-RETURNING id, order_number, customer_id, created_by, status, order_type,
-          customer_name, customer_email, notes, subtotal, discount_amount,
-          tax_amount, total, currency, created_at, updated_at, completed_at;
+RETURNING *;
 
 -- name: ImportPayment :one
 INSERT INTO payments (order_id, recorded_by, kind, status, method, amount, external_reference, created_at, settled_at)
@@ -175,3 +165,19 @@ WHERE external_reference IN ('report-demo', 'report-demo-refund')
 
 -- name: DeleteReportDemoOrders :exec
 DELETE FROM orders WHERE notes = 'report-demo';
+
+-- name: CreateOrderStatusHistory :one
+INSERT INTO order_status_history (order_id, from_status, to_status, actor_id, reason)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, order_id, from_status, to_status, actor_id, reason, created_at;
+
+-- name: ListOrderStatusHistory :many
+SELECT id, order_id, from_status, to_status, actor_id, reason, created_at
+FROM order_status_history
+WHERE order_id = $1
+ORDER BY created_at, id;
+
+-- name: GetPromotionByCodeForUpdate :one
+SELECT * FROM promotions
+WHERE code = $1
+FOR UPDATE;

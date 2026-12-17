@@ -1,0 +1,20 @@
+# --- Customers domain (BR-CUST-01..04) ---
+
+type Customer {
+  id: ID!
+  displayName: String!
+  email: String
+  phone: String
+  createdAt: Time!
+}
+
+extend type Query {
+  customers(q: String, pageSize: Int, pageOffset: Int): [Customer!]!
+  customer(id: ID!): Customer!
+  customerOrders(customerId: ID!, pageSize: Int, pageOffset: Int): [Order!]!
+}
+
+extend type Mutation {
+  updateCustomer(id: ID!, displayName: String, phone: String): Customer!
+  anonymizeCustomer(id: ID!): Boolean!
+}

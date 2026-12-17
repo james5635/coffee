@@ -28,3 +28,19 @@ func authPayload(pair service.TokenPair) *model.AuthPayload {
 		ExpiresIn:    int32(pair.ExpiresIn),
 	}
 }
+
+func graphUser(u service.UserView) *model.User {
+	return &model.User{
+		ID: graphID(u.ID), Email: u.Email, DisplayName: u.DisplayName,
+		Phone: optionalString(u.Phone), Position: u.Position,
+		HireDate: optionalString(u.HireDate), IsActive: u.IsActive,
+		Role: u.Role, CreatedAt: u.CreatedAt,
+	}
+}
+
+func optionalString(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
+}

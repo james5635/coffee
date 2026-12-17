@@ -35,3 +35,13 @@ func TestErrorCodeExistingCodesUnchanged(t *testing.T) {
 		t.Errorf("message = %q, want %q", message, "Authentication is required.")
 	}
 }
+
+func TestErrorCodeInsufficientBalance(t *testing.T) {
+	code, message := errorCodeAndMessage(service.ErrInsufficient)
+	if code != "INSUFFICIENT_BALANCE" {
+		t.Errorf("code = %q, want %q", code, "INSUFFICIENT_BALANCE")
+	}
+	if message != "The amount exceeds the available balance." {
+		t.Errorf("message = %q, want %q", message, "The amount exceeds the available balance.")
+	}
+}

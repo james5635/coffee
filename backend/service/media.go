@@ -1,18 +1,38 @@
 package service
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"io"
+	"net/http"
 	"strings"
 
 	"github.com/james5635/coffee/backend/storage"
 )
 
+// MaxProductImageSize is the upload limit for product media (BR-MEDIA-02).
+const MaxProductImageSize = 5 << 20 // 5 MiB
+
+// allowedImageTypes is the content-type allowlist. The type is derived from the
+// bytes, never from the filename (BR-MEDIA-02).
+var allowedImageTypes = map[string]string{
+	"image/jpeg": ".jpg",
+	"image/png":  ".png",
+	"image/webp": ".webp",
+}
+
 // MediaService stores product media in object storage.
 type MediaService interface {
 	EnsureBucket(ctx context.Context) error
-	UploadProductImage(ctx context.Context, name string, body io.Reader, contentType string) error
+	// UploadProductImage validates an image and stores it under a
+	// server-generated key. It returns the public API path for the image.
+	UploadProductImage(ctx context.Context, size int64, body io.Reader) (string, error)
+	// DeleteObject removes a stored object (used when replacing an image,
+	// BR-MEDIA-04).
+	DeleteObject(ctx context.Context, publicPath string) error
 }
 
 type mediaService struct {
@@ -28,18 +48,46 @@ func (s *mediaService) EnsureBucket(ctx context.Context) error {
 }
 
 // UploadProductImage stores an image under the products/ prefix. Only staff
-// with menu.manage may upload.
-func (s *mediaService) UploadProductImage(ctx context.Context, name string, body io.Reader, contentType string) error {
+// with product.manage may upload.
+func (s *mediaService) UploadProductImage(ctx context.Context, size int64, body io.Reader) (string, error) {
 	principal, err := principalFor(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
-	if err := requirePermission(principal, "menu.manage"); err != nil {
-		return err
+	if err := requirePermission(principal, "product.manage"); err != nil {
+		return "", err
 	}
-	name = strings.TrimPrefix(strings.TrimSpace(name), "/")
-	if name == "" || strings.Contains(name, "..") || !strings.HasPrefix(contentType, "image/") {
-		return fmt.Errorf("%w: invalid media", ErrInvalidInput)
+	if size <= 0 || size > MaxProductImageSize {
+		return "", fmt.Errorf("%w: image exceeds the upload limit", ErrInvalidInput)
 	}
-	return s.store.Put(ctx, "products/"+name, body, contentType)
+	head := make([]byte, 512)
+	n, err := io.ReadFull(body, head)
+	if err != nil && err != io.ErrUnexpectedEOF && err != io.EOF {
+		return "", fmt.Errorf("%w: cannot read image", ErrInvalidInput)
+	}
+	head = head[:n]
+	contentType := http.DetectContentType(head)
+	extension, allowed := allowedImageTypes[contentType]
+	if !allowed {
+		return "", fmt.Errorf("%w: unsupported image type %q", ErrInvalidInput, contentType)
+	}
+	suffix := make([]byte, 16)
+	if _, err := rand.Read(suffix); err != nil {
+		return "", fmt.Errorf("generate media key: %w", err)
+	}
+	name := hex.EncodeToString(suffix) + extension
+	key := "products/" + name
+	reader := io.MultiReader(bytes.NewReader(head), io.LimitReader(body, MaxProductImageSize))
+	if err := s.store.Put(ctx, key, reader, contentType); err != nil {
+		return "", err
+	}
+	return "/products/" + name, nil
+}
+
+func (s *mediaService) DeleteObject(ctx context.Context, publicPath string) error {
+	key := strings.TrimPrefix(strings.TrimSpace(publicPath), "/")
+	if !strings.HasPrefix(key, "products/") || strings.Contains(key, "..") {
+		return nil
+	}
+	return s.store.Delete(ctx, key)
 }

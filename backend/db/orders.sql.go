@@ -119,26 +119,28 @@ func (q *Queries) CreateCustomer(ctx context.Context, arg CreateCustomerParams) 
 const createOrder = `-- name: CreateOrder :one
 INSERT INTO orders (
     customer_id, created_by, order_type, customer_name, customer_email, notes,
-    subtotal, discount_amount, tax_amount, total, currency
+    subtotal, discount_amount, promotion_code, promotion_discount,
+    tax_amount, total, currency, tax_rate
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-RETURNING id, order_number, customer_id, created_by, status, order_type,
-          customer_name, customer_email, notes, subtotal, discount_amount,
-          tax_amount, total, currency, created_at, updated_at, completed_at
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+RETURNING id, order_number, customer_id, created_by, status, order_type, customer_name, customer_email, notes, subtotal, discount_amount, tax_amount, total, currency, created_at, updated_at, completed_at, promotion_code, promotion_discount, tax_rate, manual_discount, accepted_at
 `
 
 type CreateOrderParams struct {
-	CustomerID     sql.NullInt64
-	CreatedBy      sql.NullInt64
-	OrderType      string
-	CustomerName   sql.NullString
-	CustomerEmail  sql.NullString
-	Notes          string
-	Subtotal       string
-	DiscountAmount string
-	TaxAmount      string
-	Total          string
-	Currency       string
+	CustomerID        sql.NullInt64
+	CreatedBy         sql.NullInt64
+	OrderType         string
+	CustomerName      sql.NullString
+	CustomerEmail     sql.NullString
+	Notes             string
+	Subtotal          string
+	DiscountAmount    string
+	PromotionCode     sql.NullString
+	PromotionDiscount string
+	TaxAmount         string
+	Total             string
+	Currency          string
+	TaxRate           string
 }
 
 func (q *Queries) CreateOrder(ctx context.Context, arg CreateOrderParams) (Order, error) {
@@ -151,9 +153,12 @@ func (q *Queries) CreateOrder(ctx context.Context, arg CreateOrderParams) (Order
 		arg.Notes,
 		arg.Subtotal,
 		arg.DiscountAmount,
+		arg.PromotionCode,
+		arg.PromotionDiscount,
 		arg.TaxAmount,
 		arg.Total,
 		arg.Currency,
+		arg.TaxRate,
 	)
 	var i Order
 	err := row.Scan(
@@ -174,6 +179,46 @@ func (q *Queries) CreateOrder(ctx context.Context, arg CreateOrderParams) (Order
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CompletedAt,
+		&i.PromotionCode,
+		&i.PromotionDiscount,
+		&i.TaxRate,
+		&i.ManualDiscount,
+		&i.AcceptedAt,
+	)
+	return i, err
+}
+
+const createOrderStatusHistory = `-- name: CreateOrderStatusHistory :one
+INSERT INTO order_status_history (order_id, from_status, to_status, actor_id, reason)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, order_id, from_status, to_status, actor_id, reason, created_at
+`
+
+type CreateOrderStatusHistoryParams struct {
+	OrderID    int64
+	FromStatus sql.NullString
+	ToStatus   string
+	ActorID    sql.NullInt64
+	Reason     string
+}
+
+func (q *Queries) CreateOrderStatusHistory(ctx context.Context, arg CreateOrderStatusHistoryParams) (OrderStatusHistory, error) {
+	row := q.db.QueryRowContext(ctx, createOrderStatusHistory,
+		arg.OrderID,
+		arg.FromStatus,
+		arg.ToStatus,
+		arg.ActorID,
+		arg.Reason,
+	)
+	var i OrderStatusHistory
+	err := row.Scan(
+		&i.ID,
+		&i.OrderID,
+		&i.FromStatus,
+		&i.ToStatus,
+		&i.ActorID,
+		&i.Reason,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -320,10 +365,7 @@ func (q *Queries) GetOrCreateCustomerForUser(ctx context.Context, id int64) (Cus
 }
 
 const getOrderByID = `-- name: GetOrderByID :one
-SELECT id, order_number, customer_id, created_by, status, order_type,
-       customer_name, customer_email, notes, subtotal, discount_amount,
-       tax_amount, total, currency, created_at, updated_at, completed_at
-FROM orders
+SELECT id, order_number, customer_id, created_by, status, order_type, customer_name, customer_email, notes, subtotal, discount_amount, tax_amount, total, currency, created_at, updated_at, completed_at, promotion_code, promotion_discount, tax_rate, manual_discount, accepted_at FROM orders
 WHERE id = $1
 `
 
@@ -348,15 +390,17 @@ func (q *Queries) GetOrderByID(ctx context.Context, id int64) (Order, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CompletedAt,
+		&i.PromotionCode,
+		&i.PromotionDiscount,
+		&i.TaxRate,
+		&i.ManualDiscount,
+		&i.AcceptedAt,
 	)
 	return i, err
 }
 
 const getOrderForUpdate = `-- name: GetOrderForUpdate :one
-SELECT id, order_number, customer_id, created_by, status, order_type,
-       customer_name, customer_email, notes, subtotal, discount_amount,
-       tax_amount, total, currency, created_at, updated_at, completed_at
-FROM orders
+SELECT id, order_number, customer_id, created_by, status, order_type, customer_name, customer_email, notes, subtotal, discount_amount, tax_amount, total, currency, created_at, updated_at, completed_at, promotion_code, promotion_discount, tax_rate, manual_discount, accepted_at FROM orders
 WHERE id = $1
 FOR UPDATE
 `
@@ -382,6 +426,11 @@ func (q *Queries) GetOrderForUpdate(ctx context.Context, id int64) (Order, error
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CompletedAt,
+		&i.PromotionCode,
+		&i.PromotionDiscount,
+		&i.TaxRate,
+		&i.ManualDiscount,
+		&i.AcceptedAt,
 	)
 	return i, err
 }
@@ -406,6 +455,62 @@ func (q *Queries) GetOrderPaymentBalance(ctx context.Context, orderID int64) (Ge
 	return i, err
 }
 
+const getPaymentByExternalReference = `-- name: GetPaymentByExternalReference :one
+SELECT id, order_id, recorded_by, kind, status, method, amount,
+       external_reference, created_at, settled_at
+FROM payments
+WHERE external_reference = $1
+LIMIT 1
+`
+
+func (q *Queries) GetPaymentByExternalReference(ctx context.Context, externalReference sql.NullString) (Payment, error) {
+	row := q.db.QueryRowContext(ctx, getPaymentByExternalReference, externalReference)
+	var i Payment
+	err := row.Scan(
+		&i.ID,
+		&i.OrderID,
+		&i.RecordedBy,
+		&i.Kind,
+		&i.Status,
+		&i.Method,
+		&i.Amount,
+		&i.ExternalReference,
+		&i.CreatedAt,
+		&i.SettledAt,
+	)
+	return i, err
+}
+
+const getPromotionByCodeForUpdate = `-- name: GetPromotionByCodeForUpdate :one
+SELECT id, code, name, description, type, value, min_subtotal, max_discount, total_uses, uses_per_customer, is_active, starts_at, ends_at, created_by, created_at, updated_at FROM promotions
+WHERE code = $1
+FOR UPDATE
+`
+
+func (q *Queries) GetPromotionByCodeForUpdate(ctx context.Context, code string) (Promotion, error) {
+	row := q.db.QueryRowContext(ctx, getPromotionByCodeForUpdate, code)
+	var i Promotion
+	err := row.Scan(
+		&i.ID,
+		&i.Code,
+		&i.Name,
+		&i.Description,
+		&i.Type,
+		&i.Value,
+		&i.MinSubtotal,
+		&i.MaxDiscount,
+		&i.TotalUses,
+		&i.UsesPerCustomer,
+		&i.IsActive,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const importOrder = `-- name: ImportOrder :one
 INSERT INTO orders (
     status, order_type, customer_name, customer_email, notes,
@@ -413,9 +518,7 @@ INSERT INTO orders (
     created_at, updated_at, completed_at
 )
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-RETURNING id, order_number, customer_id, created_by, status, order_type,
-          customer_name, customer_email, notes, subtotal, discount_amount,
-          tax_amount, total, currency, created_at, updated_at, completed_at
+RETURNING id, order_number, customer_id, created_by, status, order_type, customer_name, customer_email, notes, subtotal, discount_amount, tax_amount, total, currency, created_at, updated_at, completed_at, promotion_code, promotion_discount, tax_rate, manual_discount, accepted_at
 `
 
 type ImportOrderParams struct {
@@ -469,6 +572,11 @@ func (q *Queries) ImportOrder(ctx context.Context, arg ImportOrderParams) (Order
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CompletedAt,
+		&i.PromotionCode,
+		&i.PromotionDiscount,
+		&i.TaxRate,
+		&i.ManualDiscount,
+		&i.AcceptedAt,
 	)
 	return i, err
 }
@@ -521,10 +629,7 @@ func (q *Queries) ImportPayment(ctx context.Context, arg ImportPaymentParams) (P
 }
 
 const listCustomerOrders = `-- name: ListCustomerOrders :many
-SELECT id, order_number, customer_id, created_by, status, order_type,
-       customer_name, customer_email, notes, subtotal, discount_amount,
-       tax_amount, total, currency, created_at, updated_at, completed_at
-FROM orders
+SELECT id, order_number, customer_id, created_by, status, order_type, customer_name, customer_email, notes, subtotal, discount_amount, tax_amount, total, currency, created_at, updated_at, completed_at, promotion_code, promotion_discount, tax_rate, manual_discount, accepted_at FROM orders
 WHERE customer_id = $1
 ORDER BY created_at DESC, id DESC
 LIMIT $2 OFFSET $3
@@ -563,6 +668,11 @@ func (q *Queries) ListCustomerOrders(ctx context.Context, arg ListCustomerOrders
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.CompletedAt,
+			&i.PromotionCode,
+			&i.PromotionDiscount,
+			&i.TaxRate,
+			&i.ManualDiscount,
+			&i.AcceptedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -695,11 +805,46 @@ func (q *Queries) ListOrderPayments(ctx context.Context, orderID int64) ([]Payme
 	return items, nil
 }
 
+const listOrderStatusHistory = `-- name: ListOrderStatusHistory :many
+SELECT id, order_id, from_status, to_status, actor_id, reason, created_at
+FROM order_status_history
+WHERE order_id = $1
+ORDER BY created_at, id
+`
+
+func (q *Queries) ListOrderStatusHistory(ctx context.Context, orderID int64) ([]OrderStatusHistory, error) {
+	rows, err := q.db.QueryContext(ctx, listOrderStatusHistory, orderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OrderStatusHistory
+	for rows.Next() {
+		var i OrderStatusHistory
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrderID,
+			&i.FromStatus,
+			&i.ToStatus,
+			&i.ActorID,
+			&i.Reason,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOrders = `-- name: ListOrders :many
-SELECT id, order_number, customer_id, created_by, status, order_type,
-       customer_name, customer_email, notes, subtotal, discount_amount,
-       tax_amount, total, currency, created_at, updated_at, completed_at
-FROM orders
+SELECT id, order_number, customer_id, created_by, status, order_type, customer_name, customer_email, notes, subtotal, discount_amount, tax_amount, total, currency, created_at, updated_at, completed_at, promotion_code, promotion_discount, tax_rate, manual_discount, accepted_at FROM orders
 WHERE ($1::text IS NULL OR status = $1)
 ORDER BY created_at DESC, id DESC
 LIMIT $3 OFFSET $2
@@ -738,6 +883,11 @@ func (q *Queries) ListOrders(ctx context.Context, arg ListOrdersParams) ([]Order
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.CompletedAt,
+			&i.PromotionCode,
+			&i.PromotionDiscount,
+			&i.TaxRate,
+			&i.ManualDiscount,
+			&i.AcceptedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -753,12 +903,9 @@ func (q *Queries) ListOrders(ctx context.Context, arg ListOrdersParams) ([]Order
 }
 
 const listPreparationQueue = `-- name: ListPreparationQueue :many
-SELECT id, order_number, customer_id, created_by, status, order_type,
-       customer_name, customer_email, notes, subtotal, discount_amount,
-       tax_amount, total, currency, created_at, updated_at, completed_at
-FROM orders
+SELECT id, order_number, customer_id, created_by, status, order_type, customer_name, customer_email, notes, subtotal, discount_amount, tax_amount, total, currency, created_at, updated_at, completed_at, promotion_code, promotion_discount, tax_rate, manual_discount, accepted_at FROM orders
 WHERE status IN ('accepted', 'preparing')
-ORDER BY created_at, id
+ORDER BY COALESCE(accepted_at, created_at), id
 `
 
 func (q *Queries) ListPreparationQueue(ctx context.Context) ([]Order, error) {
@@ -788,6 +935,11 @@ func (q *Queries) ListPreparationQueue(ctx context.Context) ([]Order, error) {
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.CompletedAt,
+			&i.PromotionCode,
+			&i.PromotionDiscount,
+			&i.TaxRate,
+			&i.ManualDiscount,
+			&i.AcceptedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -910,11 +1062,10 @@ func (q *Queries) SetPaymentStatus(ctx context.Context, arg SetPaymentStatusPara
 const updateOrderStatusIfCurrent = `-- name: UpdateOrderStatusIfCurrent :one
 UPDATE orders
 SET status = $2, updated_at = now(),
+    accepted_at = CASE WHEN $2 = 'accepted' AND accepted_at IS NULL THEN now() ELSE accepted_at END,
     completed_at = CASE WHEN $2 = 'completed' THEN now() ELSE completed_at END
 WHERE id = $1 AND status = $3
-RETURNING id, order_number, customer_id, created_by, status, order_type,
-          customer_name, customer_email, notes, subtotal, discount_amount,
-          tax_amount, total, currency, created_at, updated_at, completed_at
+RETURNING id, order_number, customer_id, created_by, status, order_type, customer_name, customer_email, notes, subtotal, discount_amount, tax_amount, total, currency, created_at, updated_at, completed_at, promotion_code, promotion_discount, tax_rate, manual_discount, accepted_at
 `
 
 type UpdateOrderStatusIfCurrentParams struct {
@@ -944,52 +1095,70 @@ func (q *Queries) UpdateOrderStatusIfCurrent(ctx context.Context, arg UpdateOrde
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CompletedAt,
+		&i.PromotionCode,
+		&i.PromotionDiscount,
+		&i.TaxRate,
+		&i.ManualDiscount,
+		&i.AcceptedAt,
 	)
 	return i, err
 }
 
 const updatePendingOrderTotals = `-- name: UpdatePendingOrderTotals :one
 UPDATE orders
-SET subtotal = $2, discount_amount = $3, tax_amount = $4, total = $5, updated_at = now()
+SET subtotal = $2, discount_amount = $3, tax_amount = $4, total = $5,
+    promotion_code = $6, promotion_discount = $7, manual_discount = $8,
+    updated_at = now()
 WHERE id = $1 AND status = 'pending'
-RETURNING id, order_number, subtotal, discount_amount, tax_amount, total, updated_at
+RETURNING id, order_number, customer_id, created_by, status, order_type, customer_name, customer_email, notes, subtotal, discount_amount, tax_amount, total, currency, created_at, updated_at, completed_at, promotion_code, promotion_discount, tax_rate, manual_discount, accepted_at
 `
 
 type UpdatePendingOrderTotalsParams struct {
-	ID             int64
-	Subtotal       string
-	DiscountAmount string
-	TaxAmount      string
-	Total          string
+	ID                int64
+	Subtotal          string
+	DiscountAmount    string
+	TaxAmount         string
+	Total             string
+	PromotionCode     sql.NullString
+	PromotionDiscount string
+	ManualDiscount    string
 }
 
-type UpdatePendingOrderTotalsRow struct {
-	ID             int64
-	OrderNumber    sql.NullInt64
-	Subtotal       string
-	DiscountAmount string
-	TaxAmount      string
-	Total          string
-	UpdatedAt      time.Time
-}
-
-func (q *Queries) UpdatePendingOrderTotals(ctx context.Context, arg UpdatePendingOrderTotalsParams) (UpdatePendingOrderTotalsRow, error) {
+func (q *Queries) UpdatePendingOrderTotals(ctx context.Context, arg UpdatePendingOrderTotalsParams) (Order, error) {
 	row := q.db.QueryRowContext(ctx, updatePendingOrderTotals,
 		arg.ID,
 		arg.Subtotal,
 		arg.DiscountAmount,
 		arg.TaxAmount,
 		arg.Total,
+		arg.PromotionCode,
+		arg.PromotionDiscount,
+		arg.ManualDiscount,
 	)
-	var i UpdatePendingOrderTotalsRow
+	var i Order
 	err := row.Scan(
 		&i.ID,
 		&i.OrderNumber,
+		&i.CustomerID,
+		&i.CreatedBy,
+		&i.Status,
+		&i.OrderType,
+		&i.CustomerName,
+		&i.CustomerEmail,
+		&i.Notes,
 		&i.Subtotal,
 		&i.DiscountAmount,
 		&i.TaxAmount,
 		&i.Total,
+		&i.Currency,
+		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CompletedAt,
+		&i.PromotionCode,
+		&i.PromotionDiscount,
+		&i.TaxRate,
+		&i.ManualDiscount,
+		&i.AcceptedAt,
 	)
 	return i, err
 }

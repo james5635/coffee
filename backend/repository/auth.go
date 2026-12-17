@@ -47,6 +47,24 @@ func (p *Postgres) AssignRoleToUser(ctx context.Context, params db.AssignRoleToU
 	return p.queries.AssignRoleToUser(ctx, params)
 }
 
+// UpdateUserProfile updates the user's display name and phone.
+func (p *Postgres) UpdateUserProfile(ctx context.Context, params db.UpdateUserProfileParams) (db.User, error) {
+	row, err := p.queries.UpdateUserProfile(ctx, params)
+	if err != nil {
+		return db.User{}, mapQueryError(err)
+	}
+	return row, nil
+}
+
+// UpdateUserPassword replaces the user's password hash.
+func (p *Postgres) UpdateUserPassword(ctx context.Context, params db.UpdateUserPasswordParams) (db.User, error) {
+	row, err := p.queries.UpdateUserPassword(ctx, params)
+	if err != nil {
+		return db.User{}, mapQueryError(err)
+	}
+	return row, nil
+}
+
 // ListUserRoles returns the roles assigned to the given user, ordered by role name.
 func (p *Postgres) ListUserRoles(ctx context.Context, userID int64) ([]db.Role, error) {
 	rows, err := p.queries.ListUserRoles(ctx, userID)
@@ -132,4 +150,33 @@ func (p *Postgres) RotateRefreshToken(ctx context.Context, tokenID int64, tokenH
 		return db.RefreshToken{}, fmt.Errorf("commit rotation transaction: %w", err)
 	}
 	return row, nil
+}
+
+// ListUsers returns user accounts with their assigned role, optionally filtered.
+func (p *Postgres) ListUsers(ctx context.Context, q string, pageSize, pageOffset int32) ([]db.ListUsersRow, error) {
+	return p.queries.ListUsers(ctx, db.ListUsersParams{
+		Q: nullStringQ(q), PageSize: pageSize, PageOffset: pageOffset,
+	})
+}
+
+// SetUserActive activates or deactivates an account.
+func (p *Postgres) SetUserActive(ctx context.Context, id int64, isActive bool) error {
+	rows, err := p.queries.SetUserActive(ctx, db.SetUserActiveParams{ID: id, IsActive: isActive})
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// RemoveRoleFromUser removes a role assignment.
+func (p *Postgres) RemoveRoleFromUser(ctx context.Context, params db.RemoveRoleFromUserParams) error {
+	return p.queries.RemoveRoleFromUser(ctx, params)
+}
+
+// ListRoles returns every role.
+func (p *Postgres) ListRoles(ctx context.Context) ([]db.Role, error) {
+	return p.queries.ListRoles(ctx)
 }

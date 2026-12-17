@@ -13,7 +13,7 @@ func TestSignAndVerifyAccessTokenRoundTrip(t *testing.T) {
 		audience = "coffee-test"
 		userID   = 42
 	)
-	roles := []string{"owner_admin", "cashier"}
+	roles := []string{"admin", "cashier"}
 	permissions := []string{"menu.read", "order.create"}
 
 	token, err := SignAccessToken(secret, issuer, audience, userID, roles, permissions)

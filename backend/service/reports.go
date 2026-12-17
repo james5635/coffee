@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/james5635/coffee/backend/db"
@@ -15,16 +17,22 @@ var nowFunc = time.Now
 
 type reportService struct {
 	repository repository.ReportsRepository
+	inventory  repository.InventoryRepository
 }
 
-// ReportsService is the read-only sales reports surface.
+// ReportsService is the read-only reporting surface (FR-RPT).
 type ReportsService interface {
 	GetSalesSummary(ctx context.Context) (SalesSummary, error)
+	GetDashboard(ctx context.Context) (Dashboard, error)
+	SalesReport(ctx context.Context, start, end time.Time) (SalesReport, error)
+	InventoryReport(ctx context.Context, start, end time.Time) (InventoryReport, error)
+	FinancialReport(ctx context.Context, start, end time.Time) (FinancialReport, error)
+	ExportSalesReportCSV(ctx context.Context, start, end time.Time) (string, error)
 }
 
 // NewReportService constructs a ReportsService backed by the given repository.
-func NewReportService(repo repository.ReportsRepository) ReportsService {
-	return &reportService{repository: repo}
+func NewReportService(repo repository.ReportsRepository, inventory repository.InventoryRepository) ReportsService {
+	return &reportService{repository: repo, inventory: inventory}
 }
 
 func (s *reportService) GetSalesSummary(ctx context.Context) (SalesSummary, error) {
@@ -122,7 +130,7 @@ func (s *reportService) GetSalesSummary(ctx context.Context) (SalesSummary, erro
 		return SalesSummary{}, err
 	}
 
-	return SalesSummary{
+	summary := SalesSummary{
 		Currency:      settings.Currency,
 		Timezone:      settings.Timezone,
 		Today:         snapshot(today),
@@ -133,7 +141,18 @@ func (s *reportService) GetSalesSummary(ctx context.Context) (SalesSummary, erro
 		Refunds:       refunds,
 		RecentRefunds: recentRefunds,
 		Split:         split,
-	}, nil
+	}
+	// BR-RPT-06: cashiers only see today's figures.
+	if !principal.HasRole(OrderAdmin) {
+		summary.Yesterday = SalesSnapshot{}
+		summary.Trend = []DayPoint{}
+		summary.TopItems = []TopItem{}
+		summary.Hours = []HourPoint{}
+		summary.Refunds = RefundTotals{}
+		summary.RecentRefunds = []RefundLine{}
+		summary.Split = []PaymentMethodPoint{}
+	}
+	return summary, nil
 }
 
 // periodTotals loads money totals and the order count for a period.
@@ -331,4 +350,402 @@ type SalesSummary struct {
 	Split         []PaymentMethodPoint
 	Refunds       RefundTotals
 	RecentRefunds []RefundLine
+}
+
+// Dashboard is the role-shaped landing view (FR-DASH).
+type Dashboard struct {
+	Role               string
+	Today              SalesSnapshot
+	OrderCounts        []StatusCount
+	LowStock           []db.ListLowStockInventoryRow
+	RefundsToday       RefundTotals
+	ExpensesToday      Money
+	RecentOrders       []db.Order
+	OpenOrders         int
+	QueueSize          int
+	OldestWaitingOrder *db.Order
+	Split              []PaymentMethodPoint
+}
+
+// StatusCount is one order-status bucket.
+type StatusCount struct {
+	Status string
+	Count  int
+}
+
+// SalesReport is a period sales report (FR-RPT-01).
+type SalesReport struct {
+	Currency          string
+	Timezone          string
+	Start             time.Time
+	End               time.Time
+	GrossSales        Money
+	Refunds           Money
+	NetSales          Money
+	Discounts         Money
+	OrderCount        int
+	AverageOrderValue Money
+	TopItems          []TopItem
+	Split             []PaymentMethodPoint
+	Trend             []DayPoint
+}
+
+// InventoryReport is a period inventory report (FR-RPT-02).
+type InventoryReport struct {
+	LowStock    []db.ListLowStockInventoryRow
+	Stock       []db.ListInventoryItemsRow
+	Movements   []db.StockMovement
+	Consumption []ConsumptionLine
+}
+
+// ConsumptionLine is the recipe consumption of one ingredient by one product.
+type ConsumptionLine struct {
+	ProductName       string
+	InventoryItemName string
+	Unit              string
+	Quantity          string
+}
+
+// FinancialReport is a period profit report (FR-RPT-03).
+type FinancialReport struct {
+	Currency      string
+	Start         time.Time
+	End           time.Time
+	Revenue       Money
+	Refunds       Money
+	NetSales      Money
+	Expenses      Money
+	PurchaseCosts Money
+	Profit        Money
+}
+
+// GetDashboard returns the role-shaped dashboard: admin sees everything,
+// cashier a limited operational view, barista the preparation view, and
+// customers have no dashboard (FR-DASH-01..04).
+func (s *reportService) GetDashboard(ctx context.Context) (Dashboard, error) {
+	principal, err := principalFor(ctx)
+	if err != nil {
+		return Dashboard{}, err
+	}
+	isAdmin := principal.HasRole(OrderAdmin)
+	isCashier := principal.HasRole(OrderCashier) && !isAdmin
+	isBarista := principal.HasRole(OrderBarista) && !isAdmin && !isCashier
+	if !isAdmin && !isCashier && !isBarista {
+		return Dashboard{}, ErrForbidden
+	}
+	_, _, _, start, end, err := s.shopDay(ctx)
+	if err != nil {
+		return Dashboard{}, err
+	}
+	dashboard := Dashboard{Role: "barista"}
+	if isAdmin {
+		dashboard.Role = "admin"
+	} else if isCashier {
+		dashboard.Role = "cashier"
+	}
+
+	// All roles get today's order counts (barista needs the queue mix).
+	countRows, err := s.repository.OrderCountsByStatus(ctx, start, end)
+	if err != nil {
+		return Dashboard{}, fmt.Errorf("order counts: %w", err)
+	}
+	for _, row := range countRows {
+		dashboard.OrderCounts = append(dashboard.OrderCounts, StatusCount{Status: row.Status, Count: int(row.Count)})
+	}
+
+	if isAdmin || isCashier {
+		totals, err := s.periodTotals(ctx, start, end)
+		if err != nil {
+			return Dashboard{}, err
+		}
+		dashboard.Today = snapshot(totals)
+		refundRow, err := s.repository.RefundTotals(ctx, start, end)
+		if err != nil {
+			return Dashboard{}, fmt.Errorf("refund totals: %w", err)
+		}
+		dashboard.RefundsToday, err = mapRefundTotals(refundRow)
+		if err != nil {
+			return Dashboard{}, err
+		}
+		open, err := s.repository.OpenOrderCount(ctx)
+		if err != nil {
+			return Dashboard{}, fmt.Errorf("open orders: %w", err)
+		}
+		dashboard.OpenOrders = int(open)
+		recent, err := s.repository.RecentOrders(ctx, 5)
+		if err != nil {
+			return Dashboard{}, fmt.Errorf("recent orders: %w", err)
+		}
+		dashboard.RecentOrders = recent
+		splitRows, err := s.repository.PaymentMethodTotals(ctx, start, end)
+		if err != nil {
+			return Dashboard{}, fmt.Errorf("payment totals: %w", err)
+		}
+		dashboard.Split, err = mapPaymentMethodPoints(splitRows)
+		if err != nil {
+			return Dashboard{}, err
+		}
+	}
+	if isAdmin {
+		low, err := s.inventory.ListLowStockInventory(ctx)
+		if err != nil {
+			return Dashboard{}, fmt.Errorf("low stock: %w", err)
+		}
+		dashboard.LowStock = low
+		expense, err := s.repository.ExpenseTotal(ctx, start, end)
+		if err != nil {
+			return Dashboard{}, fmt.Errorf("expense total: %w", err)
+		}
+		dashboard.ExpensesToday, err = utils.ParseMoney(expense)
+		if err != nil {
+			return Dashboard{}, err
+		}
+	}
+	if isAdmin || isBarista {
+		queue, err := s.repository.PreparationQueueCount(ctx)
+		if err != nil {
+			return Dashboard{}, fmt.Errorf("queue size: %w", err)
+		}
+		dashboard.QueueSize = int(queue)
+		oldest, err := s.repository.OldestWaitingOrder(ctx)
+		if err != nil {
+			if !errors.Is(err, repository.ErrNotFound) {
+				return Dashboard{}, fmt.Errorf("oldest waiting order: %w", err)
+			}
+		} else {
+			dashboard.OldestWaitingOrder = &oldest
+		}
+	}
+	return dashboard, nil
+}
+
+// SalesReport returns a period sales report. Admins may query any range;
+// cashiers are limited to today (BR-RPT-06).
+func (s *reportService) SalesReport(ctx context.Context, start, end time.Time) (SalesReport, error) {
+	principal, err := principalFor(ctx)
+	if err != nil {
+		return SalesReport{}, err
+	}
+	if err := requirePermission(principal, "report.sales.read"); err != nil {
+		return SalesReport{}, err
+	}
+	start, end, err = s.authorizeRange(ctx, principal, start, end)
+	if err != nil {
+		return SalesReport{}, err
+	}
+	return s.buildSalesReport(ctx, start, end)
+}
+
+func (s *reportService) buildSalesReport(ctx context.Context, start, end time.Time) (SalesReport, error) {
+	settings, err := s.repository.GetShopSettings(ctx)
+	if err != nil {
+		return SalesReport{}, fmt.Errorf("get shop settings: %w", err)
+	}
+	tzName := settings.Timezone
+	if _, err := time.LoadLocation(tzName); err != nil || tzName == "" {
+		tzName = "UTC"
+	}
+	totals, err := s.periodTotals(ctx, start, end)
+	if err != nil {
+		return SalesReport{}, err
+	}
+	discounts, err := s.repository.PeriodDiscounts(ctx, start, end)
+	if err != nil {
+		return SalesReport{}, fmt.Errorf("period discounts: %w", err)
+	}
+	discountMoney, err := utils.ParseMoney(discounts)
+	if err != nil {
+		return SalesReport{}, err
+	}
+	topRows, err := s.repository.TopItems(ctx, start, end, 10)
+	if err != nil {
+		return SalesReport{}, fmt.Errorf("top items: %w", err)
+	}
+	topItems, err := mapTopItems(topRows)
+	if err != nil {
+		return SalesReport{}, err
+	}
+	splitRows, err := s.repository.PaymentMethodTotals(ctx, start, end)
+	if err != nil {
+		return SalesReport{}, fmt.Errorf("payment method totals: %w", err)
+	}
+	split, err := mapPaymentMethodPoints(splitRows)
+	if err != nil {
+		return SalesReport{}, err
+	}
+	trendRows, err := s.repository.SalesTrendRange(ctx, start, end, tzName)
+	if err != nil {
+		return SalesReport{}, fmt.Errorf("sales trend: %w", err)
+	}
+	trend := make([]DayPoint, 0, len(trendRows))
+	for _, row := range trendRows {
+		net, err := utils.ParseMoney(row.NetSales)
+		if err != nil {
+			return SalesReport{}, err
+		}
+		trend = append(trend, DayPoint{Day: row.Day, NetSales: net, OrderCount: int(row.OrderCount)})
+	}
+	report := SalesReport{
+		Currency: settings.Currency, Timezone: tzName, Start: start, End: end,
+		GrossSales: totals.GrossSales, Refunds: totals.Refunds,
+		NetSales:  totals.GrossSales - totals.Refunds,
+		Discounts: discountMoney, OrderCount: totals.OrderCount,
+		AverageOrderValue: averageOrderValue(totals.GrossSales-totals.Refunds, totals.OrderCount),
+		TopItems:          topItems, Split: split, Trend: trend,
+	}
+	return report, nil
+}
+
+// InventoryReport is admin-only (BR-RPT-06).
+func (s *reportService) InventoryReport(ctx context.Context, start, end time.Time) (InventoryReport, error) {
+	principal, err := principalFor(ctx)
+	if err != nil {
+		return InventoryReport{}, err
+	}
+	if err := requirePermission(principal, "report.inventory.read"); err != nil {
+		return InventoryReport{}, err
+	}
+	if !end.After(start) {
+		return InventoryReport{}, fmt.Errorf("%w: end must be after start", ErrInvalidInput)
+	}
+	low, err := s.inventory.ListLowStockInventory(ctx)
+	if err != nil {
+		return InventoryReport{}, fmt.Errorf("low stock: %w", err)
+	}
+	stock, err := s.inventory.ListInventoryItems(ctx)
+	if err != nil {
+		return InventoryReport{}, fmt.Errorf("inventory items: %w", err)
+	}
+	movements, err := s.repository.StockMovementsInRange(ctx, start, end, 500)
+	if err != nil {
+		return InventoryReport{}, fmt.Errorf("stock movements: %w", err)
+	}
+	consumptionRows, err := s.repository.ProductConsumption(ctx, start, end)
+	if err != nil {
+		return InventoryReport{}, fmt.Errorf("product consumption: %w", err)
+	}
+	consumption := make([]ConsumptionLine, 0, len(consumptionRows))
+	for _, row := range consumptionRows {
+		consumption = append(consumption, ConsumptionLine{
+			ProductName: row.ProductName, InventoryItemName: row.InventoryItemName,
+			Unit: row.Unit, Quantity: row.Quantity,
+		})
+	}
+	return InventoryReport{LowStock: low, Stock: stock, Movements: movements, Consumption: consumption}, nil
+}
+
+// FinancialReport is admin-only (BR-RPT-06, BR-RPT-03).
+func (s *reportService) FinancialReport(ctx context.Context, start, end time.Time) (FinancialReport, error) {
+	principal, err := principalFor(ctx)
+	if err != nil {
+		return FinancialReport{}, err
+	}
+	if err := requirePermission(principal, "report.financial.read"); err != nil {
+		return FinancialReport{}, err
+	}
+	if !end.After(start) {
+		return FinancialReport{}, fmt.Errorf("%w: end must be after start", ErrInvalidInput)
+	}
+	settings, err := s.repository.GetShopSettings(ctx)
+	if err != nil {
+		return FinancialReport{}, fmt.Errorf("get shop settings: %w", err)
+	}
+	totals, err := s.periodTotals(ctx, start, end)
+	if err != nil {
+		return FinancialReport{}, err
+	}
+	expensesRaw, err := s.repository.ExpenseTotal(ctx, start, end)
+	if err != nil {
+		return FinancialReport{}, fmt.Errorf("expense total: %w", err)
+	}
+	expenses, err := utils.ParseMoney(expensesRaw)
+	if err != nil {
+		return FinancialReport{}, err
+	}
+	purchasesRaw, err := s.repository.PurchaseCostTotal(ctx, start, end)
+	if err != nil {
+		return FinancialReport{}, fmt.Errorf("purchase cost total: %w", err)
+	}
+	purchases, err := utils.ParseMoney(purchasesRaw)
+	if err != nil {
+		return FinancialReport{}, err
+	}
+	net := totals.GrossSales - totals.Refunds
+	profit, err := addMoney(net, -expenses, -purchases)
+	if err != nil {
+		return FinancialReport{}, err
+	}
+	return FinancialReport{
+		Currency: settings.Currency, Start: start, End: end,
+		Revenue: totals.GrossSales, Refunds: totals.Refunds, NetSales: net,
+		Expenses: expenses, PurchaseCosts: purchases, Profit: profit,
+	}, nil
+}
+
+// ExportSalesReportCSV renders the sales report as CSV (FR-RPT-05).
+func (s *reportService) ExportSalesReportCSV(ctx context.Context, start, end time.Time) (string, error) {
+	report, err := s.SalesReport(ctx, start, end)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	b.WriteString("metric,value\n")
+	writeCSVRow(&b, "currency", report.Currency)
+	writeCSVRow(&b, "start", report.Start.Format(time.RFC3339))
+	writeCSVRow(&b, "end", report.End.Format(time.RFC3339))
+	writeCSVRow(&b, "gross_sales", utils.FormatMoney(report.GrossSales))
+	writeCSVRow(&b, "refunds", utils.FormatMoney(report.Refunds))
+	writeCSVRow(&b, "net_sales", utils.FormatMoney(report.NetSales))
+	writeCSVRow(&b, "discounts", utils.FormatMoney(report.Discounts))
+	writeCSVRow(&b, "order_count", fmt.Sprintf("%d", report.OrderCount))
+	b.WriteString("\nday,net_sales,order_count\n")
+	for _, point := range report.Trend {
+		fmt.Fprintf(&b, "%s,%s,%d\n", point.Day, utils.FormatMoney(point.NetSales), point.OrderCount)
+	}
+	b.WriteString("\nproduct,quantity,revenue\n")
+	for _, item := range report.TopItems {
+		fmt.Fprintf(&b, "%q,%d,%s\n", item.ProductName, item.Quantity, utils.FormatMoney(item.Revenue))
+	}
+	return b.String(), nil
+}
+
+func writeCSVRow(b *strings.Builder, key, value string) {
+	fmt.Fprintf(b, "%s,%q\n", key, value)
+}
+
+// shopDay returns the shop timezone and today's [start, end) bounds.
+func (s *reportService) shopDay(ctx context.Context) (*time.Location, string, time.Time, time.Time, time.Time, error) {
+	settings, err := s.repository.GetShopSettings(ctx)
+	if err != nil {
+		return nil, "", time.Time{}, time.Time{}, time.Time{}, fmt.Errorf("get shop settings: %w", err)
+	}
+	tzName := settings.Timezone
+	loc, err := time.LoadLocation(tzName)
+	if err != nil || tzName == "" {
+		loc = time.UTC
+		tzName = "UTC"
+	}
+	now := nowFunc()
+	local := now.In(loc)
+	start := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, loc)
+	return loc, tzName, now, start, start.AddDate(0, 0, 1), nil
+}
+
+// authorizeRange clamps a requested reporting range: admins may query any
+// range, cashiers only today's (BR-RPT-06).
+func (s *reportService) authorizeRange(ctx context.Context, principal utils.Principal, start, end time.Time) (time.Time, time.Time, error) {
+	if !end.After(start) {
+		return time.Time{}, time.Time{}, fmt.Errorf("%w: end must be after start", ErrInvalidInput)
+	}
+	if principal.HasRole(OrderAdmin) {
+		return start, end, nil
+	}
+	_, _, _, todayStart, tomorrowStart, err := s.shopDay(ctx)
+	if err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	if start.Before(todayStart) || end.After(tomorrowStart) {
+		return time.Time{}, time.Time{}, fmt.Errorf("%w: cashiers can only report on today", ErrForbidden)
+	}
+	return start, end, nil
 }

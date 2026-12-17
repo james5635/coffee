@@ -65,7 +65,7 @@ func TestSeedIsIdempotent(t *testing.T) {
 	if got := count(t, conn, `SELECT count(*) FROM products WHERE sku IN ('DRINK-ESP', 'DRINK-CAP', 'DRINK-TEA', 'FOOD-CRO')`); got != 4 {
 		t.Errorf("seeded products = %d, want 4", got)
 	}
-	if got := count(t, conn, `SELECT count(*) FROM users WHERE email IN ('owner@coffee.local', 'manager@coffee.local', 'cashier@coffee.local', 'barista@coffee.local', 'customer@coffee.local')`); got != 5 {
-		t.Errorf("seeded users = %d, want 5", got)
+	if got := count(t, conn, `SELECT count(*) FROM users WHERE email IN ('admin@coffee.local', 'cashier@coffee.local', 'barista@coffee.local', 'customer@coffee.local')`); got != 4 {
+		t.Errorf("seeded users = %d, want 4", got)
 	}
 }

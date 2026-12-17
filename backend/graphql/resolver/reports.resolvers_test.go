@@ -53,7 +53,7 @@ func TestSalesSummaryResolverMapsPayload(t *testing.T) {
 				{Hour: 14, OrderCount: 7},
 			},
 			Split: []service.PaymentMethodPoint{
-				{Method: service.PaymentCard, Count: 4, Amount: service.Money(5000)},
+				{Method: service.PaymentCash, Count: 4, Amount: service.Money(5000)},
 			},
 			Refunds: service.RefundTotals{
 				Count: 2,
@@ -106,8 +106,8 @@ func TestSalesSummaryResolverMapsPayload(t *testing.T) {
 	if len(payload.Hours) != 1 || payload.Hours[0].Hour != 14 || payload.Hours[0].OrderCount != 7 {
 		t.Errorf("Hours = %+v, want hour 14 count 7", payload.Hours)
 	}
-	if len(payload.Split) != 1 || payload.Split[0].Method != "CARD" || payload.Split[0].Count != 4 || payload.Split[0].Amount != "50.00" {
-		t.Errorf("Split = %+v, want CARD x4 amount 50.00", payload.Split)
+	if len(payload.Split) != 1 || payload.Split[0].Method != "CASH" || payload.Split[0].Count != 4 || payload.Split[0].Amount != "50.00" {
+		t.Errorf("Split = %+v, want CASH x4 amount 50.00", payload.Split)
 	}
 	if payload.Refunds.Count != 2 || payload.Refunds.Total != "9.50" {
 		t.Errorf("Refunds = %+v, want count 2 total 9.50", payload.Refunds)
@@ -136,4 +136,24 @@ func TestSalesSummaryResolverPropagatesForbidden(t *testing.T) {
 	if code != "FORBIDDEN" {
 		t.Errorf("extensions.code = %q, want %q", code, "FORBIDDEN")
 	}
+}
+
+func (f *fakeReportsService) GetDashboard(ctx context.Context) (service.Dashboard, error) {
+	return service.Dashboard{}, f.err
+}
+
+func (f *fakeReportsService) SalesReport(ctx context.Context, start, end time.Time) (service.SalesReport, error) {
+	return service.SalesReport{}, f.err
+}
+
+func (f *fakeReportsService) InventoryReport(ctx context.Context, start, end time.Time) (service.InventoryReport, error) {
+	return service.InventoryReport{}, f.err
+}
+
+func (f *fakeReportsService) FinancialReport(ctx context.Context, start, end time.Time) (service.FinancialReport, error) {
+	return service.FinancialReport{}, f.err
+}
+
+func (f *fakeReportsService) ExportSalesReportCSV(ctx context.Context, start, end time.Time) (string, error) {
+	return "", f.err
 }

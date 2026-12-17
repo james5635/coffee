@@ -1,0 +1,113 @@
+# --- Purchasing domain (BR-PUR) ---
+
+enum PurchaseOrderStatus {
+  DRAFT
+  ORDERED
+  RECEIVED
+  CANCELLED
+}
+
+type PurchaseOrder {
+  id: ID!
+  supplierId: ID!
+  supplierName: String!
+  status: PurchaseOrderStatus!
+  notes: String!
+  orderedAt: Time
+  receivedAt: Time
+  cancelledAt: Time
+  createdBy: ID
+  createdAt: Time!
+  updatedAt: Time!
+  lines: [PurchaseOrderLine!]!
+}
+
+type PurchaseOrderLine {
+  id: ID!
+  inventoryItemId: ID!
+  ingredientName: String!
+  quantity: Decimal!
+  receivedQuantity: Decimal!
+  unitCost: Decimal!
+}
+
+input CreatePurchaseOrderInput {
+  supplierId: ID!
+  notes: String
+}
+
+type CreatePurchaseOrderPayload {
+  purchaseOrder: PurchaseOrder!
+}
+
+input UpdatePurchaseOrderInput {
+  id: ID!
+  supplierId: ID
+  notes: String
+}
+
+type UpdatePurchaseOrderPayload {
+  purchaseOrder: PurchaseOrder!
+}
+
+input CreatePurchaseOrderLineInput {
+  purchaseOrderId: ID!
+  inventoryItemId: ID!
+  quantity: Decimal!
+  unitCost: Decimal!
+}
+
+type CreatePurchaseOrderLinePayload {
+  purchaseOrderLine: PurchaseOrderLine!
+}
+
+input UpdatePurchaseOrderLineInput {
+  id: ID!
+  purchaseOrderId: ID!
+  quantity: Decimal
+  unitCost: Decimal
+}
+
+type UpdatePurchaseOrderLinePayload {
+  purchaseOrderLine: PurchaseOrderLine!
+}
+
+input DeletePurchaseOrderLineInput {
+  id: ID!
+  purchaseOrderId: ID!
+}
+
+type DeletePurchaseOrderLinePayload {
+  id: ID!
+  purchaseOrderId: ID!
+}
+
+input PurchaseOrderLineReceiptInput {
+  lineId: ID!
+  receivedQuantity: Decimal!
+}
+
+input ReceivePurchaseOrderInput {
+  id: ID!
+  lineReceipts: [PurchaseOrderLineReceiptInput!]!
+}
+
+type ReceivePurchaseOrderPayload {
+  purchaseOrder: PurchaseOrder!
+}
+
+extend type Query {
+  purchaseOrders: [PurchaseOrder!]!
+  purchaseOrder(id: ID!): PurchaseOrder!
+}
+
+extend type Mutation {
+  createPurchaseOrder(input: CreatePurchaseOrderInput!): CreatePurchaseOrderPayload!
+  updatePurchaseOrder(input: UpdatePurchaseOrderInput!): UpdatePurchaseOrderPayload!
+  orderPurchaseOrder(id: ID!): PurchaseOrder!
+  cancelPurchaseOrder(id: ID!): PurchaseOrder!
+  createPurchaseOrderLine(input: CreatePurchaseOrderLineInput!): CreatePurchaseOrderLinePayload!
+  updatePurchaseOrderLine(input: UpdatePurchaseOrderLineInput!): UpdatePurchaseOrderLinePayload!
+  deletePurchaseOrderLine(input: DeletePurchaseOrderLineInput!): DeletePurchaseOrderLinePayload!
+  receivePurchaseOrder(input: ReceivePurchaseOrderInput!): ReceivePurchaseOrderPayload!
+}

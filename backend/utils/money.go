@@ -47,6 +47,13 @@ func ParseTaxRate(value string) (TaxRate, error) {
 	return TaxRate(parsed.Int64()), nil
 }
 
+// FormatTaxRate renders the five-decimal rate scale as a decimal string.
+func FormatTaxRate(rate TaxRate) string {
+	whole := int64(rate) / 100000
+	fraction := int64(rate) % 100000
+	return fmt.Sprintf("%d.%05d", whole, fraction)
+}
+
 func parseScaled(value string, precision int) (*big.Int, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {

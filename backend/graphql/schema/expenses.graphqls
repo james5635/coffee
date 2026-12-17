@@ -1,0 +1,37 @@
+# --- Expenses domain (BR-EXP-01..03) ---
+
+type Expense {
+  id: ID!
+  date: String!
+  category: String!
+  amount: Decimal!
+  description: String!
+  createdBy: ID
+  createdAt: Time!
+  updatedAt: Time!
+}
+
+input CreateExpenseInput {
+  date: String!
+  category: String!
+  amount: Decimal!
+  description: String!
+}
+
+input UpdateExpenseInput {
+  date: String
+  category: String
+  amount: Decimal
+  description: String
+}
+
+extend type Query {
+  expenses(category: String, startDate: String, endDate: String, pageSize: Int, pageOffset: Int): [Expense!]!
+  expense(id: ID!): Expense!
+}
+
+extend type Mutation {
+  createExpense(input: CreateExpenseInput!): Expense!
+  updateExpense(id: ID!, input: UpdateExpenseInput!): Expense!
+  deleteExpense(id: ID!): Boolean!
+}

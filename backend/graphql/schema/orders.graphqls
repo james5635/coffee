@@ -8,9 +8,17 @@ enum OrderStatus {
 }
 
 enum OrderType {
+  WALK_IN
   TAKEAWAY
   DINE_IN
-  DELIVERY
+}
+
+type OrderStatusEntry {
+  id: ID!
+  fromStatus: OrderStatus
+  toStatus: OrderStatus!
+  reason: String!
+  createdAt: Time!
 }
 
 type Order {
@@ -23,6 +31,8 @@ type Order {
   notes: String!
   subtotal: Decimal!
   discountAmount: Decimal!
+  promotionCode: String
+  promotionDiscount: Decimal!
   taxAmount: Decimal!
   total: Decimal!
   currency: String!
@@ -31,6 +41,7 @@ type Order {
   completedAt: Time
   items: [OrderItem!]!
   payments: [Payment!]!
+  statusHistory: [OrderStatusEntry!]!
 }
 
 type OrderItem {
@@ -53,9 +64,11 @@ type OrderItemModifier {
 
 input PlaceOrderInput {
   orderType: OrderType!
+  customerId: ID
   customerName: String
   customerEmail: String
   notes: String
+  promotionCode: String
   items: [PlaceOrderItemInput!]!
 }
 
@@ -66,12 +79,43 @@ input PlaceOrderItemInput {
   specialInstructions: String
 }
 
+type ReceiptPayment {
+  id: ID!
+  kind: PaymentKind!
+  method: PaymentMethod!
+  amount: Decimal!
+  externalReference: String
+  cashierName: String
+  createdAt: Time!
+}
+
+type Receipt {
+  orderNumber: ID!
+  shopName: String!
+  currency: String!
+  createdAt: Time!
+  items: [OrderItem!]!
+  subtotal: Decimal!
+  discount: Decimal!
+  promotionCode: String
+  tax: Decimal!
+  total: Decimal!
+  payments: [ReceiptPayment!]!
+  footer: String!
+}
+
 extend type Query {
   order(id: ID!): Order!
+  orders(status: OrderStatus, pageSize: Int, pageOffset: Int): [Order!]!
+  myOrders(pageSize: Int, pageOffset: Int): [Order!]!
   preparationQueue: [Order!]!
+  receipt(orderId: ID!): Receipt!
 }
 
 extend type Mutation {
   placeOrder(input: PlaceOrderInput!): Order!
   advanceOrderStatus(orderId: ID!, status: OrderStatus!): Order!
+  applyOrderPromotion(orderId: ID!, code: String!): Order!
+  applyManualDiscount(orderId: ID!, amount: Decimal!, reason: String!): Order!
+  completeOrder(orderId: ID!, forceReason: String): Order!
 }

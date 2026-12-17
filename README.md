@@ -30,8 +30,7 @@ Created by `task seed`. Every account uses the password **`password123`**.
 
 | Email | Role |
 | --- | --- |
-| `owner@coffee.local` | Owner/Admin |
-| `manager@coffee.local` | Manager |
+| `admin@coffee.local` | Admin |
 | `cashier@coffee.local` | Cashier |
 | `barista@coffee.local` | Barista |
 | `customer@coffee.local` | Customer |

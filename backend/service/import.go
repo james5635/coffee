@@ -62,7 +62,7 @@ func (s *orderService) ImportReportDemo(ctx context.Context) error {
 	if err := requirePermission(principal, "report.sales.read"); err != nil {
 		return err
 	}
-	if !principal.HasRole("owner_admin") && !principal.HasRole("admin") {
+	if !principal.HasRole("admin") {
 		return ErrForbidden
 	}
 
@@ -102,7 +102,7 @@ func buildReportPlan(now time.Time, products []db.ListProductsOrderedRow) (repor
 		18*time.Hour + 10*time.Minute,
 	}
 	offsets := []int{0, 7, 13}
-	orderTypes := []string{"takeaway", "dine_in", "delivery"}
+	orderTypes := []string{"takeaway", "dine_in", "walk_in"}
 
 	orders := make([]demoOrder, 0, demoDays*len(slotTimes))
 	for day := 0; day < demoDays; day++ {

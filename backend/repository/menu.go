@@ -57,7 +57,7 @@ func (p *Postgres) GetCategoryByName(ctx context.Context, name string) (db.Categ
 	return row, nil
 }
 
-func (p *Postgres) CreateProduct(ctx context.Context, params db.CreateProductParams) (db.CreateProductRow, error) {
+func (p *Postgres) CreateProduct(ctx context.Context, params db.CreateProductParams) (db.Product, error) {
 	return p.queries.CreateProduct(ctx, params)
 }
 
@@ -66,7 +66,18 @@ func (p *Postgres) GetProductBySku(ctx context.Context, sku string) (db.Product,
 	if err != nil {
 		return db.Product{}, mapQueryError(err)
 	}
-	return row, nil
+	return db.Product{
+		ID:          row.ID,
+		CategoryID:  row.CategoryID,
+		Name:        row.Name,
+		Description: row.Description,
+		Price:       row.Price,
+		Sku:         row.Sku,
+		IsAvailable: row.IsAvailable,
+		CreatedAt:   row.CreatedAt,
+		UpdatedAt:   row.UpdatedAt,
+		ImageUrl:    row.ImageUrl,
+	}, nil
 }
 
 func (p *Postgres) GetModifierGroupByName(ctx context.Context, name string) (db.ModifierGroup, error) {
@@ -91,4 +102,130 @@ func (p *Postgres) AttachModifierGroup(ctx context.Context, params db.AttachModi
 
 func (p *Postgres) SetProductImage(ctx context.Context, params db.SetProductImageParams) error {
 	return p.queries.SetProductImage(ctx, params)
+}
+
+func (p *Postgres) GetProductByID(ctx context.Context, productID int64) (db.Product, error) {
+	row, err := p.queries.GetProductByID(ctx, productID)
+	if err != nil {
+		return db.Product{}, mapQueryError(err)
+	}
+	return db.Product{
+		ID:          row.ID,
+		CategoryID:  row.CategoryID,
+		Name:        row.Name,
+		Description: row.Description,
+		Price:       row.Price,
+		Sku:         row.Sku,
+		IsAvailable: row.IsAvailable,
+		ImageUrl:    row.ImageUrl,
+		IsArchived:  row.IsArchived,
+		CreatedAt:   row.CreatedAt,
+		UpdatedAt:   row.UpdatedAt,
+	}, nil
+}
+
+func (p *Postgres) UpdateCategory(ctx context.Context, params db.UpdateCategoryParams) (db.Category, error) {
+	row, err := p.queries.UpdateCategory(ctx, params)
+	if err != nil {
+		return db.Category{}, mapQueryError(err)
+	}
+	return row, nil
+}
+
+func (p *Postgres) UpdateProduct(ctx context.Context, params db.UpdateProductParams) (db.Product, error) {
+	row, err := p.queries.UpdateProduct(ctx, params)
+	if err != nil {
+		return db.Product{}, mapQueryError(err)
+	}
+	return row, nil
+}
+
+func (p *Postgres) ArchiveProduct(ctx context.Context, productID int64) error {
+	rowsAffected, err := p.queries.ArchiveProduct(ctx, productID)
+	if err != nil {
+		return mapQueryError(err)
+	}
+	if rowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (p *Postgres) RestoreProduct(ctx context.Context, productID int64) error {
+	rowsAffected, err := p.queries.RestoreProduct(ctx, productID)
+	if err != nil {
+		return mapQueryError(err)
+	}
+	if rowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (p *Postgres) UpdateModifierGroup(ctx context.Context, params db.UpdateModifierGroupParams) (db.ModifierGroup, error) {
+	row, err := p.queries.UpdateModifierGroup(ctx, params)
+	if err != nil {
+		return db.ModifierGroup{}, mapQueryError(err)
+	}
+	return row, nil
+}
+
+func (p *Postgres) UpdateModifier(ctx context.Context, params db.UpdateModifierParams) (db.Modifier, error) {
+	row, err := p.queries.UpdateModifier(ctx, params)
+	if err != nil {
+		return db.Modifier{}, mapQueryError(err)
+	}
+	return row, nil
+}
+
+func (p *Postgres) DetachModifierGroup(ctx context.Context, params db.DetachModifierGroupParams) error {
+	return p.queries.DetachModifierGroup(ctx, params)
+}
+
+func (p *Postgres) ListAllCategories(ctx context.Context) ([]db.Category, error) {
+	return p.queries.ListAllCategories(ctx)
+}
+
+func (p *Postgres) ArchiveCategory(ctx context.Context, id int64) error {
+	rows, err := p.queries.ArchiveCategory(ctx, id)
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (p *Postgres) RestoreCategory(ctx context.Context, id int64) error {
+	rows, err := p.queries.RestoreCategory(ctx, id)
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (p *Postgres) ListStaffProducts(ctx context.Context) ([]db.Product, error) {
+	return p.queries.ListStaffProducts(ctx)
+}
+
+// SettingsRepository implementation.
+
+func (p *Postgres) GetShopSettings(ctx context.Context) (db.ShopSetting, error) {
+	row, err := p.queries.GetShopSettings(ctx)
+	if err != nil {
+		return db.ShopSetting{}, mapQueryError(err)
+	}
+	return row, nil
+}
+
+func (p *Postgres) UpdateShopSettings(ctx context.Context, params db.UpdateShopSettingsParams) (db.ShopSetting, error) {
+	return p.queries.UpdateShopSettings(ctx, params)
+}
+
+func (p *Postgres) EnsureShopSettings(ctx context.Context, params db.EnsureShopSettingsParams) error {
+	return p.queries.EnsureShopSettings(ctx, params)
 }

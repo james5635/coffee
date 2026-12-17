@@ -12,12 +12,58 @@ type Viewer {
   roles: [String!]!
 }
 
+# --- User administration (FR-USR, FR-ROLE) ---
+
+type User {
+  id: ID!
+  email: String!
+  displayName: String!
+  phone: String
+  position: String!
+  hireDate: String
+  isActive: Boolean!
+  role: String!
+  createdAt: Time!
+}
+
+type Role {
+  name: String!
+  description: String!
+  permissions: [String!]!
+}
+
+input RegisterCustomerInput {
+  email: String!
+  password: String!
+  displayName: String!
+}
+
+input UpdateProfileInput {
+  displayName: String
+  phone: String
+}
+
+input CreateStaffUserInput {
+  email: String!
+  password: String!
+  displayName: String!
+  role: String!
+}
+
 extend type Query {
   me: Viewer!
+  users(q: String, pageSize: Int, pageOffset: Int): [User!]!
+  roles: [Role!]!
 }
 
 extend type Mutation {
   login(email: String!, password: String!): AuthPayload!
   refreshToken: AuthPayload!
   logout: Boolean!
+  registerCustomer(input: RegisterCustomerInput!): Viewer!
+  updateProfile(input: UpdateProfileInput!): Viewer!
+  updatePassword(currentPassword: String!, newPassword: String!): Boolean!
+  createStaffUser(input: CreateStaffUserInput!): Viewer!
+  setUserRole(userId: ID!, role: String!): User!
+  setUserActive(userId: ID!, isActive: Boolean!): User!
 }

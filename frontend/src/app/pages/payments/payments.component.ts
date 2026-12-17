@@ -222,9 +222,7 @@ export class PaymentsComponent {
 
   protected readonly paymentMethods = [
     { value: PaymentMethod.Cash, label: 'Cash' },
-    { value: PaymentMethod.Card, label: 'Card' },
-    { value: PaymentMethod.Online, label: 'Online' },
-    { value: PaymentMethod.Other, label: 'Other' },
+    { value: PaymentMethod.Qr, label: 'QR' },
   ];
 
   protected readonly lookupSubmitting = signal(false);

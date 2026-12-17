@@ -71,12 +71,8 @@ export function paymentMethodLabel(method: PaymentMethod): string {
   switch (method) {
     case PaymentMethod.Cash:
       return 'Cash';
-    case PaymentMethod.Card:
-      return 'Card';
-    case PaymentMethod.Online:
-      return 'Online';
-    case PaymentMethod.Other:
-      return 'Other';
+    case PaymentMethod.Qr:
+      return 'QR';
     default:
       return method;
   }

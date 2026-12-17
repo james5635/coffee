@@ -3,6 +3,8 @@ type Category {
   name: String!
   description: String!
   sortOrder: Int!
+  isActive: Boolean!
+  isArchived: Boolean!
 }
 
 type Product {
@@ -13,6 +15,8 @@ type Product {
   price: Decimal!
   sku: String
   imageUrl: String!
+  isAvailable: Boolean!
+  isArchived: Boolean!
   modifierGroups: [ModifierGroup!]!
 }
 
@@ -33,7 +37,181 @@ type Modifier {
   sortOrder: Int!
 }
 
+# --- Admin payloads ---
+
+type CreateCategoryPayload {
+  category: Category!
+}
+
+input CreateCategoryInput {
+  name: String!
+  description: String
+  sortOrder: Int
+}
+
+type UpdateCategoryPayload {
+  category: Category!
+}
+
+input UpdateCategoryInput {
+  id: ID!
+  name: String!
+  description: String!
+  sortOrder: Int!
+  isActive: Boolean!
+}
+
+type CreateProductPayload {
+  product: Product!
+}
+
+input CreateProductInput {
+  categoryId: ID
+  name: String!
+  description: String
+  price: Decimal!
+  sku: String
+}
+
+type UpdateProductPayload {
+  product: Product!
+}
+
+input UpdateProductInput {
+  id: ID!
+  categoryId: ID
+  name: String!
+  description: String!
+  price: Decimal!
+  sku: String!
+  isAvailable: Boolean!
+}
+
+input ArchiveProductInput {
+  id: ID!
+}
+
+type ArchiveProductPayload {
+  product: Product!
+}
+
+input RestoreProductInput {
+  id: ID!
+}
+
+type RestoreProductPayload {
+  product: Product!
+}
+
+type CreateModifierGroupPayload {
+  modifierGroup: ModifierGroup!
+}
+
+input CreateModifierGroupInput {
+  name: String!
+  minSelections: Int
+  maxSelections: Int
+  isRequired: Boolean
+}
+
+type UpdateModifierGroupPayload {
+  modifierGroup: ModifierGroup!
+}
+
+input UpdateModifierGroupInput {
+  id: ID!
+  name: String!
+  minSelections: Int!
+  maxSelections: Int!
+  isRequired: Boolean!
+}
+
+type CreateModifierPayload {
+  modifier: Modifier!
+}
+
+input CreateModifierInput {
+  groupId: ID!
+  name: String!
+  priceDelta: Decimal!
+  sortOrder: Int
+}
+
+type UpdateModifierPayload {
+  modifier: Modifier!
+}
+
+input UpdateModifierInput {
+  id: ID!
+  name: String!
+  priceDelta: Decimal!
+  sortOrder: Int!
+}
+
+type AttachModifierGroupPayload {
+  product: Product!
+}
+
+input AttachModifierGroupInput {
+  productId: ID!
+  groupId: ID!
+  sortOrder: Int
+}
+
+type DetachModifierGroupPayload {
+  product: Product!
+}
+
+input DetachModifierGroupInput {
+  productId: ID!
+  groupId: ID!
+}
+
+type SetProductImagePayload {
+  product: Product!
+}
+
+input SetProductImageInput {
+  productId: ID!
+  imageUrl: String!
+}
+
+type ArchiveCategoryPayload {
+  category: Category!
+}
+
+input ArchiveCategoryInput {
+  id: ID!
+}
+
+type RestoreCategoryPayload {
+  category: Category!
+}
+
+input RestoreCategoryInput {
+  id: ID!
+}
+
 extend type Query {
-  categories: [Category!]!
-  products(categoryId: ID): [Product!]!
+  categories(includeInactive: Boolean): [Category!]!
+  products(categoryId: ID, includeUnavailable: Boolean): [Product!]!
+}
+
+extend type Mutation {
+  createCategory(input: CreateCategoryInput!): CreateCategoryPayload!
+  updateCategory(input: UpdateCategoryInput!): UpdateCategoryPayload!
+  createProduct(input: CreateProductInput!): CreateProductPayload!
+  updateProduct(input: UpdateProductInput!): UpdateProductPayload!
+  archiveProduct(input: ArchiveProductInput!): ArchiveProductPayload!
+  restoreProduct(input: RestoreProductInput!): RestoreProductPayload!
+  createModifierGroup(input: CreateModifierGroupInput!): CreateModifierGroupPayload!
+  updateModifierGroup(input: UpdateModifierGroupInput!): UpdateModifierGroupPayload!
+  createModifier(input: CreateModifierInput!): CreateModifierPayload!
+  updateModifier(input: UpdateModifierInput!): UpdateModifierPayload!
+  attachModifierGroup(input: AttachModifierGroupInput!): AttachModifierGroupPayload!
+  detachModifierGroup(input: DetachModifierGroupInput!): DetachModifierGroupPayload!
+  setProductImage(input: SetProductImageInput!): SetProductImagePayload!
+  archiveCategory(input: ArchiveCategoryInput!): ArchiveCategoryPayload!
+  restoreCategory(input: RestoreCategoryInput!): RestoreCategoryPayload!
+  uploadProductImage(productId: ID!, file: Upload!): Product!
 }

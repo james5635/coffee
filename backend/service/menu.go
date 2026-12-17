@@ -22,18 +22,74 @@ type CreateProductInput struct {
 
 type menuService struct {
 	repository repository.MenuRepository
+	audit      repository.AuditRepository
 }
 
-func NewMenuService(repo repository.MenuRepository) MenuService {
-	return &menuService{repository: repo}
+func NewMenuService(repo repository.MenuRepository, audit repository.AuditRepository) MenuService {
+	return &menuService{repository: repo, audit: audit}
 }
 
-func (s *menuService) Categories(ctx context.Context) ([]db.Category, error) {
+// auditChange records a privileged catalog change (BR-AUD-01).
+func (s *menuService) auditChange(ctx context.Context, action, entity string, entityID int64, before, after string) error {
+	if s.audit == nil {
+		return nil
+	}
+	principal, err := principalFor(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = s.audit.CreateAuditLog(ctx, db.CreateAuditLogParams{
+		ActorID: auditActorID(principal.UserID), Action: action, Entity: entity,
+		EntityID: nullInt64(&entityID), BeforeSummary: before, AfterSummary: after,
+	})
+	return err
+}
+
+func productSummary(p db.Product) string {
+	return fmt.Sprintf("name=%s price=%s sku=%s available=%v archived=%v", p.Name, p.Price, p.Sku.String, p.IsAvailable, p.IsArchived)
+}
+
+func categorySummary(c db.Category) string {
+	return fmt.Sprintf("name=%s active=%v archived=%v", c.Name, c.IsActive, c.IsArchived)
+}
+
+func (s *menuService) Categories(ctx context.Context, includeInactive bool) ([]db.Category, error) {
+	if includeInactive {
+		if err := s.requireManage(ctx); err != nil {
+			return nil, err
+		}
+		return s.repository.ListAllCategories(ctx)
+	}
 	return s.repository.ListCategories(ctx)
 }
 
-func (s *menuService) Products(ctx context.Context, categoryID *int64) ([]ProductView, error) {
-	products, err := s.repository.ListProducts(ctx, categoryID)
+func (s *menuService) Products(ctx context.Context, categoryID *int64, includeUnavailable bool) ([]ProductView, error) {
+	var products []db.Product
+	var err error
+	if includeUnavailable {
+		principal, principalErr := principalFor(ctx)
+		if principalErr != nil {
+			return nil, principalErr
+		}
+		if err := requirePermission(principal, "product.read"); err != nil {
+			return nil, err
+		}
+		if !isStaff(principal) {
+			return nil, ErrForbidden
+		}
+		products, err = s.repository.ListStaffProducts(ctx)
+		if categoryID != nil {
+			filtered := make([]db.Product, 0, len(products))
+			for _, product := range products {
+				if product.CategoryID.Valid && product.CategoryID.Int64 == *categoryID {
+					filtered = append(filtered, product)
+				}
+			}
+			products = filtered
+		}
+	} else {
+		products, err = s.repository.ListProducts(ctx, categoryID)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -115,29 +171,36 @@ func (s *menuService) CategoryByName(ctx context.Context, name string) (db.Categ
 }
 
 // CreateProduct adds a product. Duplicate SKUs are rejected with ErrConflict.
-func (s *menuService) CreateProduct(ctx context.Context, input CreateProductInput) (db.CreateProductRow, error) {
+func (s *menuService) CreateProduct(ctx context.Context, input CreateProductInput) (db.Product, error) {
 	if err := s.requireManage(ctx); err != nil {
-		return db.CreateProductRow{}, err
+		return db.Product{}, err
 	}
 	name := strings.TrimSpace(input.Name)
 	sku := strings.TrimSpace(input.SKU)
 	if name == "" || sku == "" {
-		return db.CreateProductRow{}, fmt.Errorf("%w: product name and SKU are required", ErrInvalidInput)
+		return db.Product{}, fmt.Errorf("%w: product name and SKU are required", ErrInvalidInput)
 	}
-	if _, err := utils.ParseMoney(input.Price); err != nil {
-		return db.CreateProductRow{}, fmt.Errorf("%w: invalid product price", ErrInvalidInput)
+	price, err := utils.ParseMoney(input.Price)
+	if err != nil {
+		return db.Product{}, fmt.Errorf("%w: invalid product price", ErrInvalidInput)
+	}
+	if price < 0 {
+		return db.Product{}, fmt.Errorf("%w: product price must be non-negative", ErrInvalidInput)
 	}
 	if _, err := s.repository.GetProductBySku(ctx, sku); err == nil {
-		return db.CreateProductRow{}, ErrConflict
+		return db.Product{}, ErrConflict
 	} else if !errors.Is(err, repository.ErrNotFound) {
-		return db.CreateProductRow{}, fmt.Errorf("check product: %w", err)
+		return db.Product{}, fmt.Errorf("check product: %w", err)
 	}
 	product, err := s.repository.CreateProduct(ctx, db.CreateProductParams{
 		CategoryID: nullInt64(input.CategoryID), Name: name, Description: input.Description,
 		Price: input.Price, Sku: nullString(&sku),
 	})
 	if err != nil {
-		return db.CreateProductRow{}, fmt.Errorf("create product: %w", err)
+		return db.Product{}, fmt.Errorf("create product: %w", err)
+	}
+	if err := s.auditChange(ctx, "create", "product", product.ID, "", productSummary(product)); err != nil {
+		return db.Product{}, err
 	}
 	return product, nil
 }
@@ -189,11 +252,15 @@ func (s *menuService) AddModifier(ctx context.Context, groupID int64, name, pric
 	if groupID < 1 || name == "" {
 		return db.Modifier{}, fmt.Errorf("%w: modifier group and name are required", ErrInvalidInput)
 	}
-	if _, err := utils.ParseMoney(priceDelta); err != nil {
+	parsed, err := utils.ParseMoney(priceDelta)
+	if err != nil {
 		return db.Modifier{}, fmt.Errorf("%w: invalid price delta", ErrInvalidInput)
 	}
+	if parsed < 0 {
+		return db.Modifier{}, fmt.Errorf("%w: price delta must be non-negative", ErrInvalidInput)
+	}
 	modifier, err := s.repository.CreateModifier(ctx, db.CreateModifierParams{
-		GroupID: groupID, Name: name, PriceDelta: priceDelta, SortOrder: sortOrder,
+		GroupID: groupID, Name: name, PriceDelta: utils.FormatMoney(parsed), SortOrder: sortOrder,
 	})
 	if err != nil {
 		return db.Modifier{}, fmt.Errorf("create modifier: %w", err)
@@ -222,7 +289,283 @@ func (s *menuService) SetProductImage(ctx context.Context, productID int64, imag
 	if productID < 1 || strings.TrimSpace(imageURL) == "" {
 		return fmt.Errorf("%w: product and image URL are required", ErrInvalidInput)
 	}
-	return s.repository.SetProductImage(ctx, db.SetProductImageParams{ID: productID, ImageUrl: imageURL})
+	if err := s.repository.SetProductImage(ctx, db.SetProductImageParams{ID: productID, ImageUrl: imageURL}); err != nil {
+		return fmt.Errorf("set product image: %w", serviceRepositoryError(err))
+	}
+	return nil
+}
+
+// UpdateCategory updates a category. Duplicate names (owned by another
+// category) are rejected with ErrConflict.
+func (s *menuService) UpdateCategory(ctx context.Context, id int64, name, description string, sortOrder int32, isActive bool) (db.Category, error) {
+	if err := s.requireManage(ctx); err != nil {
+		return db.Category{}, err
+	}
+	if id < 1 {
+		return db.Category{}, fmt.Errorf("%w: category is required", ErrInvalidInput)
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return db.Category{}, fmt.Errorf("%w: category name is required", ErrInvalidInput)
+	}
+	if existing, err := s.repository.GetCategoryByName(ctx, name); err == nil {
+		if existing.ID != id {
+			return db.Category{}, ErrConflict
+		}
+	} else if !errors.Is(err, repository.ErrNotFound) {
+		return db.Category{}, fmt.Errorf("check category: %w", err)
+	}
+	category, err := s.repository.UpdateCategory(ctx, db.UpdateCategoryParams{
+		ID: id, Name: name, Description: description, SortOrder: sortOrder, IsActive: isActive,
+	})
+	if err != nil {
+		return db.Category{}, fmt.Errorf("update category: %w", serviceRepositoryError(err))
+	}
+	return category, nil
+}
+
+// UpdateProduct updates a product. Duplicate SKUs (owned by another product)
+// are rejected with ErrConflict. Price must be a non-negative decimal with at
+// most two places (BR-CAT-01).
+func (s *menuService) UpdateProduct(ctx context.Context, id int64, input UpdateProductInput) (db.Product, error) {
+	if err := s.requireManage(ctx); err != nil {
+		return db.Product{}, err
+	}
+	if id < 1 {
+		return db.Product{}, fmt.Errorf("%w: product is required", ErrInvalidInput)
+	}
+	name := strings.TrimSpace(input.Name)
+	if name == "" {
+		return db.Product{}, fmt.Errorf("%w: product name is required", ErrInvalidInput)
+	}
+	sku := strings.TrimSpace(input.SKU)
+	if sku == "" {
+		return db.Product{}, fmt.Errorf("%w: product SKU is required", ErrInvalidInput)
+	}
+	price, err := utils.ParseMoney(input.Price)
+	if err != nil {
+		return db.Product{}, fmt.Errorf("%w: invalid product price", ErrInvalidInput)
+	}
+	if price < 0 {
+		return db.Product{}, fmt.Errorf("%w: product price must be non-negative", ErrInvalidInput)
+	}
+	if existing, err := s.repository.GetProductBySku(ctx, sku); err == nil {
+		if existing.ID != id {
+			return db.Product{}, ErrConflict
+		}
+	} else if !errors.Is(err, repository.ErrNotFound) {
+		return db.Product{}, fmt.Errorf("check product: %w", err)
+	}
+	before, err := s.repository.GetProductByID(ctx, id)
+	if err != nil {
+		return db.Product{}, fmt.Errorf("get product: %w", serviceRepositoryError(err))
+	}
+	product, err := s.repository.UpdateProduct(ctx, db.UpdateProductParams{
+		ID: id, CategoryID: nullInt64(input.CategoryID), Name: name, Description: input.Description,
+		Price: input.Price, Sku: nullString(&sku), IsAvailable: input.IsAvailable,
+	})
+	if err != nil {
+		return db.Product{}, fmt.Errorf("update product: %w", serviceRepositoryError(err))
+	}
+	if err := s.auditChange(ctx, "update", "product", product.ID, productSummary(before), productSummary(product)); err != nil {
+		return db.Product{}, err
+	}
+	return product, nil
+}
+
+// ArchiveProduct marks a product as archived. Archived products are not
+// sellable and are hidden from the customer catalog (BR-CAT-02, BR-CAT-05).
+func (s *menuService) ArchiveProduct(ctx context.Context, productID int64) (db.Product, error) {
+	if err := s.requireManage(ctx); err != nil {
+		return db.Product{}, err
+	}
+	if productID < 1 {
+		return db.Product{}, fmt.Errorf("%w: product is required", ErrInvalidInput)
+	}
+	before, err := s.repository.GetProductByID(ctx, productID)
+	if err != nil {
+		return db.Product{}, fmt.Errorf("get product: %w", serviceRepositoryError(err))
+	}
+	if err := s.repository.ArchiveProduct(ctx, productID); err != nil {
+		return db.Product{}, fmt.Errorf("archive product: %w", serviceRepositoryError(err))
+	}
+	product, err := s.repository.GetProductByID(ctx, productID)
+	if err != nil {
+		return db.Product{}, fmt.Errorf("get product: %w", serviceRepositoryError(err))
+	}
+	if err := s.auditChange(ctx, "archive", "product", productID, productSummary(before), productSummary(product)); err != nil {
+		return db.Product{}, err
+	}
+	return product, nil
+}
+
+// RestoreProduct un-archives a previously archived product.
+func (s *menuService) RestoreProduct(ctx context.Context, productID int64) (db.Product, error) {
+	if err := s.requireManage(ctx); err != nil {
+		return db.Product{}, err
+	}
+	if productID < 1 {
+		return db.Product{}, fmt.Errorf("%w: product is required", ErrInvalidInput)
+	}
+	if err := s.repository.RestoreProduct(ctx, productID); err != nil {
+		return db.Product{}, fmt.Errorf("restore product: %w", serviceRepositoryError(err))
+	}
+	product, err := s.repository.GetProductByID(ctx, productID)
+	if err != nil {
+		return db.Product{}, fmt.Errorf("get product: %w", serviceRepositoryError(err))
+	}
+	if err := s.auditChange(ctx, "restore", "product", productID, "", productSummary(product)); err != nil {
+		return db.Product{}, err
+	}
+	return product, nil
+}
+
+// UpdateModifierGroup updates a modifier group, validating its selection
+// bounds (BR-CAT-05). Duplicate names (owned by another group) are rejected
+// with ErrConflict.
+func (s *menuService) UpdateModifierGroup(ctx context.Context, id int64, name string, minSelections, maxSelections int32, required, isActive bool) (db.ModifierGroup, error) {
+	if err := s.requireManage(ctx); err != nil {
+		return db.ModifierGroup{}, err
+	}
+	if id < 1 {
+		return db.ModifierGroup{}, fmt.Errorf("%w: modifier group is required", ErrInvalidInput)
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return db.ModifierGroup{}, fmt.Errorf("%w: modifier group name is required", ErrInvalidInput)
+	}
+	if minSelections < 0 || maxSelections < minSelections || (required && minSelections < 1) {
+		return db.ModifierGroup{}, fmt.Errorf("%w: invalid modifier group bounds", ErrInvalidInput)
+	}
+	if existing, err := s.repository.GetModifierGroupByName(ctx, name); err == nil {
+		if existing.ID != id {
+			return db.ModifierGroup{}, ErrConflict
+		}
+	} else if !errors.Is(err, repository.ErrNotFound) {
+		return db.ModifierGroup{}, fmt.Errorf("check modifier group: %w", err)
+	}
+	group, err := s.repository.UpdateModifierGroup(ctx, db.UpdateModifierGroupParams{
+		ID: id, Name: name, MinSelections: minSelections, MaxSelections: maxSelections,
+		IsRequired: required, IsActive: isActive,
+	})
+	if err != nil {
+		return db.ModifierGroup{}, fmt.Errorf("update modifier group: %w", serviceRepositoryError(err))
+	}
+	return group, nil
+}
+
+// UpdateModifier updates a modifier. Its price delta must be a non-negative
+// decimal with at most two places (BR-CAT-01).
+func (s *menuService) UpdateModifier(ctx context.Context, id int64, name, priceDelta string, sortOrder int32, isAvailable bool) (db.Modifier, error) {
+	if err := s.requireManage(ctx); err != nil {
+		return db.Modifier{}, err
+	}
+	if id < 1 {
+		return db.Modifier{}, fmt.Errorf("%w: modifier is required", ErrInvalidInput)
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return db.Modifier{}, fmt.Errorf("%w: modifier name is required", ErrInvalidInput)
+	}
+	parsed, err := utils.ParseMoney(priceDelta)
+	if err != nil {
+		return db.Modifier{}, fmt.Errorf("%w: invalid price delta", ErrInvalidInput)
+	}
+	if parsed < 0 {
+		return db.Modifier{}, fmt.Errorf("%w: price delta must be non-negative", ErrInvalidInput)
+	}
+	modifier, err := s.repository.UpdateModifier(ctx, db.UpdateModifierParams{
+		ID: id, Name: name, PriceDelta: utils.FormatMoney(parsed), SortOrder: sortOrder, IsAvailable: isAvailable,
+	})
+	if err != nil {
+		return db.Modifier{}, fmt.Errorf("update modifier: %w", serviceRepositoryError(err))
+	}
+	return modifier, nil
+}
+
+// DetachModifierGroup removes the link between a product and a modifier group.
+func (s *menuService) DetachModifierGroup(ctx context.Context, productID, groupID int64) error {
+	if err := s.requireManage(ctx); err != nil {
+		return err
+	}
+	if productID < 1 || groupID < 1 {
+		return fmt.Errorf("%w: product and modifier group are required", ErrInvalidInput)
+	}
+	if err := s.repository.DetachModifierGroup(ctx, db.DetachModifierGroupParams{
+		ProductID: productID, GroupID: groupID,
+	}); err != nil {
+		return fmt.Errorf("detach modifier group: %w", err)
+	}
+	return nil
+}
+
+// ProductByID returns a product regardless of availability (staff view).
+func (s *menuService) ProductByID(ctx context.Context, id int64) (db.Product, error) {
+	if id < 1 {
+		return db.Product{}, fmt.Errorf("%w: product is required", ErrInvalidInput)
+	}
+	product, err := s.repository.GetProductByID(ctx, id)
+	return product, serviceRepositoryError(err)
+}
+
+// Product returns a product with its modifier groups (staff view).
+func (s *menuService) Product(ctx context.Context, id int64) (ProductView, error) {
+	product, err := s.ProductByID(ctx, id)
+	if err != nil {
+		return ProductView{}, err
+	}
+	groups, err := s.productGroups(ctx, id)
+	if err != nil {
+		return ProductView{}, err
+	}
+	return ProductView{Product: product, Groups: groups}, nil
+}
+
+// ArchiveCategory hides a category and its products from the catalog
+// (BR-CAT-04).
+func (s *menuService) ArchiveCategory(ctx context.Context, id int64) (db.Category, error) {
+	if err := s.requireManage(ctx); err != nil {
+		return db.Category{}, err
+	}
+	if id < 1 {
+		return db.Category{}, fmt.Errorf("%w: category is required", ErrInvalidInput)
+	}
+	if err := s.repository.ArchiveCategory(ctx, id); err != nil {
+		return db.Category{}, fmt.Errorf("archive category: %w", serviceRepositoryError(err))
+	}
+	categories, err := s.repository.ListAllCategories(ctx)
+	if err != nil {
+		return db.Category{}, err
+	}
+	for _, category := range categories {
+		if category.ID == id {
+			return category, nil
+		}
+	}
+	return db.Category{}, ErrNotFound
+}
+
+// RestoreCategory makes an archived category visible again.
+func (s *menuService) RestoreCategory(ctx context.Context, id int64) (db.Category, error) {
+	if err := s.requireManage(ctx); err != nil {
+		return db.Category{}, err
+	}
+	if id < 1 {
+		return db.Category{}, fmt.Errorf("%w: category is required", ErrInvalidInput)
+	}
+	if err := s.repository.RestoreCategory(ctx, id); err != nil {
+		return db.Category{}, fmt.Errorf("restore category: %w", serviceRepositoryError(err))
+	}
+	categories, err := s.repository.ListAllCategories(ctx)
+	if err != nil {
+		return db.Category{}, err
+	}
+	for _, category := range categories {
+		if category.ID == id {
+			return category, nil
+		}
+	}
+	return db.Category{}, ErrNotFound
 }
 
 func (s *menuService) requireManage(ctx context.Context) error {
@@ -230,7 +573,7 @@ func (s *menuService) requireManage(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return requirePermission(principal, "menu.manage")
+	return requirePermission(principal, "product.manage")
 }
 
 // ProductView is a product row with its modifier groups assembled.

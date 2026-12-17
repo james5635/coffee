@@ -1,23 +1,21 @@
 -- name: GetUserByID :one
-SELECT id, email, password_hash, display_name, phone, is_active, created_at, updated_at
-FROM users
+SELECT * FROM users
 WHERE id = $1;
 
 -- name: GetUserByEmail :one
-SELECT id, email, password_hash, display_name, phone, is_active, created_at, updated_at
-FROM users
+SELECT * FROM users
 WHERE email = $1;
 
 -- name: CreateUser :one
 INSERT INTO users (email, password_hash, display_name, phone)
 VALUES ($1, $2, $3, $4)
-RETURNING id, email, password_hash, display_name, phone, is_active, created_at, updated_at;
+RETURNING *;
 
 -- name: UpdateUserProfile :one
 UPDATE users
 SET display_name = $2, phone = $3, updated_at = now()
 WHERE id = $1
-RETURNING id, email, password_hash, display_name, phone, is_active, created_at, updated_at;
+RETURNING *;
 
 -- name: SetUserActive :execrows
 UPDATE users
@@ -74,3 +72,24 @@ WHERE id = $1 AND revoked_at IS NULL;
 SELECT id, name, description
 FROM roles
 WHERE name = $1;
+
+-- name: UpdateUserPassword :one
+UPDATE users
+SET password_hash = $2, updated_at = now()
+WHERE id = $1
+RETURNING *;
+
+-- name: ListUsers :many
+SELECT u.id, u.email, u.display_name, u.phone, u.position, u.hire_date,
+       u.is_active, u.created_at, u.updated_at,
+       COALESCE(r.name, '') AS role_name
+FROM users u
+LEFT JOIN user_roles ur ON ur.user_id = u.id
+LEFT JOIN roles r ON r.id = ur.role_id
+WHERE (sqlc.narg('q')::text IS NULL OR u.email ILIKE '%' || sqlc.narg('q') || '%'
+       OR u.display_name ILIKE '%' || sqlc.narg('q') || '%')
+ORDER BY u.id
+LIMIT sqlc.arg('page_size') OFFSET sqlc.arg('page_offset');
+
+-- name: ListRoles :many
+SELECT * FROM roles ORDER BY name;

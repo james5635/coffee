@@ -1,0 +1,174 @@
+# --- Inventory domain (BR-INV, BR-RCP) ---
+
+enum StockMovementReason {
+  PURCHASE
+  SALE
+  WASTE
+  ADJUSTMENT
+  RETURN
+}
+
+type Supplier {
+  id: ID!
+  name: String!
+  contactName: String
+  email: String
+  phone: String
+  notes: String!
+  isActive: Boolean!
+  createdAt: Time!
+}
+
+type InventoryItem {
+  id: ID!
+  name: String!
+  unit: String!
+  quantity: Decimal!
+  lowStockThreshold: Decimal!
+  unitCost: Decimal
+  supplierId: ID
+  supplierName: String
+  isActive: Boolean!
+  isLowStock: Boolean!
+  updatedAt: Time!
+}
+
+type StockMovement {
+  id: ID!
+  inventoryItemId: ID!
+  quantityDelta: Decimal!
+  reason: StockMovementReason!
+  note: String!
+  recordedBy: ID
+  createdAt: Time!
+}
+
+type RecipeLine {
+  inventoryItemId: ID!
+  ingredientName: String!
+  ingredientUnit: String!
+  quantity: Decimal!
+  yield: Decimal!
+  preparationInstructions: String!
+}
+
+# --- Admin payloads ---
+
+type CreateInventoryItemPayload {
+  inventoryItem: InventoryItem!
+}
+
+input CreateInventoryItemInput {
+  name: String!
+  unit: String!
+  lowStockThreshold: Decimal!
+  unitCost: Decimal
+  supplierId: ID
+}
+
+type UpdateInventoryItemPayload {
+  inventoryItem: InventoryItem!
+}
+
+input UpdateInventoryItemInput {
+  id: ID!
+  name: String
+  unit: String
+  lowStockThreshold: Decimal
+  unitCost: Decimal
+  supplierId: ID
+  isActive: Boolean
+}
+
+type AdjustStockPayload {
+  inventoryItem: InventoryItem!
+  movement: StockMovement!
+}
+
+input AdjustStockInput {
+  inventoryItemId: ID!
+  quantity: Decimal!
+  reason: String!
+  note: String!
+}
+
+type CreateRecipePayload {
+  recipe: RecipeLine!
+}
+
+input CreateRecipeInput {
+  productId: ID!
+  inventoryItemId: ID!
+  quantity: Decimal!
+  yield: Decimal
+  preparationInstructions: String
+}
+
+type UpdateRecipePayload {
+  recipe: RecipeLine!
+}
+
+input UpdateRecipeInput {
+  productId: ID!
+  inventoryItemId: ID!
+  quantity: Decimal
+  yield: Decimal
+  preparationInstructions: String
+}
+
+type DeleteRecipePayload {
+  productId: ID!
+  inventoryItemId: ID!
+}
+
+input DeleteRecipeInput {
+  productId: ID!
+  inventoryItemId: ID!
+}
+
+type CreateSupplierPayload {
+  supplier: Supplier!
+}
+
+input CreateSupplierInput {
+  name: String!
+  contactName: String
+  email: String
+  phone: String
+  notes: String
+}
+
+type UpdateSupplierPayload {
+  supplier: Supplier!
+}
+
+input UpdateSupplierInput {
+  id: ID!
+  name: String
+  contactName: String
+  email: String
+  phone: String
+  notes: String
+  isActive: Boolean
+}
+
+extend type Query {
+  inventoryItems: [InventoryItem!]!
+  inventoryItem(id: ID!): InventoryItem!
+  lowStockInventory: [InventoryItem!]!
+  stockMovements(inventoryItemId: ID!, limit: Int): [StockMovement!]!
+  suppliers: [Supplier!]!
+  supplier(id: ID!): Supplier!
+  recipes(productId: ID!): [RecipeLine!]!
+}
+
+extend type Mutation {
+  createInventoryItem(input: CreateInventoryItemInput!): CreateInventoryItemPayload!
+  updateInventoryItem(input: UpdateInventoryItemInput!): UpdateInventoryItemPayload!
+  adjustStock(input: AdjustStockInput!): AdjustStockPayload!
+  createRecipe(input: CreateRecipeInput!): CreateRecipePayload!
+  updateRecipe(input: UpdateRecipeInput!): UpdateRecipePayload!
+  deleteRecipe(input: DeleteRecipeInput!): DeleteRecipePayload!
+  createSupplier(input: CreateSupplierInput!): CreateSupplierPayload!
+  updateSupplier(input: UpdateSupplierInput!): UpdateSupplierPayload!
+}

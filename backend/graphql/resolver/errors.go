@@ -61,6 +61,8 @@ func errorCodeAndMessage(err error) (string, string) {
 		return "FORBIDDEN", "You are not allowed to perform this operation."
 	case errors.Is(err, service.ErrInsufficient):
 		return "INSUFFICIENT_BALANCE", "The amount exceeds the available balance."
+	case errors.Is(err, service.ErrConflict):
+		return "CONFLICT", "The request conflicts with the current state."
 	default:
 		return "INTERNAL", "An internal error occurred."
 	}

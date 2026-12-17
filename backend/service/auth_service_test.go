@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -43,7 +44,7 @@ func newFakeAuthRepository() *fakeAuthRepository {
 		users:   map[int64]db.User{1: user},
 		byEmail: map[string]int64{"alice@example.com": 1},
 		roles: map[int64][]db.Role{
-			1: {{ID: 1, Name: "owner_admin", Description: "full access"}},
+			1: {{ID: 1, Name: "admin", Description: "full access"}},
 		},
 		perms: map[int64][]db.Permission{
 			1: {{ID: 1, Code: "menu.read", Description: "read menu"}, {ID: 2, Code: "order.create", Description: "create orders"}},
@@ -393,8 +394,8 @@ func TestAuthenticateVerifiesAccessTokenAndLoadsPrincipal(t *testing.T) {
 	if principal.UserID != 1 {
 		t.Fatalf("principal user ID = %d, want 1", principal.UserID)
 	}
-	if !principal.HasRole("owner_admin") {
-		t.Fatal("principal missing role owner_admin")
+	if !principal.HasRole("admin") {
+		t.Fatal("principal missing role admin")
 	}
 	if !principal.HasPermission("menu.read") || !principal.HasPermission("order.create") {
 		t.Fatalf("principal missing permissions: %+v", principal.Permissions)
@@ -429,7 +430,7 @@ func TestAuthenticateRejectsExpiredToken(t *testing.T) {
 
 func TestViewerReturnsCurrentUserProfile(t *testing.T) {
 	svc := newAuthService(t, newFakeAuthRepository())
-	ctx := utils.WithPrincipal(context.Background(), utils.NewPrincipal(1, []string{"owner_admin"}, []string{"menu.read"}))
+	ctx := utils.WithPrincipal(context.Background(), utils.NewPrincipal(1, []string{"admin"}, []string{"menu.read"}))
 
 	viewer, err := svc.Viewer(ctx)
 	if err != nil {
@@ -438,7 +439,7 @@ func TestViewerReturnsCurrentUserProfile(t *testing.T) {
 	if viewer.ID != 1 || viewer.Email != "alice@example.com" || viewer.DisplayName != "Alice" {
 		t.Fatalf("Viewer mismatch: %+v", viewer)
 	}
-	if len(viewer.Roles) != 1 || viewer.Roles[0] != "owner_admin" {
+	if len(viewer.Roles) != 1 || viewer.Roles[0] != "admin" {
 		t.Fatalf("Viewer roles mismatch: %v", viewer.Roles)
 	}
 }
@@ -479,5 +480,261 @@ func (f *fakeAuthRepository) GetRoleByName(ctx context.Context, name string) (db
 }
 
 func (f *fakeAuthRepository) AssignRoleToUser(ctx context.Context, params db.AssignRoleToUserParams) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, roles := range f.roles {
+		for _, role := range roles {
+			if role.ID == params.RoleID {
+				f.roles[params.UserID] = append(f.roles[params.UserID], role)
+				return nil
+			}
+		}
+	}
+	return repository.ErrNotFound
+}
+
+func (f *fakeAuthRepository) UpdateUserProfile(ctx context.Context, params db.UpdateUserProfileParams) (db.User, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	user, ok := f.users[params.ID]
+	if !ok {
+		return db.User{}, repository.ErrNotFound
+	}
+	user.DisplayName = params.DisplayName
+	user.Phone = params.Phone
+	f.users[params.ID] = user
+	return user, nil
+}
+
+func (f *fakeAuthRepository) UpdateUserPassword(ctx context.Context, params db.UpdateUserPasswordParams) (db.User, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	user, ok := f.users[params.ID]
+	if !ok {
+		return db.User{}, repository.ErrNotFound
+	}
+	user.PasswordHash = params.PasswordHash
+	f.users[params.ID] = user
+	return user, nil
+}
+
+func TestUpdateProfileUpdatesOwnFields(t *testing.T) {
+	repo := newFakeAuthRepository()
+	svc := newAuthService(t, repo)
+	ctx := utils.WithPrincipal(context.Background(), utils.NewPrincipal(1, []string{"admin"}, nil))
+
+	displayName := "Alice Updated"
+	phone := "555-0100"
+	profile, err := svc.UpdateProfile(ctx, UpdateProfileInput{DisplayName: &displayName, Phone: &phone})
+	if err != nil {
+		t.Fatalf("UpdateProfile: %v", err)
+	}
+	if profile.DisplayName != displayName {
+		t.Errorf("DisplayName = %q, want %q", profile.DisplayName, displayName)
+	}
+	user, _ := repo.GetUserByID(ctx, 1)
+	if user.Phone.String != phone || !user.Phone.Valid {
+		t.Errorf("Phone = %+v, want %q", user.Phone, phone)
+	}
+}
+
+func TestUpdateProfileRequiresPrincipal(t *testing.T) {
+	svc := newAuthService(t, newFakeAuthRepository())
+	displayName := "X"
+	if _, err := svc.UpdateProfile(context.Background(), UpdateProfileInput{DisplayName: &displayName}); !errors.Is(err, ErrUnauthenticated) {
+		t.Errorf("expected ErrUnauthenticated, got %v", err)
+	}
+}
+
+func TestUpdatePasswordRehashes(t *testing.T) {
+	repo := newFakeAuthRepository()
+	svc := newAuthService(t, repo)
+	ctx := utils.WithPrincipal(context.Background(), utils.NewPrincipal(1, []string{"customer"}, nil))
+
+	const newPassword = "new-password-123"
+	if err := svc.UpdatePassword(ctx, testPassword, newPassword); err != nil {
+		t.Fatalf("UpdatePassword: %v", err)
+	}
+	user, _ := repo.GetUserByID(ctx, 1)
+	if utils.VerifyPassword(user.PasswordHash, newPassword) != nil {
+		t.Errorf("password hash was not updated")
+	}
+	if !strings.HasPrefix(user.PasswordHash, "$argon2id$") {
+		t.Errorf("password hash = %q, want an Argon2id hash", user.PasswordHash)
+	}
+}
+
+func TestUpdatePasswordRejectsWrongCurrentPassword(t *testing.T) {
+	svc := newAuthService(t, newFakeAuthRepository())
+	ctx := utils.WithPrincipal(context.Background(), utils.NewPrincipal(1, []string{"customer"}, nil))
+	if err := svc.UpdatePassword(ctx, "wrong-password", "new-password-123"); !errors.Is(err, ErrUnauthenticated) {
+		t.Errorf("expected ErrUnauthenticated, got %v", err)
+	}
+}
+
+func TestUpdatePasswordRejectsShortPassword(t *testing.T) {
+	svc := newAuthService(t, newFakeAuthRepository())
+	ctx := utils.WithPrincipal(context.Background(), utils.NewPrincipal(1, []string{"customer"}, nil))
+	if err := svc.UpdatePassword(ctx, testPassword, "short"); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("expected ErrInvalidInput, got %v", err)
+	}
+}
+
+// --- AuthRepository methods added for user administration ---
+
+func (f *fakeAuthRepository) CountActiveAdmins(ctx context.Context) (int32, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var count int32
+	for _, user := range f.users {
+		if !user.IsActive {
+			continue
+		}
+		for _, role := range f.roles[user.ID] {
+			if role.Name == "admin" {
+				count++
+			}
+		}
+	}
+	return count, nil
+}
+
+func (f *fakeAuthRepository) RevokeAllRefreshTokensForUser(ctx context.Context, userID int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for hash, token := range f.tokens {
+		if token.UserID == userID && !token.RevokedAt.Valid {
+			token.RevokedAt = sql.NullTime{Time: time.Now(), Valid: true}
+			f.tokens[hash] = token
+		}
+	}
 	return nil
+}
+
+func (f *fakeAuthRepository) ListUsers(ctx context.Context, q string, pageSize, pageOffset int32) ([]db.ListUsersRow, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	rows := make([]db.ListUsersRow, 0, len(f.users))
+	for _, user := range f.users {
+		role := ""
+		for _, assigned := range f.roles[user.ID] {
+			role = assigned.Name
+		}
+		rows = append(rows, db.ListUsersRow{
+			ID: user.ID, Email: user.Email, DisplayName: user.DisplayName,
+			Phone: user.Phone, Position: user.Position, HireDate: user.HireDate,
+			IsActive: user.IsActive, CreatedAt: user.CreatedAt, UpdatedAt: user.UpdatedAt,
+			RoleName: role,
+		})
+	}
+	return rows, nil
+}
+
+func (f *fakeAuthRepository) SetUserActive(ctx context.Context, id int64, isActive bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	user, ok := f.users[id]
+	if !ok {
+		return repository.ErrNotFound
+	}
+	user.IsActive = isActive
+	f.users[id] = user
+	return nil
+}
+
+func (f *fakeAuthRepository) RemoveRoleFromUser(ctx context.Context, params db.RemoveRoleFromUserParams) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	roles := f.roles[params.UserID]
+	filtered := roles[:0]
+	for _, role := range roles {
+		if role.ID != params.RoleID {
+			filtered = append(filtered, role)
+		}
+	}
+	f.roles[params.UserID] = filtered
+	return nil
+}
+
+func (f *fakeAuthRepository) CreateAuditLog(ctx context.Context, params db.CreateAuditLogParams) (db.AuditLog, error) {
+	return db.AuditLog{ID: 1, Action: params.Action, Entity: params.Entity}, nil
+}
+
+func (f *fakeAuthRepository) ListRoles(ctx context.Context) ([]db.Role, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	roles := make([]db.Role, 0)
+	seen := map[int64]bool{}
+	for _, assigned := range f.roles {
+		for _, role := range assigned {
+			if !seen[role.ID] {
+				seen[role.ID] = true
+				roles = append(roles, role)
+			}
+		}
+	}
+	return roles, nil
+}
+
+// --- User administration rules (BR-ACC-09, BR-GEN-02, BR-ACC-07) ---
+
+func adminManagerContext() context.Context {
+	return utils.WithPrincipal(context.Background(), utils.NewPrincipal(1, []string{"admin"}, []string{"user.manage"}))
+}
+
+func TestSetUserRoleReplacesRoleAndProtectsLastAdmin(t *testing.T) {
+	repo := newFakeAuthRepository()
+	svc := newAuthService(t, repo)
+	ctx := adminManagerContext()
+
+	// Demoting the only admin is rejected.
+	if _, err := svc.SetUserRole(ctx, 1, "cashier"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("demote last admin: expected ErrForbidden, got %v", err)
+	}
+
+	// A second user gets exactly one role, replacing any previous one.
+	repo.users[2] = db.User{ID: 2, Email: "bob@example.com", DisplayName: "Bob", IsActive: true}
+	repo.roles[2] = []db.Role{{ID: 4, Name: "customer"}}
+	repo.roles[3] = []db.Role{{ID: 3, Name: "barista"}}
+	view, err := svc.SetUserRole(ctx, 2, "barista")
+	if err != nil {
+		t.Fatalf("SetUserRole: %v", err)
+	}
+	if view.Role != "barista" {
+		t.Errorf("role = %q, want barista", view.Role)
+	}
+	if len(repo.roles[2]) != 1 || repo.roles[2][0].Name != "barista" {
+		t.Errorf("roles = %+v, want exactly barista", repo.roles[2])
+	}
+}
+
+func TestSetUserActiveProtectsLastAdminAndRevokesTokens(t *testing.T) {
+	repo := newFakeAuthRepository()
+	svc := newAuthService(t, repo)
+	ctx := adminManagerContext()
+
+	if _, err := svc.SetUserActive(ctx, 1, false); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("deactivate last admin: expected ErrForbidden, got %v", err)
+	}
+
+	repo.users[2] = db.User{ID: 2, Email: "bob@example.com", DisplayName: "Bob", IsActive: true}
+	repo.roles[2] = []db.Role{{ID: 3, Name: "cashier"}}
+	repo.tokens["hash"] = db.RefreshToken{ID: 1, UserID: 2, TokenHash: "hash"}
+	if _, err := svc.SetUserActive(ctx, 2, false); err != nil {
+		t.Fatalf("SetUserActive: %v", err)
+	}
+	if repo.users[2].IsActive {
+		t.Errorf("user 2 is still active")
+	}
+	if !repo.tokens["hash"].RevokedAt.Valid {
+		t.Errorf("refresh tokens were not revoked")
+	}
+}
+
+func (f *fakeAuthRepository) GetCustomerByUserID(ctx context.Context, userID int64) (db.Customer, error) {
+	return db.Customer{}, repository.ErrNotFound
+}
+
+func (f *fakeAuthRepository) UpdateCustomerProfile(ctx context.Context, params db.UpdateCustomerProfileParams) (db.Customer, error) {
+	return db.Customer{ID: params.ID, DisplayName: params.DisplayName, Phone: params.Phone}, nil
 }

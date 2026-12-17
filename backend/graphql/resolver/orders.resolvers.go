@@ -45,10 +45,23 @@ func (r *mutationResolver) PlaceOrder(ctx context.Context, input model.PlaceOrde
 	if input.Notes != nil {
 		notes = *input.Notes
 	}
-	order, err := r.Orders.PlaceOrder(ctx, service.PlaceOrderInput{
+	var customerID *int64
+	if input.CustomerID != nil {
+		parsed, err := parseGraphID(*input.CustomerID)
+		if err != nil {
+			return nil, err
+		}
+		customerID = &parsed
+	}
+	promotionCode := ""
+	if input.PromotionCode != nil {
+		promotionCode = *input.PromotionCode
+	}
+	order, err := r.Ordering.PlaceOrder(ctx, service.PlaceOrderInput{
 		OrderType:    (strings.ToLower(string(input.OrderType))),
+		CustomerID:   customerID,
 		CustomerName: input.CustomerName, CustomerEmail: input.CustomerEmail,
-		Notes: notes, Items: items,
+		Notes: notes, PromotionCode: promotionCode, Items: items,
 	})
 	if err != nil {
 		return nil, err
@@ -62,7 +75,46 @@ func (r *mutationResolver) AdvanceOrderStatus(ctx context.Context, orderID strin
 	if err != nil {
 		return nil, err
 	}
-	order, err := r.Orders.AdvanceStatus(ctx, id, strings.ToLower(string(status)))
+	order, err := r.Ordering.AdvanceStatus(ctx, id, strings.ToLower(string(status)))
+	if err != nil {
+		return nil, err
+	}
+	return graphOrder(order), nil
+}
+
+// ApplyOrderPromotion is the resolver for the applyOrderPromotion field.
+func (r *mutationResolver) ApplyOrderPromotion(ctx context.Context, orderID string, code string) (*model.Order, error) {
+	id, err := parseGraphID(orderID)
+	if err != nil {
+		return nil, err
+	}
+	order, err := r.Ordering.ApplyPromotion(ctx, id, code)
+	if err != nil {
+		return nil, err
+	}
+	return graphOrder(order), nil
+}
+
+// ApplyManualDiscount is the resolver for the applyManualDiscount field.
+func (r *mutationResolver) ApplyManualDiscount(ctx context.Context, orderID string, amount string, reason string) (*model.Order, error) {
+	id, err := parseGraphID(orderID)
+	if err != nil {
+		return nil, err
+	}
+	order, err := r.Ordering.ApplyManualDiscount(ctx, id, amount, reason)
+	if err != nil {
+		return nil, err
+	}
+	return graphOrder(order), nil
+}
+
+// CompleteOrder is the resolver for the completeOrder field.
+func (r *mutationResolver) CompleteOrder(ctx context.Context, orderID string, forceReason *string) (*model.Order, error) {
+	id, err := parseGraphID(orderID)
+	if err != nil {
+		return nil, err
+	}
+	order, err := r.Ordering.CompleteOrder(ctx, id, forceReason)
 	if err != nil {
 		return nil, err
 	}
@@ -75,16 +127,38 @@ func (r *queryResolver) Order(ctx context.Context, id string) (*model.Order, err
 	if err != nil {
 		return nil, err
 	}
-	order, err := r.Orders.GetOrder(ctx, orderID)
+	order, err := r.Ordering.GetOrder(ctx, orderID)
 	if err != nil {
 		return nil, err
 	}
 	return graphOrder(order), nil
 }
 
+// Orders is the resolver for the orders field.
+func (r *queryResolver) Orders(ctx context.Context, status *model.OrderStatus, pageSize *int32, pageOffset *int32) ([]*model.Order, error) {
+	statusValue := ""
+	if status != nil {
+		statusValue = strings.ToLower(string(*status))
+	}
+	orders, err := r.Ordering.ListOrders(ctx, statusValue, derefInt32(pageSize), derefInt32(pageOffset))
+	if err != nil {
+		return nil, err
+	}
+	return graphOrders(orders), nil
+}
+
+// MyOrders is the resolver for the myOrders field.
+func (r *queryResolver) MyOrders(ctx context.Context, pageSize *int32, pageOffset *int32) ([]*model.Order, error) {
+	orders, err := r.Ordering.MyOrders(ctx, derefInt32(pageSize), derefInt32(pageOffset))
+	if err != nil {
+		return nil, err
+	}
+	return graphOrders(orders), nil
+}
+
 // PreparationQueue is the resolver for the preparationQueue field.
 func (r *queryResolver) PreparationQueue(ctx context.Context) ([]*model.Order, error) {
-	orders, err := r.Orders.PreparationQueue(ctx)
+	orders, err := r.Ordering.PreparationQueue(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -93,4 +167,17 @@ func (r *queryResolver) PreparationQueue(ctx context.Context) ([]*model.Order, e
 		result = append(result, graphOrder(order))
 	}
 	return result, nil
+}
+
+// Receipt is the resolver for the receipt field.
+func (r *queryResolver) Receipt(ctx context.Context, orderID string) (*model.Receipt, error) {
+	id, err := parseGraphID(orderID)
+	if err != nil {
+		return nil, err
+	}
+	receipt, err := r.Ordering.Receipt(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return graphReceipt(receipt), nil
 }

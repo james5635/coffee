@@ -7,6 +7,7 @@ package resolver
 
 import (
 	"context"
+	"time"
 
 	"github.com/james5635/coffee/backend/graphql/model"
 )
@@ -18,4 +19,45 @@ func (r *queryResolver) SalesSummary(ctx context.Context) (*model.SalesSummary, 
 		return nil, err
 	}
 	return graphSalesSummary(summary), nil
+}
+
+// Dashboard is the resolver for the dashboard field.
+func (r *queryResolver) Dashboard(ctx context.Context) (*model.Dashboard, error) {
+	dashboard, err := r.Reports.GetDashboard(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return graphDashboard(dashboard), nil
+}
+
+// SalesReport is the resolver for the salesReport field.
+func (r *queryResolver) SalesReport(ctx context.Context, start time.Time, end time.Time) (*model.SalesReport, error) {
+	report, err := r.Reports.SalesReport(ctx, start, end)
+	if err != nil {
+		return nil, err
+	}
+	return graphSalesReport(report), nil
+}
+
+// InventoryReport is the resolver for the inventoryReport field.
+func (r *queryResolver) InventoryReport(ctx context.Context, start time.Time, end time.Time) (*model.InventoryReport, error) {
+	report, err := r.Reports.InventoryReport(ctx, start, end)
+	if err != nil {
+		return nil, err
+	}
+	return graphInventoryReport(report), nil
+}
+
+// FinancialReport is the resolver for the financialReport field.
+func (r *queryResolver) FinancialReport(ctx context.Context, start time.Time, end time.Time) (*model.FinancialReport, error) {
+	report, err := r.Reports.FinancialReport(ctx, start, end)
+	if err != nil {
+		return nil, err
+	}
+	return graphFinancialReport(report), nil
+}
+
+// ExportSalesReport is the resolver for the exportSalesReport field.
+func (r *queryResolver) ExportSalesReport(ctx context.Context, start time.Time, end time.Time) (string, error) {
+	return r.Reports.ExportSalesReportCSV(ctx, start, end)
 }

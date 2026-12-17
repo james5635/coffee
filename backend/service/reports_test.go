@@ -10,6 +10,7 @@ import (
 	"database/sql"
 
 	"github.com/james5635/coffee/backend/db"
+	"github.com/james5635/coffee/backend/repository"
 	"github.com/james5635/coffee/backend/utils"
 )
 
@@ -151,16 +152,16 @@ func (f *fakeReportsRepository) RecentRefunds(ctx context.Context, limit int32) 
 }
 
 func principalWith(perms ...string) utils.Principal {
-	return utils.NewPrincipal(1, []string{"owner_admin"}, perms)
+	return utils.NewPrincipal(1, []string{"admin"}, perms)
 }
 
 func principalNoPerms() utils.Principal {
-	return utils.NewPrincipal(1, []string{"owner_admin"}, []string{"order.read.all"})
+	return utils.NewPrincipal(1, []string{"admin"}, []string{"order.read.all"})
 }
 
 func TestGetSalesSummaryAnonymous(t *testing.T) {
 	repo := newFakeReportsRepository()
-	svc := NewReportService(repo)
+	svc := NewReportService(repo, nil)
 
 	_, err := svc.GetSalesSummary(context.Background())
 	if !errors.Is(err, ErrUnauthenticated) {
@@ -170,7 +171,7 @@ func TestGetSalesSummaryAnonymous(t *testing.T) {
 
 func TestGetSalesSummaryRequiresPermission(t *testing.T) {
 	repo := newFakeReportsRepository()
-	svc := NewReportService(repo)
+	svc := NewReportService(repo, nil)
 
 	// order.read.all only → forbidden
 	_, err := svc.GetSalesSummary(utils.WithPrincipal(context.Background(), principalNoPerms()))
@@ -188,7 +189,7 @@ func TestGetSalesSummaryRequiresPermission(t *testing.T) {
 
 func TestNetSalesSubtractsRefunds(t *testing.T) {
 	repo := newFakeReportsRepository()
-	svc := NewReportService(repo)
+	svc := NewReportService(repo, nil)
 
 	now := time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)
 	nowFunc = func() time.Time { return now }
@@ -227,7 +228,7 @@ func TestNetSalesSubtractsRefunds(t *testing.T) {
 
 func TestAverageOrderValueHalfUp(t *testing.T) {
 	repo := newFakeReportsRepository()
-	svc := NewReportService(repo)
+	svc := NewReportService(repo, nil)
 
 	now := time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)
 	nowFunc = func() time.Time { return now }
@@ -266,7 +267,7 @@ func TestAverageOrderValueHalfUp(t *testing.T) {
 func TestTimezoneBucketingRespected(t *testing.T) {
 	repo := newFakeReportsRepository()
 	repo.settings.Timezone = "Europe/Berlin"
-	svc := NewReportService(repo)
+	svc := NewReportService(repo, nil)
 
 	now := time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)
 	nowFunc = func() time.Time { return now }
@@ -309,7 +310,7 @@ func TestTimezoneBucketingRespected(t *testing.T) {
 
 func TestHoursAllZeroFill(t *testing.T) {
 	repo := newFakeReportsRepository()
-	svc := NewReportService(repo)
+	svc := NewReportService(repo, nil)
 
 	now := time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)
 	nowFunc = func() time.Time { return now }
@@ -337,7 +338,7 @@ func TestTopItemsPopulated(t *testing.T) {
 		{ProductName: "Latte", Quantity: 10, Revenue: Money(4500)},
 		{ProductName: "Cappuccino", Quantity: 5, Revenue: Money(2000)},
 	}
-	svc := NewReportService(repo)
+	svc := NewReportService(repo, nil)
 
 	now := time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)
 	nowFunc = func() time.Time { return now }
@@ -380,7 +381,7 @@ func TestHoursTrailingSevenDaysWindow(t *testing.T) {
 		{Hour: 10, OrderCount: 4},
 		{Hour: 11, OrderCount: 7},
 	}
-	svc := NewReportService(repo)
+	svc := NewReportService(repo, nil)
 
 	now := time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)
 	nowFunc = func() time.Time { return now }
@@ -444,7 +445,7 @@ func TestAverageOrderValueSignAware(t *testing.T) {
 
 func TestAverageOrderValueNegativeNetViaService(t *testing.T) {
 	repo := newFakeReportsRepository()
-	svc := NewReportService(repo)
+	svc := NewReportService(repo, nil)
 
 	now := time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)
 	nowFunc = func() time.Time { return now }
@@ -473,7 +474,7 @@ func TestAverageOrderValueNegativeNetViaService(t *testing.T) {
 
 func TestThirtyDayCalendarWindow(t *testing.T) {
 	repo := newFakeReportsRepository()
-	svc := NewReportService(repo)
+	svc := NewReportService(repo, nil)
 
 	now := time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)
 	nowFunc = func() time.Time { return now }
@@ -497,4 +498,48 @@ func TestThirtyDayCalendarWindow(t *testing.T) {
 		t.Fatalf("split window = [%v, %v), want [%v, %v)",
 			repo.lastSplitStart, repo.lastSplitEnd, wantStart30, wantTomorrow)
 	}
+}
+
+// --- ReportsRepository methods added for ranged and dashboard reports ---
+
+func (f *fakeReportsRepository) PeriodDiscounts(ctx context.Context, start, end time.Time) (string, error) {
+	return "0.00", nil
+}
+
+func (f *fakeReportsRepository) SalesTrendRange(ctx context.Context, start, end time.Time, timezone string) ([]db.SalesTrendRangeRow, error) {
+	return nil, nil
+}
+
+func (f *fakeReportsRepository) OrderCountsByStatus(ctx context.Context, start, end time.Time) ([]db.OrderCountsByStatusRow, error) {
+	return nil, nil
+}
+
+func (f *fakeReportsRepository) OpenOrderCount(ctx context.Context) (int32, error) { return 0, nil }
+
+func (f *fakeReportsRepository) RecentOrders(ctx context.Context, limit int32) ([]db.Order, error) {
+	return nil, nil
+}
+
+func (f *fakeReportsRepository) PreparationQueueCount(ctx context.Context) (int32, error) {
+	return 0, nil
+}
+
+func (f *fakeReportsRepository) OldestWaitingOrder(ctx context.Context) (db.Order, error) {
+	return db.Order{}, repository.ErrNotFound
+}
+
+func (f *fakeReportsRepository) ExpenseTotal(ctx context.Context, start, end time.Time) (string, error) {
+	return "0.00", nil
+}
+
+func (f *fakeReportsRepository) PurchaseCostTotal(ctx context.Context, start, end time.Time) (string, error) {
+	return "0.00", nil
+}
+
+func (f *fakeReportsRepository) ProductConsumption(ctx context.Context, start, end time.Time) ([]db.ProductConsumptionRow, error) {
+	return nil, nil
+}
+
+func (f *fakeReportsRepository) StockMovementsInRange(ctx context.Context, start, end time.Time, limit int32) ([]db.StockMovement, error) {
+	return nil, nil
 }

@@ -1,6 +1,7 @@
 package resolver
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"strconv"
@@ -59,5 +60,58 @@ func nullableTime(value sql.NullTime) *time.Time {
 		return nil
 	}
 	copied := value.Time
+	return &copied
+}
+
+func derefBool(p *bool) bool {
+	if p == nil {
+		return false
+	}
+	return *p
+}
+
+func derefString(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+// requireAdminGraphQL rejects the operation unless the caller is an admin.
+func requireAdminGraphQL(ctx context.Context) error {
+	principal, ok := utils.PrincipalFromContext(ctx)
+	if !ok {
+		return service.ErrUnauthenticated
+	}
+	if !principal.HasRole("admin") {
+		return service.ErrForbidden
+	}
+	return nil
+}
+
+// requirePermissionGraphQL rejects the operation unless the caller holds the permission.
+func requirePermissionGraphQL(ctx context.Context, permission string) error {
+	principal, ok := utils.PrincipalFromContext(ctx)
+	if !ok {
+		return service.ErrUnauthenticated
+	}
+	if !principal.HasPermission(permission) {
+		return service.ErrForbidden
+	}
+	return nil
+}
+
+func coalesceString(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+func nullableInt32(value sql.NullInt32) *int32 {
+	if !value.Valid {
+		return nil
+	}
+	copied := value.Int32
 	return &copied
 }

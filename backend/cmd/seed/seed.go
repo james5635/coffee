@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/james5635/coffee/backend/repository"
 	"github.com/james5635/coffee/backend/service"
@@ -20,16 +21,31 @@ func Seed(ctx context.Context, conn *sql.DB, objects *storage.Store) error {
 	if err != nil {
 		return err
 	}
-	ctx = withSeedPrincipal(ctx)
 
 	authService := service.NewAuthService(store, "seed-secret", "seed", "seed")
-	menuService := service.NewMenuService(store)
+	// The seeder runs as a real account so audit entries have a valid actor.
+	seedUser, err := authService.Register(ctx, service.RegisterInput{
+		Email: "admin@coffee.local", Password: demoPassword, DisplayName: "Ada Admin",
+	})
+	if err != nil && !errors.Is(err, service.ErrConflict) {
+		return fmt.Errorf("bootstrap admin: %w", err)
+	}
+	if seedUser.ID == 0 {
+		seedUser, err = store.GetUserByEmail(ctx, "admin@coffee.local")
+		if err != nil {
+			return fmt.Errorf("load bootstrap admin: %w", err)
+		}
+	}
+	ctx = withSeedPrincipal(ctx, seedUser.ID)
+
+	menuService := service.NewMenuService(store, store)
 	inventoryService := service.NewInventoryService(store)
-	orderService := service.NewOrderService(store)
-	settingsService := service.NewSettingsService(store)
+	orderService := service.NewOrderService(store, inventoryService)
+	settingsService := service.NewSettingsService(store, store)
 
 	if _, err := settingsService.Ensure(ctx, service.ShopSettingsInput{
 		Name: "Coffee Shop", Currency: "USD", Timezone: "Asia/Phnom_Penh", TaxRate: "0",
+		PaymentMethods: []string{"cash", "qr"},
 	}); err != nil {
 		return err
 	}
@@ -57,9 +73,9 @@ func Seed(ctx context.Context, conn *sql.DB, objects *storage.Store) error {
 }
 
 // withSeedPrincipal grants the seeding process the permissions of an admin.
-func withSeedPrincipal(ctx context.Context) context.Context {
-	principal := utils.NewPrincipal(1, []string{"owner_admin"}, []string{
-		"user.manage", "menu.manage", "inventory.manage",
+func withSeedPrincipal(ctx context.Context, userID int64) context.Context {
+	principal := utils.NewPrincipal(userID, []string{"admin"}, []string{
+		"user.manage", "product.manage", "inventory.manage",
 		"settings.read", "settings.manage", "report.sales.read",
 		"order.create", "order.update_status", "order.cancel",
 		"order.read.all", "order.read.preparation_queue",
@@ -69,18 +85,39 @@ func withSeedPrincipal(ctx context.Context) context.Context {
 }
 
 func seedUsers(ctx context.Context, authService service.AuthService) error {
+	// ensureRole repairs accounts left behind by earlier seeds: an existing
+	// account keeps exactly the demo role (BR-GEN-02).
+	ensureRole := func(email, role string) error {
+		users, err := authService.ListUsers(ctx, email, 50, 0)
+		if err != nil {
+			return err
+		}
+		for _, user := range users {
+			if !strings.EqualFold(user.Email, email) {
+				continue
+			}
+			if user.Role == role {
+				return nil
+			}
+			_, err := authService.SetUserRole(ctx, user.ID, role)
+			return err
+		}
+		return nil
+	}
 	if _, err := authService.Register(ctx, service.RegisterInput{
 		Email: "customer@coffee.local", Password: demoPassword, DisplayName: "Cara Customer",
 	}); err != nil && !errors.Is(err, service.ErrConflict) {
 		return fmt.Errorf("customer account: %w", err)
+	}
+	if err := ensureRole("customer@coffee.local", "customer"); err != nil {
+		return fmt.Errorf("customer role: %w", err)
 	}
 	for _, staff := range []struct {
 		email       string
 		displayName string
 		role        string
 	}{
-		{"owner@coffee.local", "Olive Owner", "owner_admin"},
-		{"manager@coffee.local", "Manny Manager", "manager"},
+		{"admin@coffee.local", "Ada Admin", "admin"},
 		{"cashier@coffee.local", "Cass Cashier", "cashier"},
 		{"barista@coffee.local", "Bree Barista", "barista"},
 	} {
@@ -92,6 +129,9 @@ func seedUsers(ctx context.Context, authService service.AuthService) error {
 		})
 		if err != nil && !errors.Is(err, service.ErrConflict) {
 			return fmt.Errorf("staff account %q: %w", staff.email, err)
+		}
+		if err := ensureRole(staff.email, staff.role); err != nil {
+			return fmt.Errorf("staff role %q: %w", staff.email, err)
 		}
 	}
 	return nil
@@ -263,10 +303,8 @@ func seedInventory(ctx context.Context, inventoryService service.InventoryServic
 // seedProductImages updates product image paths and uploads the images when
 // object storage is configured.
 func seedProductImages(ctx context.Context, menuService service.MenuService, objects *storage.Store, productIDs map[string]int64) error {
-	var mediaService service.MediaService
 	if objects != nil {
-		mediaService = service.NewMediaService(objects)
-		if err := mediaService.EnsureBucket(ctx); err != nil {
+		if err := objects.EnsureBucket(ctx); err != nil {
 			return err
 		}
 	}
@@ -275,7 +313,10 @@ func seedProductImages(ctx context.Context, menuService service.MenuService, obj
 			return fmt.Errorf("product image %q: %w", image.sku, err)
 		}
 	}
-	return syncImages(ctx, mediaService)
+	if objects == nil {
+		return nil
+	}
+	return syncImages(ctx, objects)
 }
 
 func stringPointer(value string) *string { return &value }

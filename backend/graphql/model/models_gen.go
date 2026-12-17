@@ -10,6 +10,55 @@ import (
 	"time"
 )
 
+type AdjustStockInput struct {
+	InventoryItemID string `json:"inventoryItemId"`
+	Quantity        string `json:"quantity"`
+	Reason          string `json:"reason"`
+	Note            string `json:"note"`
+}
+
+type AdjustStockPayload struct {
+	InventoryItem *InventoryItem `json:"inventoryItem"`
+	Movement      *StockMovement `json:"movement"`
+}
+
+type ArchiveCategoryInput struct {
+	ID string `json:"id"`
+}
+
+type ArchiveCategoryPayload struct {
+	Category *Category `json:"category"`
+}
+
+type ArchiveProductInput struct {
+	ID string `json:"id"`
+}
+
+type ArchiveProductPayload struct {
+	Product *Product `json:"product"`
+}
+
+type AttachModifierGroupInput struct {
+	ProductID string `json:"productId"`
+	GroupID   string `json:"groupId"`
+	SortOrder *int32 `json:"sortOrder,omitempty"`
+}
+
+type AttachModifierGroupPayload struct {
+	Product *Product `json:"product"`
+}
+
+type AuditLog struct {
+	ID            string    `json:"id"`
+	ActorID       *string   `json:"actorId,omitempty"`
+	Action        string    `json:"action"`
+	Entity        string    `json:"entity"`
+	EntityID      *string   `json:"entityId,omitempty"`
+	BeforeSummary string    `json:"beforeSummary"`
+	AfterSummary  string    `json:"afterSummary"`
+	CreatedAt     time.Time `json:"createdAt"`
+}
+
 type AuthPayload struct {
 	AccessToken  string `json:"accessToken"`
 	RefreshToken string `json:"refreshToken"`
@@ -22,6 +71,180 @@ type Category struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	SortOrder   int32  `json:"sortOrder"`
+	IsActive    bool   `json:"isActive"`
+	IsArchived  bool   `json:"isArchived"`
+}
+
+type ConsumptionLine struct {
+	ProductName       string `json:"productName"`
+	InventoryItemName string `json:"inventoryItemName"`
+	Unit              string `json:"unit"`
+	Quantity          string `json:"quantity"`
+}
+
+type CreateCategoryInput struct {
+	Name        string  `json:"name"`
+	Description *string `json:"description,omitempty"`
+	SortOrder   *int32  `json:"sortOrder,omitempty"`
+}
+
+type CreateCategoryPayload struct {
+	Category *Category `json:"category"`
+}
+
+type CreateEmployeeInput struct {
+	Email       string  `json:"email"`
+	Password    string  `json:"password"`
+	DisplayName string  `json:"displayName"`
+	Phone       *string `json:"phone,omitempty"`
+	Position    *string `json:"position,omitempty"`
+	HireDate    *string `json:"hireDate,omitempty"`
+	Role        string  `json:"role"`
+}
+
+type CreateExpenseInput struct {
+	Date        string `json:"date"`
+	Category    string `json:"category"`
+	Amount      string `json:"amount"`
+	Description string `json:"description"`
+}
+
+type CreateInventoryItemInput struct {
+	Name              string  `json:"name"`
+	Unit              string  `json:"unit"`
+	LowStockThreshold string  `json:"lowStockThreshold"`
+	UnitCost          *string `json:"unitCost,omitempty"`
+	SupplierID        *string `json:"supplierId,omitempty"`
+}
+
+type CreateInventoryItemPayload struct {
+	InventoryItem *InventoryItem `json:"inventoryItem"`
+}
+
+type CreateModifierGroupInput struct {
+	Name          string `json:"name"`
+	MinSelections *int32 `json:"minSelections,omitempty"`
+	MaxSelections *int32 `json:"maxSelections,omitempty"`
+	IsRequired    *bool  `json:"isRequired,omitempty"`
+}
+
+type CreateModifierGroupPayload struct {
+	ModifierGroup *ModifierGroup `json:"modifierGroup"`
+}
+
+type CreateModifierInput struct {
+	GroupID    string `json:"groupId"`
+	Name       string `json:"name"`
+	PriceDelta string `json:"priceDelta"`
+	SortOrder  *int32 `json:"sortOrder,omitempty"`
+}
+
+type CreateModifierPayload struct {
+	Modifier *Modifier `json:"modifier"`
+}
+
+type CreateProductInput struct {
+	CategoryID  *string `json:"categoryId,omitempty"`
+	Name        string  `json:"name"`
+	Description *string `json:"description,omitempty"`
+	Price       string  `json:"price"`
+	Sku         *string `json:"sku,omitempty"`
+}
+
+type CreateProductPayload struct {
+	Product *Product `json:"product"`
+}
+
+type CreatePromotionInput struct {
+	Code            string        `json:"code"`
+	Name            string        `json:"name"`
+	Description     *string       `json:"description,omitempty"`
+	Type            PromotionType `json:"type"`
+	Value           string        `json:"value"`
+	MinSubtotal     *string       `json:"minSubtotal,omitempty"`
+	MaxDiscount     *string       `json:"maxDiscount,omitempty"`
+	TotalUses       *int32        `json:"totalUses,omitempty"`
+	UsesPerCustomer *int32        `json:"usesPerCustomer,omitempty"`
+	IsActive        *bool         `json:"isActive,omitempty"`
+	StartsAt        time.Time     `json:"startsAt"`
+	EndsAt          *time.Time    `json:"endsAt,omitempty"`
+}
+
+type CreatePromotionPayload struct {
+	Promotion *Promotion `json:"promotion"`
+}
+
+type CreatePurchaseOrderInput struct {
+	SupplierID string  `json:"supplierId"`
+	Notes      *string `json:"notes,omitempty"`
+}
+
+type CreatePurchaseOrderLineInput struct {
+	PurchaseOrderID string `json:"purchaseOrderId"`
+	InventoryItemID string `json:"inventoryItemId"`
+	Quantity        string `json:"quantity"`
+	UnitCost        string `json:"unitCost"`
+}
+
+type CreatePurchaseOrderLinePayload struct {
+	PurchaseOrderLine *PurchaseOrderLine `json:"purchaseOrderLine"`
+}
+
+type CreatePurchaseOrderPayload struct {
+	PurchaseOrder *PurchaseOrder `json:"purchaseOrder"`
+}
+
+type CreateRecipeInput struct {
+	ProductID               string  `json:"productId"`
+	InventoryItemID         string  `json:"inventoryItemId"`
+	Quantity                string  `json:"quantity"`
+	Yield                   *string `json:"yield,omitempty"`
+	PreparationInstructions *string `json:"preparationInstructions,omitempty"`
+}
+
+type CreateRecipePayload struct {
+	Recipe *RecipeLine `json:"recipe"`
+}
+
+type CreateStaffUserInput struct {
+	Email       string `json:"email"`
+	Password    string `json:"password"`
+	DisplayName string `json:"displayName"`
+	Role        string `json:"role"`
+}
+
+type CreateSupplierInput struct {
+	Name        string  `json:"name"`
+	ContactName *string `json:"contactName,omitempty"`
+	Email       *string `json:"email,omitempty"`
+	Phone       *string `json:"phone,omitempty"`
+	Notes       *string `json:"notes,omitempty"`
+}
+
+type CreateSupplierPayload struct {
+	Supplier *Supplier `json:"supplier"`
+}
+
+type Customer struct {
+	ID          string    `json:"id"`
+	DisplayName string    `json:"displayName"`
+	Email       *string   `json:"email,omitempty"`
+	Phone       *string   `json:"phone,omitempty"`
+	CreatedAt   time.Time `json:"createdAt"`
+}
+
+type Dashboard struct {
+	Role               string                `json:"role"`
+	Today              *SalesSnapshot        `json:"today"`
+	OrderCounts        []*StatusCount        `json:"orderCounts"`
+	LowStock           []*InventoryItem      `json:"lowStock"`
+	RefundsToday       *RefundSummary        `json:"refundsToday"`
+	ExpensesToday      string                `json:"expensesToday"`
+	RecentOrders       []*Order              `json:"recentOrders"`
+	OpenOrders         int32                 `json:"openOrders"`
+	QueueSize          int32                 `json:"queueSize"`
+	OldestWaitingOrder *Order                `json:"oldestWaitingOrder,omitempty"`
+	Split              []*PaymentMethodPoint `json:"split"`
 }
 
 type DayPoint struct {
@@ -30,9 +253,94 @@ type DayPoint struct {
 	OrderCount int32  `json:"orderCount"`
 }
 
+type DeletePurchaseOrderLineInput struct {
+	ID              string `json:"id"`
+	PurchaseOrderID string `json:"purchaseOrderId"`
+}
+
+type DeletePurchaseOrderLinePayload struct {
+	ID              string `json:"id"`
+	PurchaseOrderID string `json:"purchaseOrderId"`
+}
+
+type DeleteRecipeInput struct {
+	ProductID       string `json:"productId"`
+	InventoryItemID string `json:"inventoryItemId"`
+}
+
+type DeleteRecipePayload struct {
+	ProductID       string `json:"productId"`
+	InventoryItemID string `json:"inventoryItemId"`
+}
+
+type DetachModifierGroupInput struct {
+	ProductID string `json:"productId"`
+	GroupID   string `json:"groupId"`
+}
+
+type DetachModifierGroupPayload struct {
+	Product *Product `json:"product"`
+}
+
+type Employee struct {
+	ID          string    `json:"id"`
+	Email       string    `json:"email"`
+	DisplayName string    `json:"displayName"`
+	Phone       *string   `json:"phone,omitempty"`
+	Position    *string   `json:"position,omitempty"`
+	HireDate    *string   `json:"hireDate,omitempty"`
+	IsActive    bool      `json:"isActive"`
+	Role        string    `json:"role"`
+	CreatedAt   time.Time `json:"createdAt"`
+}
+
+type Expense struct {
+	ID          string    `json:"id"`
+	Date        string    `json:"date"`
+	Category    string    `json:"category"`
+	Amount      string    `json:"amount"`
+	Description string    `json:"description"`
+	CreatedBy   *string   `json:"createdBy,omitempty"`
+	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+}
+
+type FinancialReport struct {
+	Currency      string    `json:"currency"`
+	Start         time.Time `json:"start"`
+	End           time.Time `json:"end"`
+	Revenue       string    `json:"revenue"`
+	Refunds       string    `json:"refunds"`
+	NetSales      string    `json:"netSales"`
+	Expenses      string    `json:"expenses"`
+	PurchaseCosts string    `json:"purchaseCosts"`
+	Profit        string    `json:"profit"`
+}
+
 type HourPoint struct {
 	Hour       int32 `json:"hour"`
 	OrderCount int32 `json:"orderCount"`
+}
+
+type InventoryItem struct {
+	ID                string    `json:"id"`
+	Name              string    `json:"name"`
+	Unit              string    `json:"unit"`
+	Quantity          string    `json:"quantity"`
+	LowStockThreshold string    `json:"lowStockThreshold"`
+	UnitCost          *string   `json:"unitCost,omitempty"`
+	SupplierID        *string   `json:"supplierId,omitempty"`
+	SupplierName      *string   `json:"supplierName,omitempty"`
+	IsActive          bool      `json:"isActive"`
+	IsLowStock        bool      `json:"isLowStock"`
+	UpdatedAt         time.Time `json:"updatedAt"`
+}
+
+type InventoryReport struct {
+	LowStock    []*InventoryItem   `json:"lowStock"`
+	Stock       []*InventoryItem   `json:"stock"`
+	Movements   []*StockMovement   `json:"movements"`
+	Consumption []*ConsumptionLine `json:"consumption"`
 }
 
 type IssueRefundInput struct {
@@ -63,23 +371,26 @@ type Mutation struct {
 }
 
 type Order struct {
-	ID             string       `json:"id"`
-	OrderNumber    string       `json:"orderNumber"`
-	Status         OrderStatus  `json:"status"`
-	OrderType      OrderType    `json:"orderType"`
-	CustomerName   *string      `json:"customerName,omitempty"`
-	CustomerEmail  *string      `json:"customerEmail,omitempty"`
-	Notes          string       `json:"notes"`
-	Subtotal       string       `json:"subtotal"`
-	DiscountAmount string       `json:"discountAmount"`
-	TaxAmount      string       `json:"taxAmount"`
-	Total          string       `json:"total"`
-	Currency       string       `json:"currency"`
-	CreatedAt      time.Time    `json:"createdAt"`
-	UpdatedAt      time.Time    `json:"updatedAt"`
-	CompletedAt    *time.Time   `json:"completedAt,omitempty"`
-	Items          []*OrderItem `json:"items"`
-	Payments       []*Payment   `json:"payments"`
+	ID                string              `json:"id"`
+	OrderNumber       string              `json:"orderNumber"`
+	Status            OrderStatus         `json:"status"`
+	OrderType         OrderType           `json:"orderType"`
+	CustomerName      *string             `json:"customerName,omitempty"`
+	CustomerEmail     *string             `json:"customerEmail,omitempty"`
+	Notes             string              `json:"notes"`
+	Subtotal          string              `json:"subtotal"`
+	DiscountAmount    string              `json:"discountAmount"`
+	PromotionCode     *string             `json:"promotionCode,omitempty"`
+	PromotionDiscount string              `json:"promotionDiscount"`
+	TaxAmount         string              `json:"taxAmount"`
+	Total             string              `json:"total"`
+	Currency          string              `json:"currency"`
+	CreatedAt         time.Time           `json:"createdAt"`
+	UpdatedAt         time.Time           `json:"updatedAt"`
+	CompletedAt       *time.Time          `json:"completedAt,omitempty"`
+	Items             []*OrderItem        `json:"items"`
+	Payments          []*Payment          `json:"payments"`
+	StatusHistory     []*OrderStatusEntry `json:"statusHistory"`
 }
 
 type OrderItem struct {
@@ -98,6 +409,14 @@ type OrderItemModifier struct {
 	ModifierID   *string `json:"modifierId,omitempty"`
 	ModifierName string  `json:"modifierName"`
 	PriceDelta   string  `json:"priceDelta"`
+}
+
+type OrderStatusEntry struct {
+	ID         string       `json:"id"`
+	FromStatus *OrderStatus `json:"fromStatus,omitempty"`
+	ToStatus   OrderStatus  `json:"toStatus"`
+	Reason     string       `json:"reason"`
+	CreatedAt  time.Time    `json:"createdAt"`
 }
 
 type Payment struct {
@@ -119,9 +438,11 @@ type PaymentMethodPoint struct {
 
 type PlaceOrderInput struct {
 	OrderType     OrderType              `json:"orderType"`
+	CustomerID    *string                `json:"customerId,omitempty"`
 	CustomerName  *string                `json:"customerName,omitempty"`
 	CustomerEmail *string                `json:"customerEmail,omitempty"`
 	Notes         *string                `json:"notes,omitempty"`
+	PromotionCode *string                `json:"promotionCode,omitempty"`
 	Items         []*PlaceOrderItemInput `json:"items"`
 }
 
@@ -140,10 +461,103 @@ type Product struct {
 	Price          string           `json:"price"`
 	Sku            *string          `json:"sku,omitempty"`
 	ImageURL       string           `json:"imageUrl"`
+	IsAvailable    bool             `json:"isAvailable"`
+	IsArchived     bool             `json:"isArchived"`
 	ModifierGroups []*ModifierGroup `json:"modifierGroups"`
 }
 
+type Promotion struct {
+	ID              string        `json:"id"`
+	Code            string        `json:"code"`
+	Name            string        `json:"name"`
+	Description     string        `json:"description"`
+	Type            PromotionType `json:"type"`
+	Value           string        `json:"value"`
+	MinSubtotal     string        `json:"minSubtotal"`
+	MaxDiscount     *string       `json:"maxDiscount,omitempty"`
+	TotalUses       *int32        `json:"totalUses,omitempty"`
+	UsesPerCustomer *int32        `json:"usesPerCustomer,omitempty"`
+	IsActive        bool          `json:"isActive"`
+	StartsAt        time.Time     `json:"startsAt"`
+	EndsAt          *time.Time    `json:"endsAt,omitempty"`
+	CreatedBy       *string       `json:"createdBy,omitempty"`
+	CreatedAt       time.Time     `json:"createdAt"`
+	UpdatedAt       time.Time     `json:"updatedAt"`
+}
+
+type PurchaseOrder struct {
+	ID           string               `json:"id"`
+	SupplierID   string               `json:"supplierId"`
+	SupplierName string               `json:"supplierName"`
+	Status       PurchaseOrderStatus  `json:"status"`
+	Notes        string               `json:"notes"`
+	OrderedAt    *time.Time           `json:"orderedAt,omitempty"`
+	ReceivedAt   *time.Time           `json:"receivedAt,omitempty"`
+	CancelledAt  *time.Time           `json:"cancelledAt,omitempty"`
+	CreatedBy    *string              `json:"createdBy,omitempty"`
+	CreatedAt    time.Time            `json:"createdAt"`
+	UpdatedAt    time.Time            `json:"updatedAt"`
+	Lines        []*PurchaseOrderLine `json:"lines"`
+}
+
+type PurchaseOrderLine struct {
+	ID               string `json:"id"`
+	InventoryItemID  string `json:"inventoryItemId"`
+	IngredientName   string `json:"ingredientName"`
+	Quantity         string `json:"quantity"`
+	ReceivedQuantity string `json:"receivedQuantity"`
+	UnitCost         string `json:"unitCost"`
+}
+
+type PurchaseOrderLineReceiptInput struct {
+	LineID           string `json:"lineId"`
+	ReceivedQuantity string `json:"receivedQuantity"`
+}
+
 type Query struct {
+}
+
+type Receipt struct {
+	OrderNumber   string            `json:"orderNumber"`
+	ShopName      string            `json:"shopName"`
+	Currency      string            `json:"currency"`
+	CreatedAt     time.Time         `json:"createdAt"`
+	Items         []*OrderItem      `json:"items"`
+	Subtotal      string            `json:"subtotal"`
+	Discount      string            `json:"discount"`
+	PromotionCode *string           `json:"promotionCode,omitempty"`
+	Tax           string            `json:"tax"`
+	Total         string            `json:"total"`
+	Payments      []*ReceiptPayment `json:"payments"`
+	Footer        string            `json:"footer"`
+}
+
+type ReceiptPayment struct {
+	ID                string        `json:"id"`
+	Kind              PaymentKind   `json:"kind"`
+	Method            PaymentMethod `json:"method"`
+	Amount            string        `json:"amount"`
+	ExternalReference *string       `json:"externalReference,omitempty"`
+	CashierName       *string       `json:"cashierName,omitempty"`
+	CreatedAt         time.Time     `json:"createdAt"`
+}
+
+type ReceivePurchaseOrderInput struct {
+	ID           string                           `json:"id"`
+	LineReceipts []*PurchaseOrderLineReceiptInput `json:"lineReceipts"`
+}
+
+type ReceivePurchaseOrderPayload struct {
+	PurchaseOrder *PurchaseOrder `json:"purchaseOrder"`
+}
+
+type RecipeLine struct {
+	InventoryItemID         string `json:"inventoryItemId"`
+	IngredientName          string `json:"ingredientName"`
+	IngredientUnit          string `json:"ingredientUnit"`
+	Quantity                string `json:"quantity"`
+	Yield                   string `json:"yield"`
+	PreparationInstructions string `json:"preparationInstructions"`
 }
 
 type RecordPaymentInput struct {
@@ -163,6 +577,50 @@ type RefundSummary struct {
 	Count  int32         `json:"count"`
 	Total  string        `json:"total"`
 	Recent []*RefundLine `json:"recent"`
+}
+
+type RegisterCustomerInput struct {
+	Email       string `json:"email"`
+	Password    string `json:"password"`
+	DisplayName string `json:"displayName"`
+}
+
+type RestoreCategoryInput struct {
+	ID string `json:"id"`
+}
+
+type RestoreCategoryPayload struct {
+	Category *Category `json:"category"`
+}
+
+type RestoreProductInput struct {
+	ID string `json:"id"`
+}
+
+type RestoreProductPayload struct {
+	Product *Product `json:"product"`
+}
+
+type Role struct {
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Permissions []string `json:"permissions"`
+}
+
+type SalesReport struct {
+	Currency          string                `json:"currency"`
+	Timezone          string                `json:"timezone"`
+	Start             time.Time             `json:"start"`
+	End               time.Time             `json:"end"`
+	GrossSales        string                `json:"grossSales"`
+	Refunds           string                `json:"refunds"`
+	NetSales          string                `json:"netSales"`
+	Discounts         string                `json:"discounts"`
+	OrderCount        int32                 `json:"orderCount"`
+	AverageOrderValue string                `json:"averageOrderValue"`
+	TopItems          []*TopItem            `json:"topItems"`
+	Split             []*PaymentMethodPoint `json:"split"`
+	Trend             []*DayPoint           `json:"trend"`
 }
 
 type SalesSnapshot struct {
@@ -186,10 +644,220 @@ type SalesSummary struct {
 	Refunds   *RefundSummary        `json:"refunds"`
 }
 
+type SetProductImageInput struct {
+	ProductID string `json:"productId"`
+	ImageURL  string `json:"imageUrl"`
+}
+
+type SetProductImagePayload struct {
+	Product *Product `json:"product"`
+}
+
+type ShopSettings struct {
+	Name           string   `json:"name"`
+	Currency       string   `json:"currency"`
+	Timezone       string   `json:"timezone"`
+	TaxRate        string   `json:"taxRate"`
+	ReceiptFooter  string   `json:"receiptFooter"`
+	PaymentMethods []string `json:"paymentMethods"`
+}
+
+type StatusCount struct {
+	Status OrderStatus `json:"status"`
+	Count  int32       `json:"count"`
+}
+
+type StockMovement struct {
+	ID              string              `json:"id"`
+	InventoryItemID string              `json:"inventoryItemId"`
+	QuantityDelta   string              `json:"quantityDelta"`
+	Reason          StockMovementReason `json:"reason"`
+	Note            string              `json:"note"`
+	RecordedBy      *string             `json:"recordedBy,omitempty"`
+	CreatedAt       time.Time           `json:"createdAt"`
+}
+
+type Supplier struct {
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	ContactName *string   `json:"contactName,omitempty"`
+	Email       *string   `json:"email,omitempty"`
+	Phone       *string   `json:"phone,omitempty"`
+	Notes       string    `json:"notes"`
+	IsActive    bool      `json:"isActive"`
+	CreatedAt   time.Time `json:"createdAt"`
+}
+
 type TopItem struct {
 	ProductName string `json:"productName"`
 	Quantity    int32  `json:"quantity"`
 	Revenue     string `json:"revenue"`
+}
+
+type UpdateCategoryInput struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	SortOrder   int32  `json:"sortOrder"`
+	IsActive    bool   `json:"isActive"`
+}
+
+type UpdateCategoryPayload struct {
+	Category *Category `json:"category"`
+}
+
+type UpdateEmployeeInput struct {
+	DisplayName *string `json:"displayName,omitempty"`
+	Phone       *string `json:"phone,omitempty"`
+	Position    *string `json:"position,omitempty"`
+	HireDate    *string `json:"hireDate,omitempty"`
+	IsActive    *bool   `json:"isActive,omitempty"`
+}
+
+type UpdateExpenseInput struct {
+	Date        *string `json:"date,omitempty"`
+	Category    *string `json:"category,omitempty"`
+	Amount      *string `json:"amount,omitempty"`
+	Description *string `json:"description,omitempty"`
+}
+
+type UpdateInventoryItemInput struct {
+	ID                string  `json:"id"`
+	Name              *string `json:"name,omitempty"`
+	Unit              *string `json:"unit,omitempty"`
+	LowStockThreshold *string `json:"lowStockThreshold,omitempty"`
+	UnitCost          *string `json:"unitCost,omitempty"`
+	SupplierID        *string `json:"supplierId,omitempty"`
+	IsActive          *bool   `json:"isActive,omitempty"`
+}
+
+type UpdateInventoryItemPayload struct {
+	InventoryItem *InventoryItem `json:"inventoryItem"`
+}
+
+type UpdateModifierGroupInput struct {
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	MinSelections int32  `json:"minSelections"`
+	MaxSelections int32  `json:"maxSelections"`
+	IsRequired    bool   `json:"isRequired"`
+}
+
+type UpdateModifierGroupPayload struct {
+	ModifierGroup *ModifierGroup `json:"modifierGroup"`
+}
+
+type UpdateModifierInput struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	PriceDelta string `json:"priceDelta"`
+	SortOrder  int32  `json:"sortOrder"`
+}
+
+type UpdateModifierPayload struct {
+	Modifier *Modifier `json:"modifier"`
+}
+
+type UpdateProductInput struct {
+	ID          string  `json:"id"`
+	CategoryID  *string `json:"categoryId,omitempty"`
+	Name        string  `json:"name"`
+	Description string  `json:"description"`
+	Price       string  `json:"price"`
+	Sku         string  `json:"sku"`
+	IsAvailable bool    `json:"isAvailable"`
+}
+
+type UpdateProductPayload struct {
+	Product *Product `json:"product"`
+}
+
+type UpdateProfileInput struct {
+	DisplayName *string `json:"displayName,omitempty"`
+	Phone       *string `json:"phone,omitempty"`
+}
+
+type UpdatePromotionInput struct {
+	Code            *string        `json:"code,omitempty"`
+	Name            *string        `json:"name,omitempty"`
+	Description     *string        `json:"description,omitempty"`
+	Type            *PromotionType `json:"type,omitempty"`
+	Value           *string        `json:"value,omitempty"`
+	MinSubtotal     *string        `json:"minSubtotal,omitempty"`
+	MaxDiscount     *string        `json:"maxDiscount,omitempty"`
+	TotalUses       *int32         `json:"totalUses,omitempty"`
+	UsesPerCustomer *int32         `json:"usesPerCustomer,omitempty"`
+	IsActive        *bool          `json:"isActive,omitempty"`
+	StartsAt        *time.Time     `json:"startsAt,omitempty"`
+	EndsAt          *time.Time     `json:"endsAt,omitempty"`
+}
+
+type UpdatePurchaseOrderInput struct {
+	ID         string  `json:"id"`
+	SupplierID *string `json:"supplierId,omitempty"`
+	Notes      *string `json:"notes,omitempty"`
+}
+
+type UpdatePurchaseOrderLineInput struct {
+	ID              string  `json:"id"`
+	PurchaseOrderID string  `json:"purchaseOrderId"`
+	Quantity        *string `json:"quantity,omitempty"`
+	UnitCost        *string `json:"unitCost,omitempty"`
+}
+
+type UpdatePurchaseOrderLinePayload struct {
+	PurchaseOrderLine *PurchaseOrderLine `json:"purchaseOrderLine"`
+}
+
+type UpdatePurchaseOrderPayload struct {
+	PurchaseOrder *PurchaseOrder `json:"purchaseOrder"`
+}
+
+type UpdateRecipeInput struct {
+	ProductID               string  `json:"productId"`
+	InventoryItemID         string  `json:"inventoryItemId"`
+	Quantity                *string `json:"quantity,omitempty"`
+	Yield                   *string `json:"yield,omitempty"`
+	PreparationInstructions *string `json:"preparationInstructions,omitempty"`
+}
+
+type UpdateRecipePayload struct {
+	Recipe *RecipeLine `json:"recipe"`
+}
+
+type UpdateShopSettingsInput struct {
+	Name           *string  `json:"name,omitempty"`
+	Currency       *string  `json:"currency,omitempty"`
+	Timezone       *string  `json:"timezone,omitempty"`
+	TaxRate        *string  `json:"taxRate,omitempty"`
+	ReceiptFooter  *string  `json:"receiptFooter,omitempty"`
+	PaymentMethods []string `json:"paymentMethods,omitempty"`
+}
+
+type UpdateSupplierInput struct {
+	ID          string  `json:"id"`
+	Name        *string `json:"name,omitempty"`
+	ContactName *string `json:"contactName,omitempty"`
+	Email       *string `json:"email,omitempty"`
+	Phone       *string `json:"phone,omitempty"`
+	Notes       *string `json:"notes,omitempty"`
+	IsActive    *bool   `json:"isActive,omitempty"`
+}
+
+type UpdateSupplierPayload struct {
+	Supplier *Supplier `json:"supplier"`
+}
+
+type User struct {
+	ID          string    `json:"id"`
+	Email       string    `json:"email"`
+	DisplayName string    `json:"displayName"`
+	Phone       *string   `json:"phone,omitempty"`
+	Position    string    `json:"position"`
+	HireDate    *string   `json:"hireDate,omitempty"`
+	IsActive    bool      `json:"isActive"`
+	Role        string    `json:"role"`
+	CreatedAt   time.Time `json:"createdAt"`
 }
 
 type Viewer struct {
@@ -265,20 +933,20 @@ func (e OrderStatus) MarshalJSON() ([]byte, error) {
 type OrderType string
 
 const (
+	OrderTypeWalkIn   OrderType = "WALK_IN"
 	OrderTypeTakeaway OrderType = "TAKEAWAY"
 	OrderTypeDineIn   OrderType = "DINE_IN"
-	OrderTypeDelivery OrderType = "DELIVERY"
 )
 
 var AllOrderType = []OrderType{
+	OrderTypeWalkIn,
 	OrderTypeTakeaway,
 	OrderTypeDineIn,
-	OrderTypeDelivery,
 }
 
 func (e OrderType) IsValid() bool {
 	switch e {
-	case OrderTypeTakeaway, OrderTypeDineIn, OrderTypeDelivery:
+	case OrderTypeWalkIn, OrderTypeTakeaway, OrderTypeDineIn:
 		return true
 	}
 	return false
@@ -378,21 +1046,21 @@ type PaymentMethod string
 
 const (
 	PaymentMethodCash   PaymentMethod = "CASH"
+	PaymentMethodQR     PaymentMethod = "QR"
 	PaymentMethodCard   PaymentMethod = "CARD"
 	PaymentMethodOnline PaymentMethod = "ONLINE"
-	PaymentMethodOther  PaymentMethod = "OTHER"
 )
 
 var AllPaymentMethod = []PaymentMethod{
 	PaymentMethodCash,
+	PaymentMethodQR,
 	PaymentMethodCard,
 	PaymentMethodOnline,
-	PaymentMethodOther,
 }
 
 func (e PaymentMethod) IsValid() bool {
 	switch e {
-	case PaymentMethodCash, PaymentMethodCard, PaymentMethodOnline, PaymentMethodOther:
+	case PaymentMethodCash, PaymentMethodQR, PaymentMethodCard, PaymentMethodOnline:
 		return true
 	}
 	return false
@@ -487,6 +1155,181 @@ func (e *PaymentStatus) UnmarshalJSON(b []byte) error {
 }
 
 func (e PaymentStatus) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type PromotionType string
+
+const (
+	PromotionTypePercentage PromotionType = "PERCENTAGE"
+	PromotionTypeFixed      PromotionType = "FIXED"
+)
+
+var AllPromotionType = []PromotionType{
+	PromotionTypePercentage,
+	PromotionTypeFixed,
+}
+
+func (e PromotionType) IsValid() bool {
+	switch e {
+	case PromotionTypePercentage, PromotionTypeFixed:
+		return true
+	}
+	return false
+}
+
+func (e PromotionType) String() string {
+	return string(e)
+}
+
+func (e *PromotionType) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = PromotionType(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid PromotionType", str)
+	}
+	return nil
+}
+
+func (e PromotionType) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *PromotionType) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e PromotionType) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type PurchaseOrderStatus string
+
+const (
+	PurchaseOrderStatusDraft     PurchaseOrderStatus = "DRAFT"
+	PurchaseOrderStatusOrdered   PurchaseOrderStatus = "ORDERED"
+	PurchaseOrderStatusReceived  PurchaseOrderStatus = "RECEIVED"
+	PurchaseOrderStatusCancelled PurchaseOrderStatus = "CANCELLED"
+)
+
+var AllPurchaseOrderStatus = []PurchaseOrderStatus{
+	PurchaseOrderStatusDraft,
+	PurchaseOrderStatusOrdered,
+	PurchaseOrderStatusReceived,
+	PurchaseOrderStatusCancelled,
+}
+
+func (e PurchaseOrderStatus) IsValid() bool {
+	switch e {
+	case PurchaseOrderStatusDraft, PurchaseOrderStatusOrdered, PurchaseOrderStatusReceived, PurchaseOrderStatusCancelled:
+		return true
+	}
+	return false
+}
+
+func (e PurchaseOrderStatus) String() string {
+	return string(e)
+}
+
+func (e *PurchaseOrderStatus) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = PurchaseOrderStatus(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid PurchaseOrderStatus", str)
+	}
+	return nil
+}
+
+func (e PurchaseOrderStatus) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *PurchaseOrderStatus) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e PurchaseOrderStatus) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type StockMovementReason string
+
+const (
+	StockMovementReasonPurchase   StockMovementReason = "PURCHASE"
+	StockMovementReasonSale       StockMovementReason = "SALE"
+	StockMovementReasonWaste      StockMovementReason = "WASTE"
+	StockMovementReasonAdjustment StockMovementReason = "ADJUSTMENT"
+	StockMovementReasonReturn     StockMovementReason = "RETURN"
+)
+
+var AllStockMovementReason = []StockMovementReason{
+	StockMovementReasonPurchase,
+	StockMovementReasonSale,
+	StockMovementReasonWaste,
+	StockMovementReasonAdjustment,
+	StockMovementReasonReturn,
+}
+
+func (e StockMovementReason) IsValid() bool {
+	switch e {
+	case StockMovementReasonPurchase, StockMovementReasonSale, StockMovementReasonWaste, StockMovementReasonAdjustment, StockMovementReasonReturn:
+		return true
+	}
+	return false
+}
+
+func (e StockMovementReason) String() string {
+	return string(e)
+}
+
+func (e *StockMovementReason) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = StockMovementReason(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid StockMovementReason", str)
+	}
+	return nil
+}
+
+func (e StockMovementReason) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *StockMovementReason) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e StockMovementReason) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

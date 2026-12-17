@@ -1,8 +1,10 @@
+# CASH and QR are the in-scope methods; CARD and ONLINE remain readable for
+# historical records.
 enum PaymentMethod {
   CASH
+  QR
   CARD
   ONLINE
-  OTHER
 }
 
 enum PaymentKind {

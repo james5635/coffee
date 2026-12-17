@@ -11,6 +11,24 @@ import (
 	"time"
 )
 
+const expenseTotal = `-- name: ExpenseTotal :one
+SELECT COALESCE(SUM(amount), 0)::numeric(14,2)::text AS total
+FROM expenses
+WHERE date >= $1::date AND date < $2::date
+`
+
+type ExpenseTotalParams struct {
+	Column1 time.Time
+	Column2 time.Time
+}
+
+func (q *Queries) ExpenseTotal(ctx context.Context, arg ExpenseTotalParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, expenseTotal, arg.Column1, arg.Column2)
+	var total string
+	err := row.Scan(&total)
+	return total, err
+}
+
 const hourlyOrderCounts = `-- name: HourlyOrderCounts :many
 SELECT EXTRACT(hour FROM created_at AT TIME ZONE $3::text)::int AS hour, COUNT(*)::int AS order_count
 FROM orders
@@ -39,6 +57,97 @@ func (q *Queries) HourlyOrderCounts(ctx context.Context, arg HourlyOrderCountsPa
 	for rows.Next() {
 		var i HourlyOrderCountsRow
 		if err := rows.Scan(&i.Hour, &i.OrderCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const oldestWaitingOrder = `-- name: OldestWaitingOrder :one
+SELECT id, order_number, customer_id, created_by, status, order_type, customer_name, customer_email, notes, subtotal, discount_amount, tax_amount, total, currency, created_at, updated_at, completed_at, promotion_code, promotion_discount, tax_rate, manual_discount, accepted_at FROM orders
+WHERE status IN ('accepted', 'preparing')
+ORDER BY COALESCE(accepted_at, created_at), id
+LIMIT 1
+`
+
+func (q *Queries) OldestWaitingOrder(ctx context.Context) (Order, error) {
+	row := q.db.QueryRowContext(ctx, oldestWaitingOrder)
+	var i Order
+	err := row.Scan(
+		&i.ID,
+		&i.OrderNumber,
+		&i.CustomerID,
+		&i.CreatedBy,
+		&i.Status,
+		&i.OrderType,
+		&i.CustomerName,
+		&i.CustomerEmail,
+		&i.Notes,
+		&i.Subtotal,
+		&i.DiscountAmount,
+		&i.TaxAmount,
+		&i.Total,
+		&i.Currency,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CompletedAt,
+		&i.PromotionCode,
+		&i.PromotionDiscount,
+		&i.TaxRate,
+		&i.ManualDiscount,
+		&i.AcceptedAt,
+	)
+	return i, err
+}
+
+const openOrderCount = `-- name: OpenOrderCount :one
+SELECT COUNT(*)::int AS open_orders
+FROM orders
+WHERE status IN ('pending', 'accepted', 'preparing', 'ready')
+`
+
+func (q *Queries) OpenOrderCount(ctx context.Context) (int32, error) {
+	row := q.db.QueryRowContext(ctx, openOrderCount)
+	var open_orders int32
+	err := row.Scan(&open_orders)
+	return open_orders, err
+}
+
+const orderCountsByStatus = `-- name: OrderCountsByStatus :many
+SELECT status, COUNT(*)::int AS count
+FROM orders
+WHERE created_at >= $1 AND created_at < $2
+GROUP BY status
+ORDER BY status
+`
+
+type OrderCountsByStatusParams struct {
+	CreatedAt   time.Time
+	CreatedAt_2 time.Time
+}
+
+type OrderCountsByStatusRow struct {
+	Status string
+	Count  int32
+}
+
+func (q *Queries) OrderCountsByStatus(ctx context.Context, arg OrderCountsByStatusParams) ([]OrderCountsByStatusRow, error) {
+	rows, err := q.db.QueryContext(ctx, orderCountsByStatus, arg.CreatedAt, arg.CreatedAt_2)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OrderCountsByStatusRow
+	for rows.Next() {
+		var i OrderCountsByStatusRow
+		if err := rows.Scan(&i.Status, &i.Count); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -94,6 +203,24 @@ func (q *Queries) PaymentMethodTotals(ctx context.Context, arg PaymentMethodTota
 	return items, nil
 }
 
+const periodDiscounts = `-- name: PeriodDiscounts :one
+SELECT COALESCE(SUM(discount_amount), 0)::numeric(14,2)::text AS discounts
+FROM orders
+WHERE created_at >= $1 AND created_at < $2 AND status <> 'cancelled'
+`
+
+type PeriodDiscountsParams struct {
+	CreatedAt   time.Time
+	CreatedAt_2 time.Time
+}
+
+func (q *Queries) PeriodDiscounts(ctx context.Context, arg PeriodDiscountsParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, periodDiscounts, arg.CreatedAt, arg.CreatedAt_2)
+	var discounts string
+	err := row.Scan(&discounts)
+	return discounts, err
+}
+
 const periodOrderCount = `-- name: PeriodOrderCount :one
 SELECT COUNT(*)::int AS order_count
 FROM orders
@@ -139,6 +266,143 @@ func (q *Queries) PeriodTotals(ctx context.Context, arg PeriodTotalsParams) (Per
 	var i PeriodTotalsRow
 	err := row.Scan(&i.Gross, &i.Refunds, &i.RefundCount)
 	return i, err
+}
+
+const preparationQueueCount = `-- name: PreparationQueueCount :one
+SELECT COUNT(*)::int AS queue_size
+FROM orders
+WHERE status IN ('accepted', 'preparing')
+`
+
+func (q *Queries) PreparationQueueCount(ctx context.Context) (int32, error) {
+	row := q.db.QueryRowContext(ctx, preparationQueueCount)
+	var queue_size int32
+	err := row.Scan(&queue_size)
+	return queue_size, err
+}
+
+const productConsumption = `-- name: ProductConsumption :many
+SELECT p.name AS product_name, i.name AS inventory_item_name, i.unit,
+       COALESCE(SUM(oi.quantity * r.quantity / r.yield), 0)::numeric(14,3)::text AS quantity
+FROM order_items oi
+JOIN orders o ON o.id = oi.order_id
+JOIN product_recipes r ON r.product_id = oi.product_id
+JOIN inventory_items i ON i.id = r.inventory_item_id
+JOIN products p ON p.id = oi.product_id
+WHERE o.created_at >= $1 AND o.created_at < $2 AND o.status <> 'cancelled'
+GROUP BY p.name, i.name, i.unit
+ORDER BY p.name, i.name
+`
+
+type ProductConsumptionParams struct {
+	CreatedAt   time.Time
+	CreatedAt_2 time.Time
+}
+
+type ProductConsumptionRow struct {
+	ProductName       string
+	InventoryItemName string
+	Unit              string
+	Quantity          string
+}
+
+func (q *Queries) ProductConsumption(ctx context.Context, arg ProductConsumptionParams) ([]ProductConsumptionRow, error) {
+	rows, err := q.db.QueryContext(ctx, productConsumption, arg.CreatedAt, arg.CreatedAt_2)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ProductConsumptionRow
+	for rows.Next() {
+		var i ProductConsumptionRow
+		if err := rows.Scan(
+			&i.ProductName,
+			&i.InventoryItemName,
+			&i.Unit,
+			&i.Quantity,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const purchaseCostTotal = `-- name: PurchaseCostTotal :one
+SELECT COALESCE(SUM(pol.received_quantity * pol.unit_cost), 0)::numeric(14,2)::text AS total
+FROM purchase_order_lines pol
+JOIN purchase_orders po ON po.id = pol.purchase_order_id
+WHERE po.received_at >= $1 AND po.received_at < $2
+`
+
+type PurchaseCostTotalParams struct {
+	ReceivedAt   sql.NullTime
+	ReceivedAt_2 sql.NullTime
+}
+
+func (q *Queries) PurchaseCostTotal(ctx context.Context, arg PurchaseCostTotalParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, purchaseCostTotal, arg.ReceivedAt, arg.ReceivedAt_2)
+	var total string
+	err := row.Scan(&total)
+	return total, err
+}
+
+const recentOrders = `-- name: RecentOrders :many
+SELECT id, order_number, customer_id, created_by, status, order_type, customer_name, customer_email, notes, subtotal, discount_amount, tax_amount, total, currency, created_at, updated_at, completed_at, promotion_code, promotion_discount, tax_rate, manual_discount, accepted_at FROM orders
+ORDER BY created_at DESC, id DESC
+LIMIT $1
+`
+
+func (q *Queries) RecentOrders(ctx context.Context, limit int32) ([]Order, error) {
+	rows, err := q.db.QueryContext(ctx, recentOrders, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Order
+	for rows.Next() {
+		var i Order
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrderNumber,
+			&i.CustomerID,
+			&i.CreatedBy,
+			&i.Status,
+			&i.OrderType,
+			&i.CustomerName,
+			&i.CustomerEmail,
+			&i.Notes,
+			&i.Subtotal,
+			&i.DiscountAmount,
+			&i.TaxAmount,
+			&i.Total,
+			&i.Currency,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CompletedAt,
+			&i.PromotionCode,
+			&i.PromotionDiscount,
+			&i.TaxRate,
+			&i.ManualDiscount,
+			&i.AcceptedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const recentRefunds = `-- name: RecentRefunds :many
@@ -239,6 +503,107 @@ func (q *Queries) SalesTrend(ctx context.Context, arg SalesTrendParams) ([]Sales
 	for rows.Next() {
 		var i SalesTrendRow
 		if err := rows.Scan(&i.Day, &i.NetSales, &i.OrderCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const salesTrendRange = `-- name: SalesTrendRange :many
+WITH days AS (
+    SELECT generate_series(
+        date_trunc('day', $1::timestamptz AT TIME ZONE $3::text),
+        date_trunc('day', ($2::timestamptz - interval '1 second') AT TIME ZONE $3::text),
+        interval '1 day')::date AS d)
+SELECT to_char(d.d, 'YYYY-MM-DD') AS day,
+       (SELECT (COALESCE(SUM(p.amount) FILTER (WHERE p.kind='payment' AND p.status='succeeded'),0)
+              - COALESCE(SUM(p.amount) FILTER (WHERE p.kind='refund' AND p.status='succeeded'),0))
+            ::numeric(14,2)::text
+        FROM payments p JOIN orders o ON o.id = p.order_id
+        WHERE (p.created_at AT TIME ZONE $3::text)::date = d.d
+          AND p.created_at >= $1 AND p.created_at < $2
+          AND o.status <> 'cancelled') AS net_sales,
+       (SELECT COUNT(*) FROM orders
+         WHERE (created_at AT TIME ZONE $3::text)::date = d.d
+           AND created_at >= $1 AND created_at < $2 AND status <> 'cancelled')::int AS order_count
+FROM days d
+ORDER BY d.d
+`
+
+type SalesTrendRangeParams struct {
+	CreatedAt   time.Time
+	CreatedAt_2 time.Time
+	Column3     string
+}
+
+type SalesTrendRangeRow struct {
+	Day        string
+	NetSales   string
+	OrderCount int32
+}
+
+func (q *Queries) SalesTrendRange(ctx context.Context, arg SalesTrendRangeParams) ([]SalesTrendRangeRow, error) {
+	rows, err := q.db.QueryContext(ctx, salesTrendRange, arg.CreatedAt, arg.CreatedAt_2, arg.Column3)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SalesTrendRangeRow
+	for rows.Next() {
+		var i SalesTrendRangeRow
+		if err := rows.Scan(&i.Day, &i.NetSales, &i.OrderCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const stockMovementsInRange = `-- name: StockMovementsInRange :many
+SELECT id, inventory_item_id, quantity_delta, reason, note, recorded_by, created_at
+FROM stock_movements
+WHERE created_at >= $1 AND created_at < $2
+ORDER BY created_at DESC, id DESC
+LIMIT $3
+`
+
+type StockMovementsInRangeParams struct {
+	CreatedAt   time.Time
+	CreatedAt_2 time.Time
+	Limit       int32
+}
+
+func (q *Queries) StockMovementsInRange(ctx context.Context, arg StockMovementsInRangeParams) ([]StockMovement, error) {
+	rows, err := q.db.QueryContext(ctx, stockMovementsInRange, arg.CreatedAt, arg.CreatedAt_2, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []StockMovement
+	for rows.Next() {
+		var i StockMovement
+		if err := rows.Scan(
+			&i.ID,
+			&i.InventoryItemID,
+			&i.QuantityDelta,
+			&i.Reason,
+			&i.Note,
+			&i.RecordedBy,
+			&i.CreatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

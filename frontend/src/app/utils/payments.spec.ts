@@ -78,9 +78,7 @@ describe('payment labels', () => {
 
   it('labels payment methods', () => {
     expect(paymentMethodLabel(PaymentMethod.Cash)).toBe('Cash');
-    expect(paymentMethodLabel(PaymentMethod.Card)).toBe('Card');
-    expect(paymentMethodLabel(PaymentMethod.Online)).toBe('Online');
-    expect(paymentMethodLabel(PaymentMethod.Other)).toBe('Other');
+    expect(paymentMethodLabel(PaymentMethod.Qr)).toBe('QR');
   });
 
   it('labels payment statuses', () => {

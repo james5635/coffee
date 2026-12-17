@@ -155,6 +155,44 @@ func (q *Queries) CreateSupplier(ctx context.Context, arg CreateSupplierParams) 
 	return i, err
 }
 
+const deleteProductRecipe = `-- name: DeleteProductRecipe :exec
+DELETE FROM product_recipes
+WHERE product_id = $1 AND inventory_item_id = $2
+`
+
+type DeleteProductRecipeParams struct {
+	ProductID       int64
+	InventoryItemID int64
+}
+
+func (q *Queries) DeleteProductRecipe(ctx context.Context, arg DeleteProductRecipeParams) error {
+	_, err := q.db.ExecContext(ctx, deleteProductRecipe, arg.ProductID, arg.InventoryItemID)
+	return err
+}
+
+const getInventoryItemByID = `-- name: GetInventoryItemByID :one
+SELECT id, name, unit, quantity, low_stock_threshold, supplier_id, unit_cost, is_active, updated_at
+FROM inventory_items
+WHERE id = $1
+`
+
+func (q *Queries) GetInventoryItemByID(ctx context.Context, id int64) (InventoryItem, error) {
+	row := q.db.QueryRowContext(ctx, getInventoryItemByID, id)
+	var i InventoryItem
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Unit,
+		&i.Quantity,
+		&i.LowStockThreshold,
+		&i.SupplierID,
+		&i.UnitCost,
+		&i.IsActive,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getInventoryItemByName = `-- name: GetInventoryItemByName :one
 SELECT id, name, unit, quantity, low_stock_threshold, supplier_id, unit_cost, is_active, updated_at
 FROM inventory_items
@@ -174,6 +212,28 @@ func (q *Queries) GetInventoryItemByName(ctx context.Context, name string) (Inve
 		&i.UnitCost,
 		&i.IsActive,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getSupplierByID = `-- name: GetSupplierByID :one
+SELECT id, name, contact_name, email, phone, notes, is_active, created_at
+FROM suppliers
+WHERE id = $1
+`
+
+func (q *Queries) GetSupplierByID(ctx context.Context, id int64) (Supplier, error) {
+	row := q.db.QueryRowContext(ctx, getSupplierByID, id)
+	var i Supplier
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.ContactName,
+		&i.Email,
+		&i.Phone,
+		&i.Notes,
+		&i.IsActive,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -217,6 +277,44 @@ func (q *Queries) HasStockMovement(ctx context.Context, arg HasStockMovementPara
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const listAllSuppliers = `-- name: ListAllSuppliers :many
+SELECT id, name, contact_name, email, phone, notes, is_active, created_at
+FROM suppliers
+ORDER BY name
+`
+
+func (q *Queries) ListAllSuppliers(ctx context.Context) ([]Supplier, error) {
+	rows, err := q.db.QueryContext(ctx, listAllSuppliers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Supplier
+	for rows.Next() {
+		var i Supplier
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.ContactName,
+			&i.Email,
+			&i.Phone,
+			&i.Notes,
+			&i.IsActive,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listInventoryItems = `-- name: ListInventoryItems :many
@@ -325,6 +423,58 @@ func (q *Queries) ListLowStockInventory(ctx context.Context) ([]ListLowStockInve
 	return items, nil
 }
 
+const listProductRecipes = `-- name: ListProductRecipes :many
+SELECT r.product_id, r.inventory_item_id, r.quantity, r.yield, r.preparation_instructions,
+       i.name AS ingredient_name, i.unit AS ingredient_unit, i.quantity AS ingredient_quantity
+FROM product_recipes r
+JOIN inventory_items i ON i.id = r.inventory_item_id
+WHERE r.product_id = $1
+ORDER BY i.name
+`
+
+type ListProductRecipesRow struct {
+	ProductID               int64
+	InventoryItemID         int64
+	Quantity                string
+	Yield                   string
+	PreparationInstructions string
+	IngredientName          string
+	IngredientUnit          string
+	IngredientQuantity      string
+}
+
+func (q *Queries) ListProductRecipes(ctx context.Context, productID int64) ([]ListProductRecipesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listProductRecipes, productID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProductRecipesRow
+	for rows.Next() {
+		var i ListProductRecipesRow
+		if err := rows.Scan(
+			&i.ProductID,
+			&i.InventoryItemID,
+			&i.Quantity,
+			&i.Yield,
+			&i.PreparationInstructions,
+			&i.IngredientName,
+			&i.IngredientUnit,
+			&i.IngredientQuantity,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStockMovements = `-- name: ListStockMovements :many
 SELECT id, inventory_item_id, quantity_delta, reason, note, recorded_by, created_at
 FROM stock_movements
@@ -406,4 +556,110 @@ func (q *Queries) ListSuppliers(ctx context.Context) ([]Supplier, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateInventoryItem = `-- name: UpdateInventoryItem :one
+UPDATE inventory_items
+SET name = $2, low_stock_threshold = $3, unit_cost = $4, supplier_id = $5, is_active = $6, updated_at = now()
+WHERE id = $1
+RETURNING id, name, unit, quantity, low_stock_threshold, supplier_id, unit_cost, is_active, updated_at
+`
+
+type UpdateInventoryItemParams struct {
+	ID                int64
+	Name              string
+	LowStockThreshold string
+	UnitCost          sql.NullString
+	SupplierID        sql.NullInt64
+	IsActive          bool
+}
+
+func (q *Queries) UpdateInventoryItem(ctx context.Context, arg UpdateInventoryItemParams) (InventoryItem, error) {
+	row := q.db.QueryRowContext(ctx, updateInventoryItem,
+		arg.ID,
+		arg.Name,
+		arg.LowStockThreshold,
+		arg.UnitCost,
+		arg.SupplierID,
+		arg.IsActive,
+	)
+	var i InventoryItem
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Unit,
+		&i.Quantity,
+		&i.LowStockThreshold,
+		&i.SupplierID,
+		&i.UnitCost,
+		&i.IsActive,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateProductRecipe = `-- name: UpdateProductRecipe :exec
+UPDATE product_recipes
+SET quantity = $2, yield = $3, preparation_instructions = $4
+WHERE product_id = $1 AND inventory_item_id = $5
+`
+
+type UpdateProductRecipeParams struct {
+	ProductID               int64
+	Quantity                string
+	Yield                   string
+	PreparationInstructions string
+	InventoryItemID         int64
+}
+
+func (q *Queries) UpdateProductRecipe(ctx context.Context, arg UpdateProductRecipeParams) error {
+	_, err := q.db.ExecContext(ctx, updateProductRecipe,
+		arg.ProductID,
+		arg.Quantity,
+		arg.Yield,
+		arg.PreparationInstructions,
+		arg.InventoryItemID,
+	)
+	return err
+}
+
+const updateSupplier = `-- name: UpdateSupplier :one
+UPDATE suppliers
+SET name = $2, contact_name = $3, email = $4, phone = $5, notes = $6, is_active = $7
+WHERE id = $1
+RETURNING id, name, contact_name, email, phone, notes, is_active, created_at
+`
+
+type UpdateSupplierParams struct {
+	ID          int64
+	Name        string
+	ContactName sql.NullString
+	Email       sql.NullString
+	Phone       sql.NullString
+	Notes       string
+	IsActive    bool
+}
+
+func (q *Queries) UpdateSupplier(ctx context.Context, arg UpdateSupplierParams) (Supplier, error) {
+	row := q.db.QueryRowContext(ctx, updateSupplier,
+		arg.ID,
+		arg.Name,
+		arg.ContactName,
+		arg.Email,
+		arg.Phone,
+		arg.Notes,
+		arg.IsActive,
+	)
+	var i Supplier
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.ContactName,
+		&i.Email,
+		&i.Phone,
+		&i.Notes,
+		&i.IsActive,
+		&i.CreatedAt,
+	)
+	return i, err
 }

@@ -1,0 +1,43 @@
+# --- Employees domain (BR-EMP-01..06, BR-ACC-09) ---
+
+type Employee {
+  id: ID!
+  email: String!
+  displayName: String!
+  phone: String
+  position: String
+  hireDate: String
+  isActive: Boolean!
+  role: String!
+  createdAt: Time!
+}
+
+input CreateEmployeeInput {
+  email: String!
+  password: String!
+  displayName: String!
+  phone: String
+  position: String
+  hireDate: String
+  role: String!
+}
+
+input UpdateEmployeeInput {
+  displayName: String
+  phone: String
+  position: String
+  hireDate: String
+  isActive: Boolean
+}
+
+extend type Query {
+  employees: [Employee!]!
+  employee(id: ID!): Employee!
+}
+
+extend type Mutation {
+  createEmployee(input: CreateEmployeeInput!): Employee!
+  updateEmployee(id: ID!, input: UpdateEmployeeInput!): Employee!
+  updateEmployeeRole(id: ID!, role: String!): Employee!
+  deactivateEmployee(id: ID!): Boolean!
+}

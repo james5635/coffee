@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/james5635/coffee/backend/graphql/model"
+	"github.com/james5635/coffee/backend/service"
 	"github.com/james5635/coffee/backend/utils"
 )
 
@@ -44,6 +45,82 @@ func (r *mutationResolver) Logout(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
+// RegisterCustomer is the resolver for the registerCustomer field.
+func (r *mutationResolver) RegisterCustomer(ctx context.Context, input model.RegisterCustomerInput) (*model.Viewer, error) {
+	user, err := r.Auth.Register(ctx, service.RegisterInput{
+		Email: input.Email, Password: input.Password, DisplayName: input.DisplayName,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &model.Viewer{
+		ID: graphID(user.ID), Email: user.Email, DisplayName: user.DisplayName,
+		Roles: []string{"customer"},
+	}, nil
+}
+
+// UpdateProfile is the resolver for the updateProfile field.
+func (r *mutationResolver) UpdateProfile(ctx context.Context, input model.UpdateProfileInput) (*model.Viewer, error) {
+	profile, err := r.Auth.UpdateProfile(ctx, service.UpdateProfileInput{
+		DisplayName: input.DisplayName, Phone: input.Phone,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return viewer(profile), nil
+}
+
+// UpdatePassword is the resolver for the updatePassword field.
+func (r *mutationResolver) UpdatePassword(ctx context.Context, currentPassword string, newPassword string) (bool, error) {
+	if err := r.Auth.UpdatePassword(ctx, currentPassword, newPassword); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// CreateStaffUser is the resolver for the createStaffUser field.
+func (r *mutationResolver) CreateStaffUser(ctx context.Context, input model.CreateStaffUserInput) (*model.Viewer, error) {
+	user, err := r.Auth.CreateStaffUser(ctx, service.CreateStaffInput{
+		RegisterInput: service.RegisterInput{
+			Email: input.Email, Password: input.Password, DisplayName: input.DisplayName,
+		},
+		Role: input.Role,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &model.Viewer{
+		ID: graphID(user.ID), Email: user.Email, DisplayName: user.DisplayName,
+		Roles: []string{input.Role},
+	}, nil
+}
+
+// SetUserRole is the resolver for the setUserRole field.
+func (r *mutationResolver) SetUserRole(ctx context.Context, userID string, role string) (*model.User, error) {
+	id, err := parseGraphID(userID)
+	if err != nil {
+		return nil, err
+	}
+	user, err := r.Auth.SetUserRole(ctx, id, role)
+	if err != nil {
+		return nil, err
+	}
+	return graphUser(user), nil
+}
+
+// SetUserActive is the resolver for the setUserActive field.
+func (r *mutationResolver) SetUserActive(ctx context.Context, userID string, isActive bool) (*model.User, error) {
+	id, err := parseGraphID(userID)
+	if err != nil {
+		return nil, err
+	}
+	user, err := r.Auth.SetUserActive(ctx, id, isActive)
+	if err != nil {
+		return nil, err
+	}
+	return graphUser(user), nil
+}
+
 // SalesSummary is the resolver for the salesSummary field.
 func (r *queryResolver) Me(ctx context.Context) (*model.Viewer, error) {
 	v, err := r.Auth.Viewer(ctx)
@@ -51,4 +128,32 @@ func (r *queryResolver) Me(ctx context.Context) (*model.Viewer, error) {
 		return nil, err
 	}
 	return viewer(v), nil
+}
+
+// Users is the resolver for the users field.
+func (r *queryResolver) Users(ctx context.Context, q *string, pageSize *int32, pageOffset *int32) ([]*model.User, error) {
+	users, err := r.Auth.ListUsers(ctx, derefString(q), derefInt32(pageSize), derefInt32(pageOffset))
+	if err != nil {
+		return nil, err
+	}
+	result := make([]*model.User, 0, len(users))
+	for _, user := range users {
+		result = append(result, graphUser(user))
+	}
+	return result, nil
+}
+
+// Roles is the resolver for the roles field.
+func (r *queryResolver) Roles(ctx context.Context) ([]*model.Role, error) {
+	roles, err := r.Auth.Roles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]*model.Role, 0, len(roles))
+	for _, role := range roles {
+		result = append(result, &model.Role{
+			Name: role.Name, Description: role.Description, Permissions: role.Permissions,
+		})
+	}
+	return result, nil
 }

@@ -13,8 +13,9 @@ type fakeMediaService struct {
 	contentType map[string]string
 }
 
-func (f *fakeMediaService) UploadProductImage(_ context.Context, name string, body io.Reader, contentType string) error {
+func (f *fakeMediaService) Put(_ context.Context, key string, body io.Reader, contentType string) error {
 	data, _ := io.ReadAll(body)
+	name := strings.TrimPrefix(key, "products/")
 	f.names = append(f.names, name)
 	if f.content == nil {
 		f.content = make(map[string]string)

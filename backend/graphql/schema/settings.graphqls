@@ -1,0 +1,27 @@
+# --- Shop settings (FR-SET-01/02, BR-SET) ---
+
+type ShopSettings {
+  name: String!
+  currency: String!
+  timezone: String!
+  taxRate: Decimal!
+  receiptFooter: String!
+  paymentMethods: [String!]!
+}
+
+input UpdateShopSettingsInput {
+  name: String
+  currency: String
+  timezone: String
+  taxRate: Decimal
+  receiptFooter: String
+  paymentMethods: [String!]
+}
+
+extend type Query {
+  shopSettings: ShopSettings!
+}
+
+extend type Mutation {
+  updateShopSettings(input: UpdateShopSettingsInput!): ShopSettings!
+}

@@ -1,5 +1,6 @@
 scalar Decimal
 scalar Time
+scalar Upload
 
 # Root operation types are extended by the domain schema files.
 type Query

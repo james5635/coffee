@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 
 	"github.com/james5635/coffee/backend/utils"
@@ -23,11 +24,14 @@ func requirePermission(principal utils.Principal, permission string) error {
 }
 
 func isStaff(principal utils.Principal) bool {
-	return principal.HasRole("owner_admin") || principal.HasRole("manager") ||
-		principal.HasRole("cashier") || principal.HasRole("barista")
+	return principal.HasRole("admin") || principal.HasRole("cashier") || principal.HasRole("barista")
 }
 
-func isBaristaOnly(principal utils.Principal) bool {
-	return principal.HasRole("barista") && !principal.HasRole("owner_admin") &&
-		!principal.HasRole("manager") && !principal.HasRole("cashier")
+// auditActorID returns the audit actor, or NULL for synthetic principals
+// (the seeder runs before any user exists).
+func auditActorID(userID int64) sql.NullInt64 {
+	if userID <= 0 {
+		return sql.NullInt64{}
+	}
+	return sql.NullInt64{Int64: userID, Valid: true}
 }

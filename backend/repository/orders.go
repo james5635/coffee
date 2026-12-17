@@ -19,6 +19,16 @@ func (p *Postgres) GetOrder(ctx context.Context, id int64) (db.Order, error) {
 	return row, nil
 }
 
+func (p *Postgres) ListOrders(ctx context.Context, status string, pageSize, pageOffset int32) ([]db.Order, error) {
+	return p.queries.ListOrders(ctx, db.ListOrdersParams{
+		Status: nullStringQ(status), PageSize: pageSize, PageOffset: pageOffset,
+	})
+}
+
+func (p *Postgres) ListOrderStatusHistory(ctx context.Context, orderID int64) ([]db.OrderStatusHistory, error) {
+	return p.queries.ListOrderStatusHistory(ctx, orderID)
+}
+
 func (p *Postgres) ListOrderItems(ctx context.Context, orderID int64) ([]db.OrderItem, error) {
 	return p.queries.ListOrderItems(ctx, orderID)
 }
@@ -41,10 +51,6 @@ func (p *Postgres) GetCustomerByUserID(ctx context.Context, userID int64) (db.Cu
 
 func (p *Postgres) ListPreparationQueue(ctx context.Context) ([]db.Order, error) {
 	return p.queries.ListPreparationQueue(ctx)
-}
-
-func (p *Postgres) EnsureShopSettings(ctx context.Context, params db.EnsureShopSettingsParams) error {
-	return p.queries.EnsureShopSettings(ctx, params)
 }
 
 func (p *Postgres) ListProductsOrdered(ctx context.Context) ([]db.ListProductsOrderedRow, error) {
@@ -109,6 +115,10 @@ func (tx *postgresOrderTx) GetOrderForUpdate(ctx context.Context, orderID int64)
 	return row, nil
 }
 
+func (tx *postgresOrderTx) GetPaymentBalanceForUpdate(ctx context.Context, orderID int64) (db.GetOrderPaymentBalanceRow, error) {
+	return tx.queries.GetOrderPaymentBalance(ctx, orderID)
+}
+
 func (tx *postgresOrderTx) ImportOrder(ctx context.Context, params db.ImportOrderParams) (db.Order, error) {
 	return tx.queries.ImportOrder(ctx, params)
 }
@@ -136,4 +146,75 @@ func (tx *postgresOrderTx) SetOrderStatus(ctx context.Context, orderID int64, ex
 		return db.Order{}, fmt.Errorf("update order status: %w", err)
 	}
 	return row, nil
+}
+
+func (tx *postgresOrderTx) ListProductRecipes(ctx context.Context, productID int64) ([]db.ListProductRecipesRow, error) {
+	return tx.queries.ListProductRecipes(ctx, productID)
+}
+
+func (tx *postgresOrderTx) AddStockMovement(ctx context.Context, params db.AddStockMovementParams) (db.AddStockMovementRow, error) {
+	return tx.queries.AddStockMovement(ctx, params)
+}
+
+func (tx *postgresOrderTx) GetItemByID(ctx context.Context, id int64) (db.InventoryItem, error) {
+	return tx.queries.GetInventoryItemByID(ctx, id)
+}
+
+func (tx *postgresOrderTx) ListOrderItems(ctx context.Context, orderID int64) ([]db.OrderItem, error) {
+	return tx.queries.ListOrderItems(ctx, orderID)
+}
+
+func (tx *postgresOrderTx) GetPromotionByCode(ctx context.Context, code string) (db.Promotion, error) {
+	// Lock the promotion row so concurrent orders cannot both pass the usage
+	// limits (BR-PROMO-02).
+	row, err := tx.queries.GetPromotionByCodeForUpdate(ctx, code)
+	if err != nil {
+		return db.Promotion{}, mapQueryError(err)
+	}
+	return row, nil
+}
+
+func (tx *postgresOrderTx) GetCustomerByID(ctx context.Context, id int64) (db.Customer, error) {
+	row, err := tx.queries.GetCustomerByID(ctx, id)
+	if err != nil {
+		return db.Customer{}, mapQueryError(err)
+	}
+	return row, nil
+}
+
+func (tx *postgresOrderTx) CountPromotionUses(ctx context.Context, promotionID int64) (int32, error) {
+	return tx.queries.CountPromotionUses(ctx, promotionID)
+}
+
+func (tx *postgresOrderTx) CountPromotionUsesByCustomer(ctx context.Context, promotionID, customerID int64) (int32, error) {
+	return tx.queries.CountPromotionUsesByCustomer(ctx, db.CountPromotionUsesByCustomerParams{
+		PromotionID: promotionID, CustomerID: sql.NullInt64{Int64: customerID, Valid: true},
+	})
+}
+
+func (tx *postgresOrderTx) CreatePromotionUse(ctx context.Context, params db.CreatePromotionUseParams) (db.PromotionUse, error) {
+	return tx.queries.CreatePromotionUse(ctx, params)
+}
+
+func (tx *postgresOrderTx) CreateOrderStatusHistory(ctx context.Context, params db.CreateOrderStatusHistoryParams) (db.OrderStatusHistory, error) {
+	return tx.queries.CreateOrderStatusHistory(ctx, params)
+}
+
+func (tx *postgresOrderTx) CreateAuditLog(ctx context.Context, params db.CreateAuditLogParams) (db.AuditLog, error) {
+	return tx.queries.CreateAuditLog(ctx, params)
+}
+
+func (tx *postgresOrderTx) UpdatePendingOrderTotals(ctx context.Context, params db.UpdatePendingOrderTotalsParams) (db.Order, error) {
+	row, err := tx.queries.UpdatePendingOrderTotals(ctx, params)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return db.Order{}, ErrConflict
+		}
+		return db.Order{}, err
+	}
+	return row, nil
+}
+
+func (tx *postgresOrderTx) PromotionUseExistsForOrder(ctx context.Context, orderID int64) (bool, error) {
+	return tx.queries.PromotionUseExistsForOrder(ctx, orderID)
 }

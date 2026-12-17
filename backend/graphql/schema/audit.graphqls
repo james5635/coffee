@@ -1,0 +1,23 @@
+# --- Audit logs (FR-AUD, BR-AUD) ---
+
+type AuditLog {
+  id: ID!
+  actorId: ID
+  action: String!
+  entity: String!
+  entityId: ID
+  beforeSummary: String!
+  afterSummary: String!
+  createdAt: Time!
+}
+
+extend type Query {
+  auditLogs(
+    entity: String
+    actorId: ID
+    from: Time
+    to: Time
+    pageSize: Int
+    pageOffset: Int
+  ): [AuditLog!]!
+}

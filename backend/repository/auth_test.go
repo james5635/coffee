@@ -34,7 +34,10 @@ func TestAuthRepositoryIntegration(t *testing.T) {
 	ctx := context.Background()
 	p := authIntegrationDB(t)
 
-	ownerAdminRoleID := int64(1)
+	var ownerAdminRoleID int64
+	if err := p.conn.QueryRowContext(ctx, "SELECT id FROM roles WHERE name = 'admin'").Scan(&ownerAdminRoleID); err != nil {
+		t.Fatalf("resolve admin role: %v", err)
+	}
 
 	// Use a unique email so repeated runs don't collide with previously seeded rows.
 	email := fmt.Sprintf("alice.integration.%d@example.com", time.Now().UnixNano())
@@ -100,7 +103,7 @@ func TestAuthRepositoryIntegration(t *testing.T) {
 		t.Fatalf("ListUserRoles did not include assigned role %d: %+v", ownerAdminRoleID, roles)
 	}
 
-	// ListRolePermissions for the owner_admin role (seeded with all permissions).
+	// ListRolePermissions for the admin role (seeded with all permissions).
 	permissions, err := p.ListRolePermissions(ctx, ownerAdminRoleID)
 	if err != nil {
 		t.Fatalf("ListRolePermissions: %v", err)

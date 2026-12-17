@@ -250,7 +250,7 @@ describe('OrderService', () => {
     await expect(
       service.recordPayment({
         orderId: 'order-1',
-        method: PaymentMethod.Card,
+        method: PaymentMethod.Qr,
         amount: '99.00',
       }),
     ).rejects.toMatchObject({ name: 'OrderError', code: 'INSUFFICIENT_BALANCE' });
@@ -267,7 +267,7 @@ describe('OrderService', () => {
     authService.query.mockResolvedValue({ data: { issueRefund: refund } });
     const input: IssueRefundInput = {
       orderId: 'order-1',
-      method: PaymentMethod.Card,
+      method: PaymentMethod.Qr,
       amount: '1.50',
       externalReference: 'REF-1',
     };

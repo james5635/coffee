@@ -11,6 +11,32 @@ import (
 	"time"
 )
 
+const archiveCategory = `-- name: ArchiveCategory :execrows
+UPDATE categories SET is_archived = TRUE, is_active = FALSE WHERE id = $1
+`
+
+func (q *Queries) ArchiveCategory(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, archiveCategory, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const archiveProduct = `-- name: ArchiveProduct :execrows
+UPDATE products
+SET is_archived = TRUE, updated_at = now()
+WHERE id = $1
+`
+
+func (q *Queries) ArchiveProduct(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, archiveProduct, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const attachModifierGroup = `-- name: AttachModifierGroup :exec
 INSERT INTO product_modifier_groups (product_id, group_id, sort_order)
 VALUES ($1, $2, $3)
@@ -31,7 +57,7 @@ func (q *Queries) AttachModifierGroup(ctx context.Context, arg AttachModifierGro
 const createCategory = `-- name: CreateCategory :one
 INSERT INTO categories (name, description, sort_order)
 VALUES ($1, $2, $3)
-RETURNING id, name, description, sort_order, is_active, created_at
+RETURNING id, name, description, sort_order, is_active, created_at, is_archived
 `
 
 type CreateCategoryParams struct {
@@ -50,6 +76,7 @@ func (q *Queries) CreateCategory(ctx context.Context, arg CreateCategoryParams) 
 		&i.SortOrder,
 		&i.IsActive,
 		&i.CreatedAt,
+		&i.IsArchived,
 	)
 	return i, err
 }
@@ -123,7 +150,7 @@ func (q *Queries) CreateModifierGroup(ctx context.Context, arg CreateModifierGro
 const createProduct = `-- name: CreateProduct :one
 INSERT INTO products (category_id, name, description, price, sku)
 VALUES ($1, $2, $3, $4, $5)
-RETURNING id, category_id, name, description, price, sku, is_available, created_at, updated_at
+RETURNING id, category_id, name, description, price, sku, is_available, created_at, updated_at, image_url, is_archived
 `
 
 type CreateProductParams struct {
@@ -134,19 +161,7 @@ type CreateProductParams struct {
 	Sku         sql.NullString
 }
 
-type CreateProductRow struct {
-	ID          int64
-	CategoryID  sql.NullInt64
-	Name        string
-	Description string
-	Price       string
-	Sku         sql.NullString
-	IsAvailable bool
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-}
-
-func (q *Queries) CreateProduct(ctx context.Context, arg CreateProductParams) (CreateProductRow, error) {
+func (q *Queries) CreateProduct(ctx context.Context, arg CreateProductParams) (Product, error) {
 	row := q.db.QueryRowContext(ctx, createProduct,
 		arg.CategoryID,
 		arg.Name,
@@ -154,7 +169,7 @@ func (q *Queries) CreateProduct(ctx context.Context, arg CreateProductParams) (C
 		arg.Price,
 		arg.Sku,
 	)
-	var i CreateProductRow
+	var i Product
 	err := row.Scan(
 		&i.ID,
 		&i.CategoryID,
@@ -165,8 +180,25 @@ func (q *Queries) CreateProduct(ctx context.Context, arg CreateProductParams) (C
 		&i.IsAvailable,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ImageUrl,
+		&i.IsArchived,
 	)
 	return i, err
+}
+
+const detachModifierGroup = `-- name: DetachModifierGroup :exec
+DELETE FROM product_modifier_groups
+WHERE product_id = $1 AND group_id = $2
+`
+
+type DetachModifierGroupParams struct {
+	ProductID int64
+	GroupID   int64
+}
+
+func (q *Queries) DetachModifierGroup(ctx context.Context, arg DetachModifierGroupParams) error {
+	_, err := q.db.ExecContext(ctx, detachModifierGroup, arg.ProductID, arg.GroupID)
+	return err
 }
 
 const ensureShopSettings = `-- name: EnsureShopSettings :exec
@@ -193,8 +225,7 @@ func (q *Queries) EnsureShopSettings(ctx context.Context, arg EnsureShopSettings
 }
 
 const getCategoryByName = `-- name: GetCategoryByName :one
-SELECT id, name, description, sort_order, is_active, created_at
-FROM categories
+SELECT id, name, description, sort_order, is_active, created_at, is_archived FROM categories
 WHERE name = $1
 `
 
@@ -208,6 +239,7 @@ func (q *Queries) GetCategoryByName(ctx context.Context, name string) (Category,
 		&i.SortOrder,
 		&i.IsActive,
 		&i.CreatedAt,
+		&i.IsArchived,
 	)
 	return i, err
 }
@@ -232,9 +264,48 @@ func (q *Queries) GetModifierGroupByName(ctx context.Context, name string) (Modi
 	return i, err
 }
 
-const getProductBySku = `-- name: GetProductBySku :one
-SELECT id, category_id, name, description, price, sku, is_available, created_at, updated_at, image_url
+const getProductByID = `-- name: GetProductByID :one
+SELECT id, category_id, name, description, price, sku, is_available,
+       image_url, is_archived, created_at, updated_at
 FROM products
+WHERE id = $1
+`
+
+type GetProductByIDRow struct {
+	ID          int64
+	CategoryID  sql.NullInt64
+	Name        string
+	Description string
+	Price       string
+	Sku         sql.NullString
+	IsAvailable bool
+	ImageUrl    string
+	IsArchived  bool
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+func (q *Queries) GetProductByID(ctx context.Context, id int64) (GetProductByIDRow, error) {
+	row := q.db.QueryRowContext(ctx, getProductByID, id)
+	var i GetProductByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.CategoryID,
+		&i.Name,
+		&i.Description,
+		&i.Price,
+		&i.Sku,
+		&i.IsAvailable,
+		&i.ImageUrl,
+		&i.IsArchived,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getProductBySku = `-- name: GetProductBySku :one
+SELECT id, category_id, name, description, price, sku, is_available, created_at, updated_at, image_url, is_archived FROM products
 WHERE sku = $1
 `
 
@@ -252,6 +323,7 @@ func (q *Queries) GetProductBySku(ctx context.Context, sku sql.NullString) (Prod
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ImageUrl,
+		&i.IsArchived,
 	)
 	return i, err
 }
@@ -263,7 +335,8 @@ FROM products p
 LEFT JOIN categories c ON c.id = p.category_id
 WHERE p.id = $1
   AND p.is_available
-  AND (p.category_id IS NULL OR c.is_active)
+  AND NOT p.is_archived
+  AND (p.category_id IS NULL OR (c.is_active AND NOT c.is_archived))
 FOR SHARE OF p
 `
 
@@ -297,8 +370,7 @@ func (q *Queries) GetSellableProduct(ctx context.Context, id int64) (GetSellable
 }
 
 const getShopSettings = `-- name: GetShopSettings :one
-SELECT id, name, currency, timezone, tax_rate, updated_at, updated_by
-FROM shop_settings
+SELECT id, name, currency, timezone, tax_rate, updated_at, updated_by, receipt_footer, payment_methods FROM shop_settings
 WHERE id = 1
 `
 
@@ -313,14 +385,15 @@ func (q *Queries) GetShopSettings(ctx context.Context) (ShopSetting, error) {
 		&i.TaxRate,
 		&i.UpdatedAt,
 		&i.UpdatedBy,
+		&i.ReceiptFooter,
+		&i.PaymentMethods,
 	)
 	return i, err
 }
 
 const listActiveCategories = `-- name: ListActiveCategories :many
-SELECT id, name, description, sort_order, is_active, created_at
-FROM categories
-WHERE is_active
+SELECT id, name, description, sort_order, is_active, created_at, is_archived FROM categories
+WHERE is_active AND NOT is_archived
 ORDER BY sort_order, name
 `
 
@@ -340,6 +413,7 @@ func (q *Queries) ListActiveCategories(ctx context.Context) ([]Category, error) 
 			&i.SortOrder,
 			&i.IsActive,
 			&i.CreatedAt,
+			&i.IsArchived,
 		); err != nil {
 			return nil, err
 		}
@@ -391,12 +465,49 @@ func (q *Queries) ListActiveModifiersInGroup(ctx context.Context, groupID int64)
 	return items, nil
 }
 
+const listAllCategories = `-- name: ListAllCategories :many
+SELECT id, name, description, sort_order, is_active, created_at, is_archived FROM categories
+ORDER BY sort_order, name
+`
+
+func (q *Queries) ListAllCategories(ctx context.Context) ([]Category, error) {
+	rows, err := q.db.QueryContext(ctx, listAllCategories)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Category
+	for rows.Next() {
+		var i Category
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Description,
+			&i.SortOrder,
+			&i.IsActive,
+			&i.CreatedAt,
+			&i.IsArchived,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAvailableProducts = `-- name: ListAvailableProducts :many
 SELECT p.id, p.category_id, c.name AS category_name, p.name, p.description,
        p.price, p.sku, p.image_url, p.is_available, p.created_at, p.updated_at
 FROM products p
 LEFT JOIN categories c ON c.id = p.category_id
-WHERE p.is_available AND (p.category_id IS NULL OR c.is_active)
+WHERE p.is_available AND NOT p.is_archived
+  AND (p.category_id IS NULL OR (c.is_active AND NOT c.is_archived))
 ORDER BY c.sort_order NULLS LAST, c.name, p.name
 `
 
@@ -511,33 +622,20 @@ func (q *Queries) ListProductModifierGroups(ctx context.Context, productID int64
 }
 
 const listProductsByCategory = `-- name: ListProductsByCategory :many
-SELECT id, category_id, name, description, price, sku, is_available, created_at, updated_at
-FROM products
+SELECT id, category_id, name, description, price, sku, is_available, created_at, updated_at, image_url, is_archived FROM products
 WHERE category_id = $1
 ORDER BY name
 `
 
-type ListProductsByCategoryRow struct {
-	ID          int64
-	CategoryID  sql.NullInt64
-	Name        string
-	Description string
-	Price       string
-	Sku         sql.NullString
-	IsAvailable bool
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-}
-
-func (q *Queries) ListProductsByCategory(ctx context.Context, categoryID sql.NullInt64) ([]ListProductsByCategoryRow, error) {
+func (q *Queries) ListProductsByCategory(ctx context.Context, categoryID sql.NullInt64) ([]Product, error) {
 	rows, err := q.db.QueryContext(ctx, listProductsByCategory, categoryID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListProductsByCategoryRow
+	var items []Product
 	for rows.Next() {
-		var i ListProductsByCategoryRow
+		var i Product
 		if err := rows.Scan(
 			&i.ID,
 			&i.CategoryID,
@@ -548,6 +646,8 @@ func (q *Queries) ListProductsByCategory(ctx context.Context, categoryID sql.Nul
 			&i.IsAvailable,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ImageUrl,
+			&i.IsArchived,
 		); err != nil {
 			return nil, err
 		}
@@ -560,6 +660,72 @@ func (q *Queries) ListProductsByCategory(ctx context.Context, categoryID sql.Nul
 		return nil, err
 	}
 	return items, nil
+}
+
+const listStaffProducts = `-- name: ListStaffProducts :many
+SELECT id, category_id, name, description, price, sku, is_available, created_at, updated_at, image_url, is_archived FROM products
+ORDER BY name
+`
+
+func (q *Queries) ListStaffProducts(ctx context.Context) ([]Product, error) {
+	rows, err := q.db.QueryContext(ctx, listStaffProducts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Product
+	for rows.Next() {
+		var i Product
+		if err := rows.Scan(
+			&i.ID,
+			&i.CategoryID,
+			&i.Name,
+			&i.Description,
+			&i.Price,
+			&i.Sku,
+			&i.IsAvailable,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ImageUrl,
+			&i.IsArchived,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const restoreCategory = `-- name: RestoreCategory :execrows
+UPDATE categories SET is_archived = FALSE WHERE id = $1
+`
+
+func (q *Queries) RestoreCategory(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, restoreCategory, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const restoreProduct = `-- name: RestoreProduct :execrows
+UPDATE products
+SET is_archived = FALSE, updated_at = now()
+WHERE id = $1
+`
+
+func (q *Queries) RestoreProduct(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, restoreProduct, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const setProductAvailability = `-- name: SetProductAvailability :execrows
@@ -601,7 +767,7 @@ const updateCategory = `-- name: UpdateCategory :one
 UPDATE categories
 SET name = $2, description = $3, sort_order = $4, is_active = $5
 WHERE id = $1
-RETURNING id, name, description, sort_order, is_active, created_at
+RETURNING id, name, description, sort_order, is_active, created_at, is_archived
 `
 
 type UpdateCategoryParams struct {
@@ -628,6 +794,80 @@ func (q *Queries) UpdateCategory(ctx context.Context, arg UpdateCategoryParams) 
 		&i.SortOrder,
 		&i.IsActive,
 		&i.CreatedAt,
+		&i.IsArchived,
+	)
+	return i, err
+}
+
+const updateModifier = `-- name: UpdateModifier :one
+UPDATE modifiers
+SET name = $2, price_delta = $3, sort_order = $4, is_available = $5
+WHERE id = $1
+RETURNING id, group_id, name, price_delta, is_available, sort_order
+`
+
+type UpdateModifierParams struct {
+	ID          int64
+	Name        string
+	PriceDelta  string
+	SortOrder   int32
+	IsAvailable bool
+}
+
+func (q *Queries) UpdateModifier(ctx context.Context, arg UpdateModifierParams) (Modifier, error) {
+	row := q.db.QueryRowContext(ctx, updateModifier,
+		arg.ID,
+		arg.Name,
+		arg.PriceDelta,
+		arg.SortOrder,
+		arg.IsAvailable,
+	)
+	var i Modifier
+	err := row.Scan(
+		&i.ID,
+		&i.GroupID,
+		&i.Name,
+		&i.PriceDelta,
+		&i.IsAvailable,
+		&i.SortOrder,
+	)
+	return i, err
+}
+
+const updateModifierGroup = `-- name: UpdateModifierGroup :one
+UPDATE modifier_groups
+SET name = $2, min_selections = $3, max_selections = $4, is_required = $5,
+    is_active = $6
+WHERE id = $1
+RETURNING id, name, min_selections, max_selections, is_required, is_active
+`
+
+type UpdateModifierGroupParams struct {
+	ID            int64
+	Name          string
+	MinSelections int32
+	MaxSelections int32
+	IsRequired    bool
+	IsActive      bool
+}
+
+func (q *Queries) UpdateModifierGroup(ctx context.Context, arg UpdateModifierGroupParams) (ModifierGroup, error) {
+	row := q.db.QueryRowContext(ctx, updateModifierGroup,
+		arg.ID,
+		arg.Name,
+		arg.MinSelections,
+		arg.MaxSelections,
+		arg.IsRequired,
+		arg.IsActive,
+	)
+	var i ModifierGroup
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.MinSelections,
+		&i.MaxSelections,
+		&i.IsRequired,
+		&i.IsActive,
 	)
 	return i, err
 }
@@ -637,7 +877,7 @@ UPDATE products
 SET category_id = $2, name = $3, description = $4, price = $5, sku = $6,
     is_available = $7, updated_at = now()
 WHERE id = $1
-RETURNING id, category_id, name, description, price, sku, is_available, created_at, updated_at
+RETURNING id, category_id, name, description, price, sku, is_available, created_at, updated_at, image_url, is_archived
 `
 
 type UpdateProductParams struct {
@@ -650,19 +890,7 @@ type UpdateProductParams struct {
 	IsAvailable bool
 }
 
-type UpdateProductRow struct {
-	ID          int64
-	CategoryID  sql.NullInt64
-	Name        string
-	Description string
-	Price       string
-	Sku         sql.NullString
-	IsAvailable bool
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-}
-
-func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) (UpdateProductRow, error) {
+func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) (Product, error) {
 	row := q.db.QueryRowContext(ctx, updateProduct,
 		arg.ID,
 		arg.CategoryID,
@@ -672,7 +900,7 @@ func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) (U
 		arg.Sku,
 		arg.IsAvailable,
 	)
-	var i UpdateProductRow
+	var i Product
 	err := row.Scan(
 		&i.ID,
 		&i.CategoryID,
@@ -683,6 +911,8 @@ func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) (U
 		&i.IsAvailable,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ImageUrl,
+		&i.IsArchived,
 	)
 	return i, err
 }
@@ -690,17 +920,20 @@ func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) (U
 const updateShopSettings = `-- name: UpdateShopSettings :one
 UPDATE shop_settings
 SET name = $1, currency = $2, timezone = $3, tax_rate = $4,
-    updated_at = now(), updated_by = $5
+    receipt_footer = $5, payment_methods = $6,
+    updated_at = now(), updated_by = $7
 WHERE id = 1
-RETURNING id, name, currency, timezone, tax_rate, updated_at, updated_by
+RETURNING id, name, currency, timezone, tax_rate, updated_at, updated_by, receipt_footer, payment_methods
 `
 
 type UpdateShopSettingsParams struct {
-	Name      string
-	Currency  string
-	Timezone  string
-	TaxRate   string
-	UpdatedBy sql.NullInt64
+	Name           string
+	Currency       string
+	Timezone       string
+	TaxRate        string
+	ReceiptFooter  string
+	PaymentMethods string
+	UpdatedBy      sql.NullInt64
 }
 
 func (q *Queries) UpdateShopSettings(ctx context.Context, arg UpdateShopSettingsParams) (ShopSetting, error) {
@@ -709,6 +942,8 @@ func (q *Queries) UpdateShopSettings(ctx context.Context, arg UpdateShopSettings
 		arg.Currency,
 		arg.Timezone,
 		arg.TaxRate,
+		arg.ReceiptFooter,
+		arg.PaymentMethods,
 		arg.UpdatedBy,
 	)
 	var i ShopSetting
@@ -720,6 +955,8 @@ func (q *Queries) UpdateShopSettings(ctx context.Context, arg UpdateShopSettings
 		&i.TaxRate,
 		&i.UpdatedAt,
 		&i.UpdatedBy,
+		&i.ReceiptFooter,
+		&i.PaymentMethods,
 	)
 	return i, err
 }

@@ -1,3 +1,66 @@
+# --- Reporting and dashboards (FR-DASH, FR-RPT; BR-RPT) ---
+
+type StatusCount {
+  status: OrderStatus!
+  count: Int!
+}
+
+type Dashboard {
+  role: String!
+  today: SalesSnapshot!
+  orderCounts: [StatusCount!]!
+  lowStock: [InventoryItem!]!
+  refundsToday: RefundSummary!
+  expensesToday: Decimal!
+  recentOrders: [Order!]!
+  openOrders: Int!
+  queueSize: Int!
+  oldestWaitingOrder: Order
+  split: [PaymentMethodPoint!]!
+}
+
+type SalesReport {
+  currency: String!
+  timezone: String!
+  start: Time!
+  end: Time!
+  grossSales: Decimal!
+  refunds: Decimal!
+  netSales: Decimal!
+  discounts: Decimal!
+  orderCount: Int!
+  averageOrderValue: Decimal!
+  topItems: [TopItem!]!
+  split: [PaymentMethodPoint!]!
+  trend: [DayPoint!]!
+}
+
+type ConsumptionLine {
+  productName: String!
+  inventoryItemName: String!
+  unit: String!
+  quantity: Decimal!
+}
+
+type InventoryReport {
+  lowStock: [InventoryItem!]!
+  stock: [InventoryItem!]!
+  movements: [StockMovement!]!
+  consumption: [ConsumptionLine!]!
+}
+
+type FinancialReport {
+  currency: String!
+  start: Time!
+  end: Time!
+  revenue: Decimal!
+  refunds: Decimal!
+  netSales: Decimal!
+  expenses: Decimal!
+  purchaseCosts: Decimal!
+  profit: Decimal!
+}
+
 type SalesSnapshot {
   netSales: Decimal!
   grossSales: Decimal!
@@ -56,4 +119,9 @@ type SalesSummary {
 
 extend type Query {
   salesSummary: SalesSummary!
+  dashboard: Dashboard!
+  salesReport(start: Time!, end: Time!): SalesReport!
+  inventoryReport(start: Time!, end: Time!): InventoryReport!
+  financialReport(start: Time!, end: Time!): FinancialReport!
+  exportSalesReport(start: Time!, end: Time!): String!
 }

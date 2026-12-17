@@ -1,0 +1,71 @@
+# --- Promotions domain (BR-PROMO-01..06, BR-PRICE-03/04) ---
+
+enum PromotionType {
+  PERCENTAGE
+  FIXED
+}
+
+type Promotion {
+  id: ID!
+  code: String!
+  name: String!
+  description: String!
+  type: PromotionType!
+  value: Decimal!
+  minSubtotal: Decimal!
+  maxDiscount: Decimal
+  totalUses: Int
+  usesPerCustomer: Int
+  isActive: Boolean!
+  startsAt: Time!
+  endsAt: Time
+  createdBy: ID
+  createdAt: Time!
+  updatedAt: Time!
+}
+
+input CreatePromotionInput {
+  code: String!
+  name: String!
+  description: String
+  type: PromotionType!
+  value: Decimal!
+  minSubtotal: Decimal
+  maxDiscount: Decimal
+  totalUses: Int
+  usesPerCustomer: Int
+  isActive: Boolean
+  startsAt: Time!
+  endsAt: Time
+}
+
+input UpdatePromotionInput {
+  code: String
+  name: String
+  description: String
+  type: PromotionType
+  value: Decimal
+  minSubtotal: Decimal
+  maxDiscount: Decimal
+  totalUses: Int
+  usesPerCustomer: Int
+  isActive: Boolean
+  startsAt: Time
+  endsAt: Time
+}
+
+type CreatePromotionPayload {
+  promotion: Promotion!
+}
+
+extend type Query {
+  promotions(isActive: Boolean, pageSize: Int, pageOffset: Int): [Promotion!]!
+  promotion(id: ID!): Promotion!
+  activePromotions: [Promotion!]!
+}
+
+extend type Mutation {
+  createPromotion(input: CreatePromotionInput!): CreatePromotionPayload!
+  updatePromotion(id: ID!, input: UpdatePromotionInput!): Promotion!
+  deactivatePromotion(id: ID!): Boolean!
+}

@@ -54,6 +54,17 @@ SELECT id, name, contact_name, email, phone, notes, is_active, created_at
 FROM suppliers
 WHERE name = $1;
 
+-- name: GetInventoryItemByID :one
+SELECT id, name, unit, quantity, low_stock_threshold, supplier_id, unit_cost, is_active, updated_at
+FROM inventory_items
+WHERE id = $1;
+
+-- name: UpdateInventoryItem :one
+UPDATE inventory_items
+SET name = $2, low_stock_threshold = $3, unit_cost = $4, supplier_id = $5, is_active = $6, updated_at = now()
+WHERE id = $1
+RETURNING id, name, unit, quantity, low_stock_threshold, supplier_id, unit_cost, is_active, updated_at;
+
 -- name: GetInventoryItemByName :one
 SELECT id, name, unit, quantity, low_stock_threshold, supplier_id, unit_cost, is_active, updated_at
 FROM inventory_items
@@ -69,3 +80,36 @@ SELECT EXISTS (
     SELECT 1 FROM stock_movements
     WHERE inventory_item_id = $1 AND note = $2
 );
+
+-- name: ListProductRecipes :many
+SELECT r.product_id, r.inventory_item_id, r.quantity, r.yield, r.preparation_instructions,
+       i.name AS ingredient_name, i.unit AS ingredient_unit, i.quantity AS ingredient_quantity
+FROM product_recipes r
+JOIN inventory_items i ON i.id = r.inventory_item_id
+WHERE r.product_id = $1
+ORDER BY i.name;
+
+-- name: UpdateProductRecipe :exec
+UPDATE product_recipes
+SET quantity = $2, yield = $3, preparation_instructions = $4
+WHERE product_id = $1 AND inventory_item_id = $5;
+
+-- name: DeleteProductRecipe :exec
+DELETE FROM product_recipes
+WHERE product_id = $1 AND inventory_item_id = $2;
+
+-- name: GetSupplierByID :one
+SELECT id, name, contact_name, email, phone, notes, is_active, created_at
+FROM suppliers
+WHERE id = $1;
+
+-- name: UpdateSupplier :one
+UPDATE suppliers
+SET name = $2, contact_name = $3, email = $4, phone = $5, notes = $6, is_active = $7
+WHERE id = $1
+RETURNING id, name, contact_name, email, phone, notes, is_active, created_at;
+
+-- name: ListAllSuppliers :many
+SELECT id, name, contact_name, email, phone, notes, is_active, created_at
+FROM suppliers
+ORDER BY name;

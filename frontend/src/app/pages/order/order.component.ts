@@ -341,9 +341,7 @@ export class OrderComponent implements OnInit {
 
   protected readonly paymentMethods = [
     { value: PaymentMethod.Cash, label: 'Cash' },
-    { value: PaymentMethod.Card, label: 'Card' },
-    { value: PaymentMethod.Online, label: 'Online' },
-    { value: PaymentMethod.Other, label: 'Other' },
+    { value: PaymentMethod.Qr, label: 'QR' },
   ];
 
   protected readonly form = this.fb.nonNullable.group({

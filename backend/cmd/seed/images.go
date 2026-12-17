@@ -27,11 +27,6 @@ var productImages = []productImage{
 	{"FOOD-CRO", "butter-croissant.jpg"},
 }
 
-// productImageUploader is the media service surface used by the seeder.
-type productImageUploader interface {
-	UploadProductImage(ctx context.Context, name string, body io.Reader, contentType string) error
-}
-
 func imageContentType(name string) string {
 	switch strings.ToLower(path.Ext(name)) {
 	case ".jpg", ".jpeg":
@@ -66,9 +61,15 @@ func imageFiles() ([]string, error) {
 	return files, nil
 }
 
-// syncImages uploads the bundled product images through the media service.
-func syncImages(ctx context.Context, media productImageUploader) error {
-	if media == nil {
+// objectPutter is the object-storage surface used by the seeder.
+type objectPutter interface {
+	Put(ctx context.Context, key string, body io.Reader, contentType string) error
+}
+
+// syncImages uploads the bundled product images to object storage under
+// stable product keys (the seeder is trusted internal tooling).
+func syncImages(ctx context.Context, objects objectPutter) error {
+	if objects == nil {
 		return nil
 	}
 	files, err := imageFiles()
@@ -80,7 +81,7 @@ func syncImages(ctx context.Context, media productImageUploader) error {
 		if err != nil {
 			return fmt.Errorf("read image %q: %w", name, err)
 		}
-		if err := media.UploadProductImage(ctx, name, bytes.NewReader(content), imageContentType(name)); err != nil {
+		if err := objects.Put(ctx, "products/"+name, bytes.NewReader(content), imageContentType(name)); err != nil {
 			return fmt.Errorf("upload image %q: %w", name, err)
 		}
 	}

@@ -7,13 +7,318 @@ package resolver
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
+	"github.com/99designs/gqlgen/graphql"
+	"github.com/james5635/coffee/backend/db"
 	"github.com/james5635/coffee/backend/graphql/model"
+	"github.com/james5635/coffee/backend/service"
 )
 
+// CreateCategory is the resolver for the createCategory field.
+func (r *mutationResolver) CreateCategory(ctx context.Context, input model.CreateCategoryInput) (*model.CreateCategoryPayload, error) {
+	var sortOrder int32
+	if input.SortOrder != nil {
+		sortOrder = *input.SortOrder
+	}
+	description := ""
+	if input.Description != nil {
+		description = *input.Description
+	}
+	category, err := r.Menu.CreateCategory(ctx, input.Name, description, sortOrder)
+	if err != nil {
+		return nil, err
+	}
+	return &model.CreateCategoryPayload{Category: graphCategory(category)}, nil
+}
+
+// UpdateCategory is the resolver for the updateCategory field.
+func (r *mutationResolver) UpdateCategory(ctx context.Context, input model.UpdateCategoryInput) (*model.UpdateCategoryPayload, error) {
+	id, err := parseGraphID(input.ID)
+	if err != nil {
+		return nil, err
+	}
+	category, err := r.Menu.UpdateCategory(ctx, id, input.Name, input.Description, input.SortOrder, input.IsActive)
+	if err != nil {
+		return nil, err
+	}
+	return &model.UpdateCategoryPayload{Category: graphCategory(category)}, nil
+}
+
+// CreateProduct is the resolver for the createProduct field.
+func (r *mutationResolver) CreateProduct(ctx context.Context, input model.CreateProductInput) (*model.CreateProductPayload, error) {
+	var categoryID *int64
+	if input.CategoryID != nil {
+		parsed, err := parseGraphID(*input.CategoryID)
+		if err != nil {
+			return nil, err
+		}
+		categoryID = &parsed
+	}
+	description := ""
+	if input.Description != nil {
+		description = *input.Description
+	}
+	var sku string
+	if input.Sku != nil {
+		sku = *input.Sku
+	}
+	product, err := r.Menu.CreateProduct(ctx, service.CreateProductInput{
+		CategoryID:  categoryID,
+		Name:        input.Name,
+		Description: description,
+		Price:       input.Price,
+		SKU:         sku,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &model.CreateProductPayload{Product: graphProductFromDB(db.Product{
+		ID:          product.ID,
+		CategoryID:  product.CategoryID,
+		Name:        product.Name,
+		Description: product.Description,
+		Price:       product.Price,
+		Sku:         product.Sku,
+		IsAvailable: product.IsAvailable,
+	})}, nil
+}
+
+// UpdateProduct is the resolver for the updateProduct field.
+func (r *mutationResolver) UpdateProduct(ctx context.Context, input model.UpdateProductInput) (*model.UpdateProductPayload, error) {
+	id, err := parseGraphID(input.ID)
+	if err != nil {
+		return nil, err
+	}
+	var categoryID *int64
+	if input.CategoryID != nil {
+		parsed, err := parseGraphID(*input.CategoryID)
+		if err != nil {
+			return nil, err
+		}
+		categoryID = &parsed
+	}
+	product, err := r.Menu.UpdateProduct(ctx, id, service.UpdateProductInput{
+		CategoryID:  categoryID,
+		Name:        input.Name,
+		Description: input.Description,
+		Price:       input.Price,
+		SKU:         input.Sku,
+		IsAvailable: input.IsAvailable,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &model.UpdateProductPayload{Product: graphProductFromDB(db.Product{
+		ID:          product.ID,
+		CategoryID:  product.CategoryID,
+		Name:        product.Name,
+		Description: product.Description,
+		Price:       product.Price,
+		Sku:         product.Sku,
+		IsAvailable: product.IsAvailable,
+	})}, nil
+}
+
+// ArchiveProduct is the resolver for the archiveProduct field.
+func (r *mutationResolver) ArchiveProduct(ctx context.Context, input model.ArchiveProductInput) (*model.ArchiveProductPayload, error) {
+	id, err := parseGraphID(input.ID)
+	if err != nil {
+		return nil, err
+	}
+	product, err := r.Menu.ArchiveProduct(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return &model.ArchiveProductPayload{Product: graphProductFromDB(product)}, nil
+}
+
+// RestoreProduct is the resolver for the restoreProduct field.
+func (r *mutationResolver) RestoreProduct(ctx context.Context, input model.RestoreProductInput) (*model.RestoreProductPayload, error) {
+	id, err := parseGraphID(input.ID)
+	if err != nil {
+		return nil, err
+	}
+	product, err := r.Menu.RestoreProduct(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return &model.RestoreProductPayload{Product: graphProductFromDB(product)}, nil
+}
+
+// CreateModifierGroup is the resolver for the createModifierGroup field.
+func (r *mutationResolver) CreateModifierGroup(ctx context.Context, input model.CreateModifierGroupInput) (*model.CreateModifierGroupPayload, error) {
+	var minSelections, maxSelections int32
+	if input.MinSelections != nil {
+		minSelections = *input.MinSelections
+	}
+	if input.MaxSelections != nil {
+		maxSelections = *input.MaxSelections
+	}
+	var required bool
+	if input.IsRequired != nil {
+		required = *input.IsRequired
+	}
+	group, err := r.Menu.CreateModifierGroup(ctx, input.Name, minSelections, maxSelections, required)
+	if err != nil {
+		return nil, err
+	}
+	return &model.CreateModifierGroupPayload{ModifierGroup: graphModifierGroup(group)}, nil
+}
+
+// UpdateModifierGroup is the resolver for the updateModifierGroup field.
+func (r *mutationResolver) UpdateModifierGroup(ctx context.Context, input model.UpdateModifierGroupInput) (*model.UpdateModifierGroupPayload, error) {
+	id, err := parseGraphID(input.ID)
+	if err != nil {
+		return nil, err
+	}
+	group, err := r.Menu.UpdateModifierGroup(ctx, id, input.Name, input.MinSelections, input.MaxSelections, input.IsRequired, true)
+	if err != nil {
+		return nil, err
+	}
+	return &model.UpdateModifierGroupPayload{ModifierGroup: graphModifierGroup(group)}, nil
+}
+
+// CreateModifier is the resolver for the createModifier field.
+func (r *mutationResolver) CreateModifier(ctx context.Context, input model.CreateModifierInput) (*model.CreateModifierPayload, error) {
+	groupID, err := parseGraphID(input.GroupID)
+	if err != nil {
+		return nil, err
+	}
+	var sortOrder int32
+	if input.SortOrder != nil {
+		sortOrder = *input.SortOrder
+	}
+	modifier, err := r.Menu.AddModifier(ctx, groupID, input.Name, input.PriceDelta, sortOrder)
+	if err != nil {
+		return nil, err
+	}
+	return &model.CreateModifierPayload{Modifier: graphModifier(modifier)}, nil
+}
+
+// UpdateModifier is the resolver for the updateModifier field.
+func (r *mutationResolver) UpdateModifier(ctx context.Context, input model.UpdateModifierInput) (*model.UpdateModifierPayload, error) {
+	id, err := parseGraphID(input.ID)
+	if err != nil {
+		return nil, err
+	}
+	modifier, err := r.Menu.UpdateModifier(ctx, id, input.Name, input.PriceDelta, input.SortOrder, true)
+	if err != nil {
+		return nil, err
+	}
+	return &model.UpdateModifierPayload{Modifier: graphModifier(modifier)}, nil
+}
+
+// AttachModifierGroup is the resolver for the attachModifierGroup field.
+func (r *mutationResolver) AttachModifierGroup(ctx context.Context, input model.AttachModifierGroupInput) (*model.AttachModifierGroupPayload, error) {
+	productID, err := parseGraphID(input.ProductID)
+	if err != nil {
+		return nil, err
+	}
+	groupID, err := parseGraphID(input.GroupID)
+	if err != nil {
+		return nil, err
+	}
+	var sortOrder int32
+	if input.SortOrder != nil {
+		sortOrder = *input.SortOrder
+	}
+	if err := r.Menu.AttachModifierGroup(ctx, productID, groupID, sortOrder); err != nil {
+		return nil, err
+	}
+	return &model.AttachModifierGroupPayload{Product: graphProductFromDB(db.Product{ID: productID})}, nil
+}
+
+// DetachModifierGroup is the resolver for the detachModifierGroup field.
+func (r *mutationResolver) DetachModifierGroup(ctx context.Context, input model.DetachModifierGroupInput) (*model.DetachModifierGroupPayload, error) {
+	productID, err := parseGraphID(input.ProductID)
+	if err != nil {
+		return nil, err
+	}
+	groupID, err := parseGraphID(input.GroupID)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.Menu.DetachModifierGroup(ctx, productID, groupID); err != nil {
+		return nil, err
+	}
+	return &model.DetachModifierGroupPayload{Product: graphProductFromDB(db.Product{ID: productID})}, nil
+}
+
+// SetProductImage is the resolver for the setProductImage field.
+func (r *mutationResolver) SetProductImage(ctx context.Context, input model.SetProductImageInput) (*model.SetProductImagePayload, error) {
+	productID, err := parseGraphID(input.ProductID)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.Menu.SetProductImage(ctx, productID, input.ImageURL); err != nil {
+		return nil, err
+	}
+	return &model.SetProductImagePayload{Product: graphProductFromDB(db.Product{ID: productID, ImageUrl: input.ImageURL})}, nil
+}
+
+// ArchiveCategory is the resolver for the archiveCategory field.
+func (r *mutationResolver) ArchiveCategory(ctx context.Context, input model.ArchiveCategoryInput) (*model.ArchiveCategoryPayload, error) {
+	id, err := parseGraphID(input.ID)
+	if err != nil {
+		return nil, err
+	}
+	category, err := r.Menu.ArchiveCategory(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return &model.ArchiveCategoryPayload{Category: graphCategory(category)}, nil
+}
+
+// RestoreCategory is the resolver for the restoreCategory field.
+func (r *mutationResolver) RestoreCategory(ctx context.Context, input model.RestoreCategoryInput) (*model.RestoreCategoryPayload, error) {
+	id, err := parseGraphID(input.ID)
+	if err != nil {
+		return nil, err
+	}
+	category, err := r.Menu.RestoreCategory(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return &model.RestoreCategoryPayload{Category: graphCategory(category)}, nil
+}
+
+// UploadProductImage is the resolver for the uploadProductImage field.
+func (r *mutationResolver) UploadProductImage(ctx context.Context, productID string, file graphql.Upload) (*model.Product, error) {
+	id, err := parseGraphID(productID)
+	if err != nil {
+		return nil, err
+	}
+	if r.Media == nil {
+		return nil, fmt.Errorf("%w: media storage is not configured", service.ErrInvalidState)
+	}
+	current, err := r.Menu.ProductByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	publicPath, err := r.Media.UploadProductImage(ctx, file.Size, file.File)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.Menu.SetProductImage(ctx, id, publicPath); err != nil {
+		_ = r.Media.DeleteObject(ctx, publicPath)
+		return nil, err
+	}
+	// BR-MEDIA-04: delete the previous object only after the update commits.
+	if old := strings.TrimSpace(current.ImageUrl); old != "" && old != publicPath {
+		_ = r.Media.DeleteObject(ctx, old)
+	}
+	view, err := r.Menu.Product(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return graphProduct(view), nil
+}
+
 // Categories is the resolver for the categories field.
-func (r *queryResolver) Categories(ctx context.Context) ([]*model.Category, error) {
-	categories, err := r.Menu.Categories(ctx)
+func (r *queryResolver) Categories(ctx context.Context, includeInactive *bool) ([]*model.Category, error) {
+	categories, err := r.Menu.Categories(ctx, derefBool(includeInactive))
 	if err != nil {
 		return nil, err
 	}
@@ -25,7 +330,7 @@ func (r *queryResolver) Categories(ctx context.Context) ([]*model.Category, erro
 }
 
 // Products is the resolver for the products field.
-func (r *queryResolver) Products(ctx context.Context, categoryID *string) ([]*model.Product, error) {
+func (r *queryResolver) Products(ctx context.Context, categoryID *string, includeUnavailable *bool) ([]*model.Product, error) {
 	var id *int64
 	if categoryID != nil {
 		parsed, err := parseGraphID(*categoryID)
@@ -34,7 +339,7 @@ func (r *queryResolver) Products(ctx context.Context, categoryID *string) ([]*mo
 		}
 		id = &parsed
 	}
-	products, err := r.Menu.Products(ctx, id)
+	products, err := r.Menu.Products(ctx, id, derefBool(includeUnavailable))
 	if err != nil {
 		return nil, err
 	}

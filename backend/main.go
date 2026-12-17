@@ -103,13 +103,21 @@ func runServer(cmd *cobra.Command) error {
 		audience = "coffee-api"
 	}
 	authService := service.NewAuthService(store, secret, issuer, audience)
+	inventoryService := service.NewInventoryService(store)
 
 	resolvers := &resolver.Resolver{
-		Menu:     service.NewMenuService(store),
-		Orders:   service.NewOrderService(store),
-		Payments: service.NewPaymentService(store),
-		Auth:     authService,
-		Reports:  service.NewReportService(store),
+		Menu:             service.NewMenuService(store, store),
+		Ordering:         service.NewOrderService(store, inventoryService),
+		Payments:         service.NewPaymentService(store),
+		Auth:             authService,
+		Reports:          service.NewReportService(store, store),
+		Inventory:        inventoryService,
+		PromotionService: service.NewPromotionService(store, store),
+		ExpenseService:   service.NewExpenseService(store, store),
+		EmployeeService:  service.NewEmployeeService(store, store, authService),
+		CustomerService:  service.NewCustomerService(store),
+		Settings:         service.NewSettingsService(store, store),
+		Audit:            service.NewAuditService(store),
 	}
 
 	// Public product media is served from object storage through this API so
@@ -118,7 +126,9 @@ func runServer(cmd *cobra.Command) error {
 	if storageConfig, err := storage.ConfigFromEnv(os.Getenv); err != nil {
 		logger.Warn("object storage is not configured; /products will be unavailable", "error", err)
 	} else {
-		media = storage.New(storageConfig)
+		store := storage.New(storageConfig)
+		media = store
+		resolvers.Media = service.NewMediaService(store)
 	}
 
 	router := gin.Default()
@@ -234,6 +244,7 @@ func graphqlHandler(resolvers *resolver.Resolver, logger *slog.Logger) gin.Handl
 	h.AddTransport(transport.Options{})
 	h.AddTransport(transport.GET{})
 	h.AddTransport(transport.POST{})
+	h.AddTransport(transport.MultipartForm{})
 	h.SetQueryCache(lru.New[*ast.QueryDocument](1000))
 	h.SetErrorPresenter(resolver.ErrorPresenter(logger))
 	h.Use(extension.Introspection{})

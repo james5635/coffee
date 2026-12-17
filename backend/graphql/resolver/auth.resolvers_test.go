@@ -151,7 +151,7 @@ func TestLogoutResolverPropagatesServiceError(t *testing.T) {
 
 func TestMeResolverMapsViewer(t *testing.T) {
 	svc := &fakeAuthService{
-		viewer: service.Viewer{ID: 42, Email: "olive@coffee.local", DisplayName: "Olive Owner", Roles: []string{"owner_admin"}},
+		viewer: service.Viewer{ID: 42, Email: "olive@coffee.local", DisplayName: "Olive Owner", Roles: []string{"admin"}},
 	}
 	r := &queryResolver{&Resolver{Auth: svc}}
 
@@ -162,7 +162,7 @@ func TestMeResolverMapsViewer(t *testing.T) {
 	if got.ID != "42" || got.Email != "olive@coffee.local" || got.DisplayName != "Olive Owner" {
 		t.Fatalf("Me payload mismatch: %+v", got)
 	}
-	if len(got.Roles) != 1 || got.Roles[0] != "owner_admin" {
+	if len(got.Roles) != 1 || got.Roles[0] != "admin" {
 		t.Fatalf("Me roles mismatch: %v", got.Roles)
 	}
 }
@@ -182,4 +182,28 @@ func (f *fakeAuthService) Register(ctx context.Context, input service.RegisterIn
 
 func (f *fakeAuthService) CreateStaffUser(ctx context.Context, input service.CreateStaffInput) (db.User, error) {
 	return db.User{}, nil
+}
+
+func (f *fakeAuthService) UpdateProfile(ctx context.Context, input service.UpdateProfileInput) (service.Viewer, error) {
+	return service.Viewer{}, nil
+}
+
+func (f *fakeAuthService) UpdatePassword(ctx context.Context, currentPassword, newPassword string) error {
+	return nil
+}
+
+func (f *fakeAuthService) ListUsers(ctx context.Context, q string, pageSize, pageOffset int32) ([]service.UserView, error) {
+	return nil, nil
+}
+
+func (f *fakeAuthService) SetUserRole(ctx context.Context, userID int64, role string) (service.UserView, error) {
+	return service.UserView{}, nil
+}
+
+func (f *fakeAuthService) SetUserActive(ctx context.Context, userID int64, isActive bool) (service.UserView, error) {
+	return service.UserView{}, nil
+}
+
+func (f *fakeAuthService) Roles(ctx context.Context) ([]service.RoleView, error) {
+	return nil, nil
 }

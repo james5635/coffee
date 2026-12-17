@@ -9,6 +9,17 @@ import (
 	"time"
 )
 
+type AuditLog struct {
+	ID            int64
+	ActorID       sql.NullInt64
+	Action        string
+	Entity        string
+	EntityID      sql.NullInt64
+	BeforeSummary string
+	AfterSummary  string
+	CreatedAt     time.Time
+}
+
 type Category struct {
 	ID          int64
 	Name        string
@@ -16,6 +27,7 @@ type Category struct {
 	SortOrder   int32
 	IsActive    bool
 	CreatedAt   time.Time
+	IsArchived  bool
 }
 
 type Customer struct {
@@ -25,6 +37,17 @@ type Customer struct {
 	Email       sql.NullString
 	Phone       sql.NullString
 	CreatedAt   time.Time
+}
+
+type Expense struct {
+	ID          int64
+	Date        time.Time
+	Category    string
+	Amount      string
+	Description string
+	CreatedBy   sql.NullInt64
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 type InventoryItem struct {
@@ -58,23 +81,28 @@ type ModifierGroup struct {
 }
 
 type Order struct {
-	ID             int64
-	OrderNumber    sql.NullInt64
-	CustomerID     sql.NullInt64
-	CreatedBy      sql.NullInt64
-	Status         string
-	OrderType      string
-	CustomerName   sql.NullString
-	CustomerEmail  sql.NullString
-	Notes          string
-	Subtotal       string
-	DiscountAmount string
-	TaxAmount      string
-	Total          string
-	Currency       string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	CompletedAt    sql.NullTime
+	ID                int64
+	OrderNumber       sql.NullInt64
+	CustomerID        sql.NullInt64
+	CreatedBy         sql.NullInt64
+	Status            string
+	OrderType         string
+	CustomerName      sql.NullString
+	CustomerEmail     sql.NullString
+	Notes             string
+	Subtotal          string
+	DiscountAmount    string
+	TaxAmount         string
+	Total             string
+	Currency          string
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	CompletedAt       sql.NullTime
+	PromotionCode     sql.NullString
+	PromotionDiscount string
+	TaxRate           string
+	ManualDiscount    string
+	AcceptedAt        sql.NullTime
 }
 
 type OrderItem struct {
@@ -94,6 +122,16 @@ type OrderItemModifier struct {
 	ModifierID   sql.NullInt64
 	ModifierName string
 	PriceDelta   string
+}
+
+type OrderStatusHistory struct {
+	ID         int64
+	OrderID    int64
+	FromStatus sql.NullString
+	ToStatus   string
+	ActorID    sql.NullInt64
+	Reason     string
+	CreatedAt  time.Time
 }
 
 type Payment struct {
@@ -126,6 +164,7 @@ type Product struct {
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	ImageUrl    string
+	IsArchived  bool
 }
 
 type ProductModifierGroup struct {
@@ -135,9 +174,60 @@ type ProductModifierGroup struct {
 }
 
 type ProductRecipe struct {
-	ProductID       int64
-	InventoryItemID int64
-	Quantity        string
+	ProductID               int64
+	InventoryItemID         int64
+	Quantity                string
+	Yield                   string
+	PreparationInstructions string
+}
+
+type Promotion struct {
+	ID              int64
+	Code            string
+	Name            string
+	Description     string
+	Type            string
+	Value           string
+	MinSubtotal     string
+	MaxDiscount     sql.NullString
+	TotalUses       sql.NullInt32
+	UsesPerCustomer sql.NullInt32
+	IsActive        bool
+	StartsAt        time.Time
+	EndsAt          sql.NullTime
+	CreatedBy       sql.NullInt64
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+type PromotionUse struct {
+	ID          int64
+	PromotionID int64
+	OrderID     int64
+	CustomerID  sql.NullInt64
+	UsedAt      time.Time
+}
+
+type PurchaseOrder struct {
+	ID          int64
+	SupplierID  int64
+	Status      string
+	OrderedAt   sql.NullTime
+	ReceivedAt  sql.NullTime
+	CancelledAt sql.NullTime
+	Notes       string
+	CreatedBy   sql.NullInt64
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type PurchaseOrderLine struct {
+	ID               int64
+	PurchaseOrderID  int64
+	InventoryItemID  int64
+	Quantity         string
+	ReceivedQuantity string
+	UnitCost         string
 }
 
 type RefreshToken struct {
@@ -163,13 +253,15 @@ type RolePermission struct {
 }
 
 type ShopSetting struct {
-	ID        int16
-	Name      string
-	Currency  string
-	Timezone  string
-	TaxRate   string
-	UpdatedAt time.Time
-	UpdatedBy sql.NullInt64
+	ID             int16
+	Name           string
+	Currency       string
+	Timezone       string
+	TaxRate        string
+	UpdatedAt      time.Time
+	UpdatedBy      sql.NullInt64
+	ReceiptFooter  string
+	PaymentMethods string
 }
 
 type StockMovement struct {
@@ -202,6 +294,8 @@ type User struct {
 	IsActive     bool
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	Position     string
+	HireDate     sql.NullTime
 }
 
 type UserRole struct {

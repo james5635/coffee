@@ -8,9 +8,17 @@ import "github.com/james5635/coffee/backend/service"
 // here.
 
 type Resolver struct {
-	Menu     service.MenuService
-	Orders   service.OrderService
-	Payments service.PaymentService
-	Auth     service.AuthService
-	Reports  service.ReportsService
+	Menu             service.MenuService
+	Ordering         service.OrderService
+	Payments         service.PaymentService
+	Auth             service.AuthService
+	Reports          service.ReportsService
+	Inventory        service.InventoryService
+	PromotionService service.PromotionService
+	ExpenseService   service.ExpenseService
+	EmployeeService  service.EmployeeService
+	CustomerService  service.CustomerService
+	Settings         service.SettingsService
+	Media            service.MediaService
+	Audit            service.AuditService
 }

@@ -500,3 +500,27 @@ func (s *stubAuthService) Register(ctx context.Context, input service.RegisterIn
 func (s *stubAuthService) CreateStaffUser(ctx context.Context, input service.CreateStaffInput) (db.User, error) {
 	return db.User{}, nil
 }
+
+func (s *stubAuthService) UpdateProfile(ctx context.Context, input service.UpdateProfileInput) (service.Viewer, error) {
+	return service.Viewer{}, nil
+}
+
+func (s *stubAuthService) UpdatePassword(ctx context.Context, currentPassword, newPassword string) error {
+	return nil
+}
+
+func (s *stubAuthService) ListUsers(ctx context.Context, q string, pageSize, pageOffset int32) ([]service.UserView, error) {
+	return nil, nil
+}
+
+func (s *stubAuthService) SetUserRole(ctx context.Context, userID int64, role string) (service.UserView, error) {
+	return service.UserView{}, nil
+}
+
+func (s *stubAuthService) SetUserActive(ctx context.Context, userID int64, isActive bool) (service.UserView, error) {
+	return service.UserView{}, nil
+}
+
+func (s *stubAuthService) Roles(ctx context.Context) ([]service.RoleView, error) {
+	return nil, nil
+}
