@@ -17,6 +17,7 @@ import { InMemoryCache } from '@apollo/client';
 import { SetContextLink } from '@apollo/client/link/context';
 import { AuthService } from './services/auth.service';
 import { AuthStateService } from './services/auth-state.service';
+import { MessageService } from '@openng/optimus-ui/api';
 import { provideOptimus } from '@openng/optimus-ui/config';
 import Aura from '@openng/optimus-ui-themes/aura';
 
@@ -80,6 +81,7 @@ export const appConfig: ApplicationConfig = {
     provideClientHydration(),
     provideHttpClient(),
     provideOptimus({ theme: { preset: Aura } }),
+    MessageService,
     provideAppApollo(),
     provideAppInitializer(restoreSessionOnBoot),
   ],
