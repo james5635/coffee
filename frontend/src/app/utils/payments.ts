@@ -1,4 +1,4 @@
-import { PaymentKind, PaymentMethod, PaymentStatus } from '../../graphql/generated/schema';
+import { PaymentKind, PaymentMethod, PaymentStatus } from '../../graphql/generated/graphql';
 import { parseDecimalToCents } from './money';
 
 /** One recorded payment event, as returned by the backend. */

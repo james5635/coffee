@@ -1,75 +1,68 @@
-<main class="flex min-h-dvh items-center justify-center bg-stone-100 px-4">
-  <section
-    class="w-full max-w-sm rounded-2xl bg-white p-8 shadow-sm ring-1 ring-stone-200"
-    aria-labelledby="login-heading"
-  >
-    <h1 id="login-heading" class="text-2xl font-semibold tracking-tight text-stone-900">
-      Coffee Shop
-    </h1>
-    <p class="mt-1 text-sm text-stone-500">Sign in to your staff account.</p>
+<div class="flex min-h-dvh items-center justify-center bg-surface-100 p-4 dark:bg-surface-950">
+  <p-card styleClass="w-full max-w-md">
+    <ng-template pTemplate="header">
+      <div class="flex flex-col items-center gap-2 px-6 pt-8">
+        <span class="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-primary-contrast">
+          <i class="pi pi-box text-2xl" aria-hidden="true"></i>
+        </span>
+        <h1 class="text-2xl font-semibold tracking-tight">Coffee Shop</h1>
+        <p class="text-sm text-surface-500">The counter at dawn</p>
+      </div>
+    </ng-template>
 
-    <form class="mt-6 space-y-4" [formGroup]="form" (ngSubmit)="submit()">
-      @if (errorMessage(); as message) {
-        <p
-          role="alert"
-          class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200"
-        >
-          {{ message }}
-        </p>
+    <form class="flex flex-col gap-4 px-2 pb-2" [formGroup]="form" (ngSubmit)="submit()">
+      <h2 class="text-lg font-medium">
+        {{ mode() === 'login' ? 'Sign in' : 'Create account' }}
+      </h2>
+
+      @if (errorMessage()) {
+        <p-message severity="error" [text]="errorMessage()!" />
+      }
+      @if (successMessage()) {
+        <p-message severity="success" [text]="successMessage()!" />
       }
 
-      <div>
-        <label for="email" class="block text-sm font-medium text-stone-700">Email</label>
-        <input
-          id="email"
-          name="email"
-          type="email"
-          formControlName="email"
-          autocomplete="email"
-          required
-          class="mt-1 w-full rounded-lg border-0 bg-stone-50 px-3 py-2 text-stone-900 ring-1 ring-inset ring-stone-300 placeholder:text-stone-400 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-amber-600"
-          placeholder="you@coffee.local"
-        />
-        @if (form.controls.email.invalid && form.controls.email.touched) {
-          <p class="mt-1 text-sm text-red-600">Enter a valid email address.</p>
-        }
+      @if (mode() === 'register') {
+        <div class="flex flex-col gap-1.5">
+          <label for="displayName" class="text-sm font-medium">Display name</label>
+          <input pInputText id="displayName" formControlName="displayName" autocomplete="name" />
+        </div>
+      }
+
+      <div class="flex flex-col gap-1.5">
+        <label for="email" class="text-sm font-medium">Email</label>
+        <input pInputText id="email" type="email" formControlName="email" autocomplete="email" />
       </div>
 
-      <div>
-        <label for="password" class="block text-sm font-medium text-stone-700">Password</label>
-        <input
-          id="password"
-          name="password"
-          type="password"
+      <div class="flex flex-col gap-1.5">
+        <label for="password" class="text-sm font-medium">Password</label>
+        <p-password
+          inputId="password"
           formControlName="password"
+          [toggleMask]="true"
+          [feedback]="mode() === 'register'"
           autocomplete="current-password"
-          required
-          class="mt-1 w-full rounded-lg border-0 bg-stone-50 px-3 py-2 text-stone-900 ring-1 ring-inset ring-stone-300 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-amber-600"
         />
-        @if (form.controls.password.invalid && form.controls.password.touched) {
-          <p class="mt-1 text-sm text-red-600">Password is required.</p>
-        }
       </div>
 
-      <button
+      <p-button
         type="submit"
-        [disabled]="loading()"
-        class="w-full rounded-lg bg-amber-700 px-3 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-amber-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 disabled:cursor-not-allowed disabled:opacity-60"
-      >
-        @if (loading()) {
-          Signing in…
-        } @else {
-          Sign in
-        }
-      </button>
+        styleClass="w-full"
+        [label]="mode() === 'login' ? 'Sign in' : 'Create account'"
+        [loading]="loading()"
+      />
     </form>
 
-    <a
-      routerLink="/menu"
-      data-menu-link
-      class="mt-4 block text-center text-sm font-medium text-amber-800 hover:text-amber-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700"
-    >
-      Back to the menu
-    </a>
-  </section>
-</main>
+    <ng-template pTemplate="footer">
+      <div class="flex items-center justify-center gap-1 pb-2 text-sm">
+        @if (mode() === 'login') {
+          <span class="text-surface-500">New here?</span>
+          <p-button label="Create account" [link]="true" (onClick)="switchMode('register')" />
+        } @else {
+          <span class="text-surface-500">Already have an account?</span>
+          <p-button label="Sign in" [link]="true" (onClick)="switchMode('login')" />
+        }
+      </div>
+    </ng-template>
+  </p-card>
+</div>

@@ -1,3 +1,5 @@
-/* You can add global styles to this file, and also import other style files */
+/* Global styles: Tailwind utilities plus the Optimus UI theme bridge and icons. */
 
 @import 'tailwindcss';
+@import '@openng/optimus-ui-tailwindcss';
+@import '@openng/icons/openng-icons.css';

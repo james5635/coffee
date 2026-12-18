@@ -1,84 +1,118 @@
-import { Component, ElementRef, HostListener, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import type { MenuItem } from '@openng/optimus-ui/api';
+import { AvatarModule } from '@openng/optimus-ui/avatar';
+import { ButtonModule } from '@openng/optimus-ui/button';
+import { DrawerModule } from '@openng/optimus-ui/drawer';
+import { MenuModule } from '@openng/optimus-ui/menu';
+import { ToastModule } from '@openng/optimus-ui/toast';
 import { AuthService } from '../services/auth.service';
 import { AuthStateService } from '../services/auth-state.service';
 import { ProfileService } from '../services/profile.service';
 
-/** Human labels for the staff roles; unknown roles fall back to the raw claim. */
-const ROLE_LABELS: Record<string, string> = {
-  owner_admin: 'Owner',
-  manager: 'Manager',
-  cashier: 'Cashier',
-  barista: 'Barista',
-  customer: 'Customer',
-};
+/** One workspace navigation entry. */
+interface NavEntry {
+  label: string;
+  icon: string;
+  route: string;
+}
 
 /**
  * Shared workspace layout: every route except /login renders inside this
- * chrome, so the left sidebar is always available for navigation.
- *
- * Every user can reach the public menu and guest checkout. Staff links are
- * shown from the decoded access-token permissions when that claim is present;
- * when it is absent the design's authentication-only fallback applies and the
- * backend remains the permission boundary. The sidebar is hidden from nobody
- * except on the sign-in page, where there is nothing to navigate to yet.
+ * chrome. Navigation entries are gated from decoded access-token claims for
+ * the UI only; the backend remains the permission boundary.
  */
 @Component({
   selector: 'app-workspace-layout',
-  imports: [RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [
+    RouterLink,
+    RouterLinkActive,
+    RouterOutlet,
+    AvatarModule,
+    ButtonModule,
+    DrawerModule,
+    MenuModule,
+    ToastModule,
+  ],
   templateUrl: './workspace-layout.component.html',
-  styleUrl: './workspace-layout.component.css',
 })
 export class WorkspaceLayoutComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly authState = inject(AuthStateService);
   private readonly profileService = inject(ProfileService);
   private readonly router = inject(Router);
-  private readonly host = inject(ElementRef<HTMLElement>);
 
-  /** Sidebar drawer state (mobile only; static on desktop). */
-  protected readonly sidebarOpen = signal(false);
+  /** Mobile drawer state. */
+  protected readonly drawerOpen = signal(false);
 
-  /** Whether the profile menu (name + logout) is open. */
-  protected readonly profileOpen = signal(false);
-
-  /** Whether a session is held; drives the footer action (profile vs Sign in). */
   protected readonly isAuthenticated = computed(() => this.authState.isAuthenticated());
 
-  /** The loaded profile, or null while it is being fetched (or failed). */
   protected readonly profile = this.profileService.profile;
 
-  /** First character of the display name, for the avatar circle; `?` when absent. */
   protected readonly profileInitial = computed(() => {
     const name = this.profile()?.displayName?.trim();
     return name ? name[0].toUpperCase() : '?';
   });
 
-  /** First role, mapped to a human label; raw role when unknown; 'Account' when absent. */
   protected readonly roleLabel = computed(() => {
     const role = this.profile()?.roles[0];
-    if (!role) {
-      return 'Account';
-    }
-    return ROLE_LABELS[role] ?? role;
+    return role ?? (this.isAuthenticated() ? 'Account' : 'Guest');
   });
 
-  /** Baristas and owners can open the preparation queue. */
   protected readonly canViewPrepQueue = computed(() =>
     this.authState.hasPermission('order.read.preparation_queue'),
   );
 
-  /** Cashiers record payments; managers/owners also issue refunds. */
   protected readonly canManagePayments = computed(
     () =>
       this.authState.hasPermission('payment.accept') ||
       this.authState.hasPermission('payment.refund'),
   );
 
-  /** Staff with the sales-report permission (or the auth-only fallback). */
   protected readonly canViewReports = computed(() =>
     this.authState.hasPermission('report.sales.read'),
   );
+
+  protected readonly nav = computed<NavEntry[]>(() => {
+    const entries: NavEntry[] = [
+      { label: 'Menu', icon: 'pi pi-shopping-cart', route: '/menu' },
+      { label: 'New order', icon: 'pi pi-receipt', route: '/order' },
+    ];
+    if (this.canViewPrepQueue()) {
+      entries.push({ label: 'Prep queue', icon: 'pi pi-clock', route: '/prep' });
+    }
+    if (this.canManagePayments()) {
+      entries.push({ label: 'Payments', icon: 'pi pi-wallet', route: '/payments' });
+    }
+    if (this.canViewReports()) {
+      entries.push({ label: 'Reports', icon: 'pi pi-chart-bar', route: '/reports' });
+    }
+    return entries;
+  });
+
+  protected readonly profileMenu = computed<MenuItem[]>(() => {
+    if (!this.isAuthenticated()) {
+      return [
+        {
+          label: 'Sign in',
+          icon: 'pi pi-sign-in',
+          command: () => void this.router.navigate(['/login']),
+        },
+      ];
+    }
+    return [
+      {
+        label: this.profile()?.displayName ?? 'Signed in',
+        items: [
+          {
+            label: 'Sign out',
+            icon: 'pi pi-sign-out',
+            command: () => void this.logout(),
+          },
+        ],
+      },
+    ];
+  });
 
   ngOnInit(): void {
     if (this.authState.isAuthenticated() && this.profile() === null) {
@@ -86,42 +120,12 @@ export class WorkspaceLayoutComponent implements OnInit {
     }
   }
 
-  protected toggleSidebar(): void {
-    this.sidebarOpen.update((open) => !open);
-  }
-
-  protected closeSidebar(): void {
-    this.sidebarOpen.set(false);
-  }
-
-  protected toggleProfile(): void {
-    this.profileOpen.update((open) => !open);
-  }
-
-  protected closeProfile(): void {
-    this.profileOpen.set(false);
-  }
-
-  @HostListener('document:keydown.escape')
-  protected onEscape(): void {
-    this.closeSidebar();
-    this.closeProfile();
-  }
-
-  @HostListener('document:click', ['$event.target'])
-  protected onDocumentClick(target: EventTarget | null): void {
-    if (!this.profileOpen()) {
-      return;
-    }
-    const root = this.host.nativeElement.querySelector('[data-profile-menu-root]');
-    if (root && target instanceof Node && !root.contains(target)) {
-      this.closeProfile();
-    }
+  protected closeDrawer(): void {
+    this.drawerOpen.set(false);
   }
 
   protected async logout(): Promise<void> {
     this.profileService.clear();
-    this.profileOpen.set(false);
     await this.auth.logout();
     await this.router.navigate(['/login']);
   }

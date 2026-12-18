@@ -17,6 +17,8 @@ import { InMemoryCache } from '@apollo/client';
 import { SetContextLink } from '@apollo/client/link/context';
 import { AuthService } from './services/auth.service';
 import { AuthStateService } from './services/auth-state.service';
+import { provideOptimus } from '@openng/optimus-ui/config';
+import Aura from '@openng/optimus-ui-themes/aura';
 
 /**
  * Apollo Client transport for the backend's single GraphQL endpoint.
@@ -77,6 +79,7 @@ export const appConfig: ApplicationConfig = {
     provideRouter(routes),
     provideClientHydration(),
     provideHttpClient(),
+    provideOptimus({ theme: { preset: Aura } }),
     provideAppApollo(),
     provideAppInitializer(restoreSessionOnBoot),
   ],

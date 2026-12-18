@@ -1,668 +1,398 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { ProductsQuery } from '../../../graphql/generated/graphql';
-import {
-  Order,
-  OrderStatus,
-  OrderType,
-  PaymentMethod,
-  PlaceOrderInput,
-} from '../../../graphql/generated/schema';
+import { ButtonModule } from '@openng/optimus-ui/button';
+import { CardModule } from '@openng/optimus-ui/card';
+import { DialogModule } from '@openng/optimus-ui/dialog';
+import { InputNumberModule } from '@openng/optimus-ui/inputnumber';
+import { InputTextModule } from '@openng/optimus-ui/inputtext';
+import { MessageModule } from '@openng/optimus-ui/message';
+import { SelectModule } from '@openng/optimus-ui/select';
+import { TagModule } from '@openng/optimus-ui/tag';
+import { TextareaModule } from '@openng/optimus-ui/textarea';
+import { OrderStatus, OrderType, PaymentMethod } from '../../../graphql/generated/graphql';
+import type { ReceiptQuery } from '../../../graphql/generated/graphql';
+import type { Order } from '../../services/order.service';
 import { AuthStateService } from '../../services/auth-state.service';
-import { OrderService } from '../../services/order.service';
-import {
-  centsToDecimalString,
-  formatCents,
-  formatMoney,
-  parseDecimalToCents,
-} from '../../utils/money';
-import { paymentKindLabel, paymentMethodLabel, summarizePayments } from '../../utils/payments';
-import { productErrorMessage } from '../../utils/product-errors';
+import { CartService } from '../../services/cart.service';
+import { OrderError, OrderService } from '../../services/order.service';
+import { centsToDecimalString, formatCents, formatMoney, parseDecimalToCents } from '../../utils/money';
+import { summarizePayments } from '../../utils/payments';
 
-/** One modifier option as rendered in the order builder. */
-interface OrderModifierView {
-  id: string;
-  name: string;
-  priceDeltaCents: number;
-  priceDeltaLabel: string;
-}
-
-/** One modifier group with its selection rules. */
-interface OrderModifierGroupView {
-  id: string;
-  name: string;
-  minSelections: number;
-  maxSelections: number;
-  isRequired: boolean;
-  ruleLabel: string;
-  modifiers: OrderModifierView[];
-}
-
-/** A sellable product ready for the order builder. */
-interface OrderProductView {
-  id: string;
-  name: string;
-  description: string;
-  basePriceCents: number;
-  priceLabel: string;
-  modifierGroups: OrderModifierGroupView[];
-}
-
-/** One line in the local cart, with money parsed to integer cents. */
-interface CartLine {
-  /** Product + selected modifiers, used to merge identical lines. */
-  key: string;
-  productId: string;
-  productName: string;
-  quantity: number;
-  modifierIds: string[];
-  modifierNames: string[];
-  unitPriceCents: number;
-}
-
-/** A placed order ready for the confirmation screen. */
-interface PlacedOrderView {
-  id: string;
-  orderNumber: string;
-  statusLabel: string;
-  orderTypeLabel: string;
-  customerName: string | null;
-  notes: string;
-  subtotalLabel: string;
-  taxLabel: string;
-  totalLabel: string;
-  paidCents: number;
-  balanceCents: number;
-  paymentStatusLabel: string;
-  paymentNote: string;
-  items: {
-    id: string;
-    name: string;
-    quantity: number;
-    lineTotalLabel: string;
-    modifiersLabel: string;
-  }[];
-  payments: {
-    id: string;
-    kindLabel: string;
-    methodLabel: string;
-    amountLabel: string;
-  }[];
-}
-
-interface ModifierError {
-  productId: string;
-  message: string;
-}
-
-function compareBySortOrder<T extends { sortOrder: number; name: string }>(a: T, b: T): number {
-  return a.sortOrder - b.sortOrder || a.name.localeCompare(b.name);
-}
-
-/** Human-readable selection rule, e.g. "Required · Choose 1". */
-function modifierRuleLabel(group: {
-  minSelections: number;
-  maxSelections: number;
-  isRequired: boolean;
-}): string {
-  let range: string;
-  if (group.maxSelections <= 0) {
-    range = 'No selections';
-  } else if (group.minSelections === group.maxSelections) {
-    range = `Choose ${group.minSelections}`;
-  } else if (group.minSelections === 0) {
-    range = `Choose up to ${group.maxSelections}`;
-  } else {
-    range = `Choose ${group.minSelections}–${group.maxSelections}`;
-  }
-  return group.isRequired ? `Required · ${range}` : `Optional · ${range}`;
-}
-
-/** Formats a modifier price delta, hiding a zero delta. */
-function priceDeltaLabel(value: string): string {
-  const cents = parseDecimalToCents(value);
-  if (cents === null || cents === 0) {
-    return '';
-  }
-  return cents > 0 ? `+${formatCents(cents)}` : formatCents(cents);
-}
-
-function moneyToCents(value: string): number {
-  return parseDecimalToCents(value) ?? 0;
-}
-
-function orderStatusLabel(status: OrderStatus): string {
-  switch (status) {
-    case OrderStatus.Pending:
-      return 'Awaiting acceptance';
-    case OrderStatus.Accepted:
-      return 'Accepted';
-    case OrderStatus.Preparing:
-      return 'Being prepared';
-    case OrderStatus.Ready:
-      return 'Ready';
-    case OrderStatus.Completed:
-      return 'Completed';
-    case OrderStatus.Cancelled:
-      return 'Cancelled';
-    default:
-      return status;
-  }
-}
-
-function orderTypeLabel(type: OrderType): string {
-  switch (type) {
-    case OrderType.Takeaway:
-      return 'Takeaway';
-    case OrderType.DineIn:
-      return 'Dine in';
-    case OrderType.Delivery:
-      return 'Delivery';
-    default:
-      return type;
-  }
-}
-
-function toProductView(product: ProductsQuery['products'][number]): OrderProductView {
-  return {
-    id: product.id,
-    name: product.name,
-    description: product.description,
-    basePriceCents: moneyToCents(product.price),
-    priceLabel: formatMoney(product.price),
-    modifierGroups: [...product.modifierGroups].sort(compareBySortOrder).map((group) => ({
-      id: group.id,
-      name: group.name,
-      minSelections: group.minSelections,
-      maxSelections: group.maxSelections,
-      isRequired: group.isRequired,
-      ruleLabel: modifierRuleLabel(group),
-      modifiers: [...group.modifiers].sort(compareBySortOrder).map((modifier) => ({
-        id: modifier.id,
-        name: modifier.name,
-        priceDeltaCents: moneyToCents(modifier.priceDelta),
-        priceDeltaLabel: priceDeltaLabel(modifier.priceDelta),
-      })),
-    })),
-  };
+/** One customer option for attaching to a counter order. */
+interface CustomerOption {
+  label: string;
+  value: string;
 }
 
 /**
- * Turns the server order into confirmation copy. Payment status is derived
- * from the payment events the backend returns; the balance itself is always
- * server totals minus recorded payments, never a client-side price calculation.
- */
-function toPlacedOrderView(order: Order): PlacedOrderView {
-  const totalCents = moneyToCents(order.total);
-  const summary = summarizePayments(totalCents, order.payments);
-  const balanceCents = summary.balanceCents;
-
-  let paymentStatusLabel: string;
-  let paymentNote: string;
-  if (balanceCents === 0) {
-    paymentStatusLabel = 'Paid in full';
-    paymentNote = 'This order is settled. Thank you!';
-  } else if (summary.netCents > 0) {
-    paymentStatusLabel = `Payment due: ${formatCents(balanceCents)}`;
-    paymentNote = 'Staff will collect the remaining balance at the counter.';
-  } else {
-    paymentStatusLabel = `Payment due: ${formatCents(balanceCents)}`;
-    paymentNote = 'Staff will collect payment at the counter. No online payment is taken here.';
-  }
-
-  return {
-    id: order.id,
-    orderNumber: order.orderNumber,
-    statusLabel: orderStatusLabel(order.status),
-    orderTypeLabel: orderTypeLabel(order.orderType),
-    customerName: order.customerName ?? null,
-    notes: order.notes,
-    subtotalLabel: formatMoney(order.subtotal),
-    taxLabel: formatMoney(order.taxAmount),
-    totalLabel: formatMoney(order.total),
-    paidCents: summary.netCents,
-    balanceCents,
-    paymentStatusLabel,
-    paymentNote,
-    items: order.items.map((item) => ({
-      id: item.id,
-      name: item.productName,
-      quantity: item.quantity,
-      lineTotalLabel: formatMoney(item.lineTotal),
-      modifiersLabel: item.modifiers.map((modifier) => modifier.modifierName).join(', '),
-    })),
-    payments: order.payments.map((payment) => ({
-      id: payment.id,
-      kindLabel: paymentKindLabel(payment.kind),
-      methodLabel: paymentMethodLabel(payment.method),
-      amountLabel: formatMoney(payment.amount),
-    })),
-  };
-}
-
-const PLACE_ORDER_ERRORS = {
-  codes: {
-    BAD_USER_INPUT: 'Some items are unavailable or invalid. Please review your order.',
-    FORBIDDEN: 'You do not have permission to place this order.',
-  },
-  auth: 'Your session ended. Sign in again or continue as a guest.',
-  unknown: 'We could not place your order. Please try again.',
-  offline: 'We could not place your order. Check your connection and try again.',
-} as const;
-
-const ORDER_LOOKUP_ERRORS = {
-  codes: {
-    NOT_FOUND: 'No order found with that ID.',
-    FORBIDDEN: 'Your role cannot view that order.',
-  },
-  auth: 'Sign in to look up orders.',
-  unknown: 'We could not load that order. Please try again.',
-  offline: 'We could not load that order. Check your connection and try again.',
-} as const;
-
-const PAYMENT_ERRORS = {
-  codes: {
-    INSUFFICIENT_BALANCE: 'That amount exceeds the outstanding balance for this order.',
-    INVALID_STATE: 'This order is not awaiting payment.',
-    FORBIDDEN: 'Your role cannot record payments.',
-    NOT_FOUND: 'No order found with that ID.',
-    BAD_USER_INPUT: 'Check the payment amount and method, then try again.',
-  },
-  auth: 'Sign in to record payments.',
-  unknown: 'We could not record the payment. Please try again.',
-  offline: 'We could not record the payment. Check your connection and try again.',
-} as const;
-
-function placeOrderErrorMessage(error: unknown): string {
-  return productErrorMessage(error, PLACE_ORDER_ERRORS);
-}
-
-function orderLookupErrorMessage(error: unknown): string {
-  return productErrorMessage(error, ORDER_LOOKUP_ERRORS);
-}
-
-function paymentErrorMessage(error: unknown): string {
-  return productErrorMessage(error, PAYMENT_ERRORS);
-}
-
-/**
- * Ordering/checkout screen.
- *
- * Customers build a cart from the sellable menu, place an order through
- * `placeOrder` (guest or signed in), and see an immediate confirmation with
- * the server-computed totals and payment status. There is no online payment
- * step: staff record payment separately with `recordPayment`.
- *
- * Staff with the `payment.accept` permission (decoded from the access token)
- * also get a payment panel; a token without permission claims falls back to
- * authentication-only gating. The backend is the real permission boundary;
- * `FORBIDDEN`, `INSUFFICIENT_BALANCE`, and `INVALID_STATE` are surfaced as
- * plain-language errors instead of being hidden.
+ * New order / checkout. Builds the cart, places the order server-side, then
+ * exposes the payment panel and status actions the caller is permitted to use.
  */
 @Component({
   selector: 'app-order',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [
+    FormsModule,
+    RouterLink,
+    ButtonModule,
+    CardModule,
+    DialogModule,
+    InputNumberModule,
+    InputTextModule,
+    MessageModule,
+    SelectModule,
+    TagModule,
+    TextareaModule,
+  ],
   templateUrl: './order.component.html',
-  styleUrl: './order.component.css',
 })
 export class OrderComponent implements OnInit {
-  private readonly orderService = inject(OrderService);
+  private readonly orders = inject(OrderService);
   private readonly authState = inject(AuthStateService);
-  private readonly fb = inject(FormBuilder);
+  protected readonly cart = inject(CartService);
 
-  /** Staff payment actions are gated on `payment.accept` when claims exist. */
-  protected readonly canAcceptPayments = computed(() =>
+  protected readonly OrderStatus = OrderStatus;
+  protected readonly PaymentMethod = PaymentMethod;
+  protected readonly formatMoney = formatMoney;
+  protected readonly formatCents = formatCents;
+
+  protected readonly orderType = signal<OrderType>(OrderType.Takeaway);
+  protected readonly customerId = signal<string | null>(null);
+  protected readonly notes = signal('');
+  protected readonly promotionCode = signal('');
+
+  protected readonly placing = signal(false);
+  protected readonly error = signal<string | null>(null);
+  protected readonly placed = signal<Order | null>(null);
+  protected readonly myOrders = signal<Order[]>([]);
+
+  protected readonly customers = signal<CustomerOption[]>([]);
+  protected readonly discountAmount = signal<number | null>(null);
+  protected readonly discountReason = signal('');
+
+  // Payment panel.
+  protected readonly paymentMethod = signal<PaymentMethod>(PaymentMethod.Cash);
+  protected readonly paymentAmount = signal<number | null>(null);
+  protected readonly paymentReference = signal('');
+  protected readonly paying = signal(false);
+  protected readonly paymentError = signal<string | null>(null);
+
+  protected readonly receipt = signal<ReceiptQuery['receipt'] | null>(null);
+  protected readonly receiptVisible = signal(false);
+
+  protected readonly isStaff = computed(() => {
+    const roles = this.authState.roles() ?? [];
+    return roles.includes('admin') || roles.includes('cashier') || roles.includes('barista');
+  });
+
+  protected readonly isAdmin = computed(() => (this.authState.roles() ?? []).includes('admin'));
+
+  /** UI gating only: the backend still authorizes every operation. */
+  protected can(permission: string): boolean {
+    return this.authState.hasPermission(permission);
+  }
+
+  protected readonly canAcceptPayment = computed(() =>
     this.authState.hasPermission('payment.accept'),
   );
 
-  protected readonly loadingProducts = signal(true);
-  protected readonly productsError = signal<string | null>(null);
-  protected readonly products = signal<OrderProductView[]>([]);
-
-  protected readonly cart = signal<CartLine[]>([]);
-  protected readonly cartError = signal<string | null>(null);
-  private readonly selections = signal<Record<string, string[]>>({});
-  protected readonly modifierError = signal<ModifierError | null>(null);
-
-  protected readonly submitting = signal(false);
-  protected readonly checkoutError = signal<string | null>(null);
-  private readonly currentOrder = signal<Order | null>(null);
-  protected readonly placedOrder = computed(() => {
-    const order = this.currentOrder();
-    return order ? toPlacedOrderView(order) : null;
-  });
-
-  protected readonly orderTypes = [
-    { value: OrderType.Takeaway, label: 'Takeaway' },
-    { value: OrderType.DineIn, label: 'Dine in' },
-    { value: OrderType.Delivery, label: 'Delivery' },
-  ];
-
-  protected readonly paymentMethods = [
-    { value: PaymentMethod.Cash, label: 'Cash' },
-    { value: PaymentMethod.Qr, label: 'QR' },
-  ];
-
-  protected readonly form = this.fb.nonNullable.group({
-    orderType: [OrderType.Takeaway, [Validators.required]],
-    customerName: [''],
-    customerEmail: ['', [Validators.email]],
-    notes: [''],
-  });
-
-  protected readonly paymentForm = this.fb.nonNullable.group({
-    orderId: [''],
-    method: [PaymentMethod.Cash, [Validators.required]],
-    amount: [''],
-    externalReference: [''],
-  });
-
-  protected readonly paymentSubmitting = signal(false);
-  protected readonly lookupSubmitting = signal(false);
-  protected readonly paymentError = signal<string | null>(null);
-  protected readonly paymentSuccess = signal<string | null>(null);
-
-  protected readonly cartTotalCents = computed(() =>
-    this.cart().reduce((sum, line) => sum + line.unitPriceCents * line.quantity, 0),
+  protected readonly canApplyPromotion = computed(() =>
+    this.authState.hasPermission('promotion.apply'),
   );
 
-  protected readonly formatCents = formatCents;
-  protected readonly formatMoney = formatMoney;
+  protected readonly canSearchCustomers = computed(() =>
+    this.authState.hasPermission('customer.read'),
+  );
 
-  ngOnInit(): void {
-    void this.loadProducts();
-  }
+  protected readonly orderTypeOptions = computed(() =>
+    this.isStaff()
+      ? [
+          { label: 'Walk-in', value: OrderType.WalkIn },
+          { label: 'Takeaway', value: OrderType.Takeaway },
+          { label: 'Dine-in', value: OrderType.DineIn },
+        ]
+      : [
+          { label: 'Takeaway', value: OrderType.Takeaway },
+          { label: 'Dine-in', value: OrderType.DineIn },
+        ],
+  );
 
-  /** Loads the sellable menu; also used by the error-state retry action. */
-  protected async loadProducts(): Promise<void> {
-    this.loadingProducts.set(true);
-    this.productsError.set(null);
-    try {
-      const products = await this.orderService.listProducts();
-      this.products.set(products.map(toProductView));
-    } catch {
-      this.productsError.set('We could not load the menu. Check your connection and try again.');
-    } finally {
-      this.loadingProducts.set(false);
+  protected readonly paymentMethodOptions = [
+    { label: 'Cash', value: PaymentMethod.Cash },
+    { label: 'QR', value: PaymentMethod.Qr },
+  ];
+
+  protected readonly estimatedSubtotal = computed(() =>
+    formatCents(this.cart.estimatedSubtotalCents()),
+  );
+
+  /** The order's payment balance, computed from the recorded payments. */
+  protected readonly balanceCents = computed(() => {
+    const order = this.placed();
+    if (!order) {
+      return 0;
     }
-  }
+    const total = parseDecimalToCents(order.total) ?? 0;
+    return summarizePayments(total, order.payments).balanceCents;
+  });
 
-  protected selectedModifierIds(productId: string): string[] {
-    return this.selections()[productId] ?? [];
-  }
-
-  protected isModifierSelected(productId: string, modifierId: string): boolean {
-    return this.selectedModifierIds(productId).includes(modifierId);
-  }
-
-  /**
-   * Toggles a modifier inside its group. Single-choice groups replace the
-   * previous selection; capped multi-select groups ignore extra picks so the
-   * add-to-cart validation stays the single source of truth.
-   */
-  protected toggleModifier(
-    productId: string,
-    group: OrderModifierGroupView,
-    modifierId: string,
-  ): void {
-    const current = this.selectedModifierIds(productId);
-    const groupIds = group.modifiers.map((modifier) => modifier.id);
-    const selectedInGroup = current.filter((id) => groupIds.includes(id));
-
-    let next: string[];
-    if (selectedInGroup.includes(modifierId)) {
-      next = current.filter((id) => id !== modifierId);
-    } else if (group.maxSelections <= 0) {
-      return;
-    } else if (selectedInGroup.length >= group.maxSelections) {
-      if (group.maxSelections !== 1) {
-        return;
-      }
-      next = [...current.filter((id) => !groupIds.includes(id)), modifierId];
-    } else {
-      next = [...current, modifierId];
-    }
-
-    this.selections.set({ ...this.selections(), [productId]: next });
-    if (this.modifierError()?.productId === productId) {
-      this.modifierError.set(null);
-    }
-  }
-
-  /** Validates modifier rules locally, then merges the line into the cart. */
-  protected addToCart(product: OrderProductView): void {
-    const selected = this.selectedModifierIds(product.id);
-    for (const group of product.modifierGroups) {
-      const count = selected.filter((id) =>
-        group.modifiers.some((modifier) => modifier.id === id),
-      ).length;
-      if (
-        count < group.minSelections ||
-        count > group.maxSelections ||
-        (group.isRequired && count === 0)
-      ) {
-        this.modifierError.set({
-          productId: product.id,
-          message: `${group.name}: ${group.ruleLabel.toLowerCase()}.`,
-        });
-        return;
-      }
-    }
-
-    const modifiers = product.modifierGroups
-      .flatMap((group) => group.modifiers)
-      .filter((modifier) => selected.includes(modifier.id));
-    const modifierIds = modifiers.map((modifier) => modifier.id);
-    const unitPriceCents =
-      product.basePriceCents +
-      modifiers.reduce((sum, modifier) => sum + modifier.priceDeltaCents, 0);
-    const key = `${product.id}|${[...modifierIds].sort().join(',')}`;
-
-    this.cart.update((lines) => {
-      const existing = lines.find((line) => line.key === key);
-      if (existing) {
-        return lines.map((line) =>
-          line.key === key ? { ...line, quantity: line.quantity + 1 } : line,
-        );
-      }
-      return [
-        ...lines,
-        {
-          key,
-          productId: product.id,
-          productName: product.name,
-          quantity: 1,
-          modifierIds,
-          modifierNames: modifiers.map((modifier) => modifier.name),
-          unitPriceCents,
-        },
-      ];
-    });
-
-    this.selections.set({ ...this.selections(), [product.id]: [] });
-    this.modifierError.set(null);
-    this.cartError.set(null);
-  }
-
-  protected changeQuantity(line: CartLine, delta: number): void {
-    this.cart.update((lines) =>
-      lines.map((candidate) =>
-        candidate.key === line.key
-          ? { ...candidate, quantity: Math.max(1, candidate.quantity + delta) }
-          : candidate,
-      ),
+  protected readonly canPay = computed(() => {
+    const order = this.placed();
+    return (
+      order !== null &&
+      this.canAcceptPayment() &&
+      this.balanceCents() > 0 &&
+      order.status !== OrderStatus.Completed &&
+      order.status !== OrderStatus.Cancelled
     );
+  });
+
+  async ngOnInit(): Promise<void> {
+    if (!this.authState.isAuthenticated()) {
+      return;
+    }
+    if (this.canSearchCustomers()) {
+      try {
+        const rows = await this.orders.customers();
+        this.customers.set(
+          rows.map((row) => ({ label: row.displayName, value: row.id })),
+        );
+      } catch {
+        this.customers.set([]);
+      }
+    }
+    if (!this.isStaff()) {
+      await this.loadMyOrders();
+    }
   }
 
-  protected removeLine(line: CartLine): void {
-    this.cart.update((lines) => lines.filter((candidate) => candidate.key !== line.key));
+  protected dateOnly(value: string): string {
+    return value.slice(0, 10);
   }
 
-  protected lineTotalLabel(line: CartLine): string {
-    return formatCents(line.unitPriceCents * line.quantity);
+  protected lineTotalCents(index: number): number {
+    const line = this.cart.lines()[index];
+    return this.cart.unitCents(line) * line.quantity;
   }
 
-  /** Places the order; the confirmation replaces the builder on success. */
+  protected increase(index: number): void {
+    const line = this.cart.lines()[index];
+    this.cart.setQuantity(line.key, line.quantity + 1);
+  }
+
+  protected decrease(index: number): void {
+    const line = this.cart.lines()[index];
+    this.cart.setQuantity(line.key, line.quantity - 1);
+  }
+
+  protected remove(index: number): void {
+    this.cart.remove(this.cart.lines()[index].key);
+  }
+
   protected async placeOrder(): Promise<void> {
-    if (this.submitting()) {
+    if (this.cart.lines().length === 0 || this.placing()) {
       return;
     }
-    this.checkoutError.set(null);
-
-    if (this.cart().length === 0) {
-      this.checkoutError.set('Add at least one item to your order.');
-      return;
-    }
-
-    this.form.markAllAsTouched();
-    if (this.form.invalid) {
-      return;
-    }
-
-    const { orderType, customerName, customerEmail, notes } = this.form.getRawValue();
-    const input: PlaceOrderInput = {
-      orderType,
-      customerName: customerName.trim() || null,
-      customerEmail: customerEmail.trim() || null,
-      notes: notes.trim() || null,
-      items: this.cart().map((line) => ({
-        productId: line.productId,
-        quantity: line.quantity,
-        modifierIds: line.modifierIds.length > 0 ? line.modifierIds : null,
-        specialInstructions: null,
-      })),
-    };
-
-    this.submitting.set(true);
+    this.placing.set(true);
+    this.error.set(null);
     try {
-      const order = await this.orderService.placeOrder(input);
-      this.currentOrder.set(order);
-      this.cart.set([]);
-      this.cartError.set(null);
-      this.form.reset({
-        orderType: OrderType.Takeaway,
-        customerName: '',
-        customerEmail: '',
-        notes: '',
-      });
-      this.prefillPayment(order);
+      const input = {
+        orderType: this.orderType(),
+        notes: this.notes().trim() || null,
+        customerId: this.isStaff() ? this.customerId() : null,
+        promotionCode: this.canApplyPromotion() ? this.promotionCode().trim() || null : null,
+        items: this.cart.lines().map((line) => ({
+          productId: line.product.id,
+          quantity: line.quantity,
+          modifierIds: line.modifiers.map((modifier) => modifier.id),
+          specialInstructions: line.instructions || null,
+        })),
+      };
+      const order = await this.orders.placeOrder(input);
+      this.placed.set(order);
+      this.cart.clear();
+      this.promotionCode.set('');
+      this.notes.set('');
+      if (this.balanceCents() > 0) {
+        this.paymentAmount.set(this.balanceCents());
+      }
     } catch (error) {
-      this.checkoutError.set(placeOrderErrorMessage(error));
+      this.error.set(this.describe(error));
     } finally {
-      this.submitting.set(false);
+      this.placing.set(false);
+    }
+  }
+
+  protected async pay(): Promise<void> {
+    const order = this.placed();
+    const amount = this.paymentAmount();
+    if (!order || !amount || amount < 1 || this.paying()) {
+      return;
+    }
+    this.paying.set(true);
+    this.paymentError.set(null);
+    try {
+      await this.orders.recordPayment({
+        orderId: order.id,
+        method: this.paymentMethod(),
+        amount: centsToDecimalString(amount),
+        externalReference:
+          this.paymentMethod() === PaymentMethod.Qr ? this.paymentReference().trim() || null : null,
+      });
+      await this.reload();
+      this.paymentReference.set('');
+      this.paymentAmount.set(this.balanceCents() > 0 ? this.balanceCents() : null);
+      await this.loadReceipt(order.id);
+    } catch (error) {
+      this.paymentError.set(this.describe(error));
+    } finally {
+      this.paying.set(false);
+    }
+  }
+
+  protected async applyPromotion(): Promise<void> {
+    const order = this.placed();
+    const code = this.promotionCode().trim();
+    if (!order || !code) {
+      return;
+    }
+    try {
+      this.placed.set(await this.orders.applyOrderPromotion(order.id, code));
+      this.error.set(null);
+    } catch (error) {
+      this.error.set(this.describe(error));
+    }
+  }
+
+  protected async applyDiscount(): Promise<void> {
+    const order = this.placed();
+    const amount = this.discountAmount();
+    if (!order || !amount || amount < 1) {
+      return;
+    }
+    try {
+      this.placed.set(
+        await this.orders.applyManualDiscount(
+          order.id,
+          centsToDecimalString(amount),
+          this.discountReason().trim() || 'manual discount',
+        ),
+      );
+      this.discountAmount.set(null);
+      this.discountReason.set('');
+      this.error.set(null);
+    } catch (error) {
+      this.error.set(this.describe(error));
+    }
+  }
+
+  protected async advance(status: OrderStatus): Promise<void> {
+    const order = this.placed();
+    if (!order) {
+      return;
+    }
+    try {
+      this.placed.set(await this.orders.advanceOrderStatus(order.id, status));
+    } catch (error) {
+      this.error.set(this.describe(error));
+    }
+  }
+
+  protected async complete(): Promise<void> {
+    const order = this.placed();
+    if (!order) {
+      return;
+    }
+    try {
+      this.placed.set(await this.orders.completeOrder(order.id));
+    } catch (error) {
+      this.error.set(this.describe(error));
+    }
+  }
+
+  protected async view(orderId: string): Promise<void> {
+    try {
+      const order = await this.orders.getOrder(orderId);
+      this.placed.set(order);
+      this.paymentAmount.set(this.balanceCents() > 0 ? this.balanceCents() : null);
+    } catch (error) {
+      this.error.set(this.describe(error));
     }
   }
 
   protected startNewOrder(): void {
-    this.currentOrder.set(null);
-    this.cart.set([]);
-    this.cartError.set(null);
-    this.checkoutError.set(null);
+    this.placed.set(null);
+    this.paymentAmount.set(null);
+    this.paymentReference.set('');
     this.paymentError.set(null);
-    this.paymentSuccess.set(null);
-    this.paymentForm.reset({
-      orderId: '',
-      method: PaymentMethod.Cash,
-      amount: '',
-      externalReference: '',
-    });
+    this.error.set(null);
   }
 
-  /** Staff: loads an order by ID so its balance can be paid. */
-  protected async lookUpOrder(): Promise<void> {
-    if (this.lookupSubmitting()) {
+  protected async showReceipt(): Promise<void> {
+    const order = this.placed();
+    if (!order) {
       return;
     }
-    this.paymentError.set(null);
-    this.paymentSuccess.set(null);
-    const id = this.paymentForm.controls.orderId.value.trim();
-    if (!id) {
-      this.paymentError.set('Enter an order ID to look up.');
-      return;
-    }
+    await this.loadReceipt(order.id);
+    this.receiptVisible.set(true);
+  }
 
-    this.lookupSubmitting.set(true);
-    try {
-      const order = await this.orderService.getOrder(id);
-      this.currentOrder.set(order);
-      this.prefillPayment(order);
-    } catch (error) {
-      this.paymentError.set(orderLookupErrorMessage(error));
-    } finally {
-      this.lookupSubmitting.set(false);
+  protected statusSeverity(status: OrderStatus): 'success' | 'info' | 'warn' | 'danger' | 'secondary' {
+    switch (status) {
+      case OrderStatus.Completed:
+        return 'success';
+      case OrderStatus.Cancelled:
+        return 'danger';
+      case OrderStatus.Ready:
+        return 'warn';
+      case OrderStatus.Pending:
+        return 'secondary';
+      default:
+        return 'info';
     }
   }
 
-  /** Staff: records a payment against the current order balance. */
-  protected async recordPayment(): Promise<void> {
-    if (this.paymentSubmitting()) {
-      return;
-    }
-    this.paymentError.set(null);
-    this.paymentSuccess.set(null);
-    this.paymentForm.markAllAsTouched();
-
-    const { orderId, method, amount, externalReference } = this.paymentForm.getRawValue();
-    const id = orderId.trim();
-    if (!id) {
-      this.paymentError.set('Enter the order ID for this payment.');
-      return;
-    }
-
-    // The amount field is prefilled from the loaded order's balance, so the
-    // payment is only valid for that exact order. A hand-edited order ID would
-    // otherwise charge one order's prefilled amount to a different order
-    // (the backend only rejects amounts above the balance, not below it).
-    const loaded = this.currentOrder();
-    if (!loaded || loaded.id !== id) {
-      this.paymentError.set(
-        'The order ID does not match the loaded order. Look up the order again to pay it.',
-      );
-      return;
-    }
-
-    const amountCents = parseDecimalToCents(amount);
-    if (amountCents === null || amountCents <= 0) {
-      this.paymentError.set('Enter a valid payment amount, for example 4.25.');
-      return;
-    }
-
-    this.paymentSubmitting.set(true);
+  private async loadReceipt(orderId: string): Promise<void> {
     try {
-      const payment = await this.orderService.recordPayment({
-        orderId: id,
-        method,
-        amount: centsToDecimalString(amountCents),
-        externalReference: externalReference.trim() || null,
-      });
-      this.paymentSuccess.set(
-        `Payment recorded (${formatMoney(payment.amount)} · ${paymentMethodLabel(payment.method)}).`,
-      );
-      this.currentOrder.update((order) =>
-        order && order.id === id ? { ...order, payments: [...order.payments, payment] } : order,
-      );
-      const view = this.placedOrder();
-      if (view && view.id === id) {
-        this.paymentForm.controls.amount.setValue(
-          view.balanceCents > 0 ? centsToDecimalString(view.balanceCents) : '',
-        );
+      this.receipt.set(await this.orders.receipt(orderId));
+    } catch {
+      this.receipt.set(null);
+    }
+  }
+
+  private async reload(): Promise<void> {
+    const order = this.placed();
+    if (!order) {
+      return;
+    }
+    this.placed.set(await this.orders.getOrder(order.id));
+  }
+
+  private async loadMyOrders(): Promise<void> {
+    try {
+      this.myOrders.set(await this.orders.myOrders());
+    } catch {
+      this.myOrders.set([]);
+    }
+  }
+
+  private describe(error: unknown): string {
+    if (error instanceof OrderError) {
+      switch (error.code) {
+        case 'INSUFFICIENT_BALANCE':
+          return 'The amount exceeds the outstanding balance.';
+        case 'INVALID_STATE':
+          return 'That action is not allowed in the order’s current state.';
+        case 'FORBIDDEN':
+          return 'You are not allowed to perform that action.';
+        case 'BAD_USER_INPUT':
+          return 'Please check the entered values.';
+        case 'NOT_FOUND':
+          return 'The order could not be found.';
+        default:
+          return 'Something went wrong. Please try again.';
       }
-    } catch (error) {
-      this.paymentError.set(paymentErrorMessage(error));
-    } finally {
-      this.paymentSubmitting.set(false);
     }
-  }
-
-  /** Prefills the staff payment panel after a placement or lookup. */
-  private prefillPayment(order: Order): void {
-    const view = toPlacedOrderView(order);
-    this.paymentError.set(null);
-    this.paymentSuccess.set(null);
-    this.paymentForm.patchValue({
-      orderId: order.id,
-      amount: view.balanceCents > 0 ? centsToDecimalString(view.balanceCents) : '',
-    });
+    return 'Something went wrong. Please try again.';
   }
 }

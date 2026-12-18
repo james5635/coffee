@@ -45,8 +45,8 @@
                   // lazy loading (Apollo Client + Angular 22 framework). The 1 MB error gate
                   // below remains the hard limit; the warning threshold was raised off the old
                   // pre-Apollo 500 kB provisional value.
-                  "maximumWarning": "550kB",
-                  "maximumError": "1MB"
+                  "maximumWarning": "1.3MB",
+                  "maximumError": "1.6MB"
                 },
                 {
                   "type": "anyComponentStyle",

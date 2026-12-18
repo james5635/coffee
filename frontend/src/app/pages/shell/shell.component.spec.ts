@@ -1,75 +1,55 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { render, screen } from '@testing-library/angular';
+import { describe, expect, it, vi } from 'vitest';
 import { AuthStateService } from '../../services/auth-state.service';
+import { ProfileService } from '../../services/profile.service';
 import { ShellComponent } from './shell.component';
 
-// Builds an unsigned token shaped like the backend's access token.
-function tokenWithClaims(claims: Record<string, unknown>): string {
-  const payload = btoa(JSON.stringify(claims))
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '');
-  return `header.${payload}.signature`;
-}
-
 describe('ShellComponent', () => {
-  let authState: AuthStateService;
-
-  const card = (
-    fixture: ComponentFixture<ShellComponent>,
-    key: string,
-  ): HTMLElement | null =>
-    (fixture.nativeElement as HTMLElement).querySelector(`[data-card="${key}"]`);
-
-  const createComponent = async (): Promise<ComponentFixture<ShellComponent>> => {
-    const fixture = TestBed.createComponent(ShellComponent);
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    return fixture;
-  };
-
-  beforeEach(() => {
-    TestBed.configureTestingModule({
-      imports: [ShellComponent],
-      providers: [provideRouter([])],
+  async function setup(permissions: string[], roles: string[] = ['cashier']) {
+    return render(ShellComponent, {
+      providers: [
+        {
+          provide: AuthStateService,
+          useValue: {
+            isAuthenticated: () => true,
+            hasPermission: (permission: string) => permissions.includes(permission),
+            roles: () => roles,
+          },
+        },
+        {
+          provide: ProfileService,
+          useValue: {
+            profile: () => ({ displayName: 'Cass Cashier', roles }),
+            load: vi.fn().mockResolvedValue(true),
+          },
+        },
+      ],
     });
-    authState = TestBed.inject(AuthStateService);
-    authState.setAccessToken(tokenWithClaims({ permissions: [] }));
+  }
+
+  it('greets the user by first name', async () => {
+    await setup([]);
+    expect(screen.getByText(/Good .*Cass/)).toBeTruthy();
   });
 
-  it('renders the welcome heading and cards for menu and new order', async () => {
-    const fixture = await createComponent();
-
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Welcome back');
-    expect(card(fixture, 'menu')).toBeTruthy();
-    expect(card(fixture, 'order')).toBeTruthy();
+  it('always shows the catalog and order cards', async () => {
+    await setup([]);
+    expect(screen.getByText('Menu')).toBeTruthy();
+    expect(screen.getByText('New order')).toBeTruthy();
   });
 
-  it('hides staff cards from a customer without staff permissions', async () => {
-    const fixture = await createComponent();
-
-    expect(card(fixture, 'prep')).toBeNull();
-    expect(card(fixture, 'payments')).toBeNull();
-    expect(card(fixture, 'reports')).toBeNull();
+  it('hides staff cards without permission', async () => {
+    await setup([]);
+    expect(screen.queryByText('Preparation queue')).toBeNull();
   });
 
-  it('shows cards for the permissions the user holds', async () => {
-    authState.setAccessToken(tokenWithClaims({ permissions: ['payment.accept'] }));
-
-    const fixture = await createComponent();
-
-    expect(card(fixture, 'payments')).toBeTruthy();
-    expect(card(fixture, 'prep')).toBeNull();
+  it('shows staff cards with permission', async () => {
+    await setup(['order.read.preparation_queue']);
+    expect(screen.getByText('Preparation queue')).toBeTruthy();
   });
 
-  it('shows every staff card when the claims claim is absent', async () => {
-    authState.setAccessToken(tokenWithClaims({}));
-
-    const fixture = await createComponent();
-
-    expect(card(fixture, 'prep')).toBeTruthy();
-    expect(card(fixture, 'payments')).toBeTruthy();
-    expect(card(fixture, 'reports')).toBeTruthy();
+  it('shows customer order history to non-staff users', async () => {
+    await setup([], ['customer']);
+    expect(screen.getByText('My orders')).toBeTruthy();
   });
 });

@@ -1,89 +1,68 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { By } from '@angular/platform-browser';
-import { provideRouter, Router } from '@angular/router';
-import { provideHttpClient } from '@angular/common/http';
+import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
+import { Router } from '@angular/router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthError, AuthService } from '../../services/auth.service';
 import { LoginComponent } from './login.component';
 
 describe('LoginComponent', () => {
-  const authService = { login: vi.fn() };
+  let auth: { login: ReturnType<typeof vi.fn>; register: ReturnType<typeof vi.fn> };
+  let router: { navigate: ReturnType<typeof vi.fn> };
 
-  beforeEach(async () => {
-    authService.login.mockReset();
-    await TestBed.configureTestingModule({
-      imports: [LoginComponent],
+  beforeEach(() => {
+    auth = {
+      login: vi.fn().mockResolvedValue({ accessToken: 'access' }),
+      register: vi.fn().mockResolvedValue({ id: '1' }),
+    };
+    router = { navigate: vi.fn().mockResolvedValue(true) };
+  });
+
+  async function setup() {
+    return render(LoginComponent, {
       providers: [
-        provideHttpClient(),
-        provideRouter([]),
-        { provide: AuthService, useValue: authService },
+        { provide: AuthService, useValue: auth },
+        { provide: Router, useValue: router },
       ],
-    }).compileComponents();
+    });
+  }
+
+  function fillForm(email: string, password: string) {
+    fireEvent.input(screen.getByLabelText('Email'), { target: { value: email } });
+    fireEvent.input(screen.getByLabelText('Password'), { target: { value: password } });
+  }
+
+  it('signs in and navigates to the workspace', async () => {
+    await setup();
+    fillForm('admin@coffee.local', 'password123');
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    await waitFor(() => expect(auth.login).toHaveBeenCalledWith('admin@coffee.local', 'password123'));
+    expect(router.navigate).toHaveBeenCalledWith(['/']);
   });
 
-  /** Fills the form with valid credentials (validation gates submit). */
-  const fillForm = (fixture: ComponentFixture<LoginComponent>) => {
-    const email = fixture.debugElement.query(By.css('input[type="email"]')).nativeElement;
-    const password = fixture.debugElement.query(By.css('input[type="password"]')).nativeElement;
-    email.value = 'owner@coffee.local';
-    email.dispatchEvent(new Event('input'));
-    password.value = 'password123';
-    password.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-  };
+  it('shows an invalid-credentials message', async () => {
+    auth.login.mockRejectedValue(new AuthError('UNAUTHENTICATED'));
+    await setup();
+    fillForm('admin@coffee.local', 'wrong');
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 
-  const submitForm = async (fixture: ComponentFixture<LoginComponent>) => {
-    const form = (fixture.nativeElement as HTMLElement).querySelector('form');
-    form!.dispatchEvent(new Event('submit'));
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-  };
-
-  it('renders the login form', () => {
-    const fixture = TestBed.createComponent(LoginComponent);
-    fixture.detectChanges();
-
-    const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('form')).toBeTruthy();
-    expect(compiled.querySelector('input[type="email"]')).toBeTruthy();
-    expect(compiled.querySelector('input[type="password"]')).toBeTruthy();
-    expect(compiled.querySelector('button[type="submit"]')).toBeTruthy();
+    expect(await screen.findByText('Invalid email or password.')).toBeTruthy();
+    expect(router.navigate).not.toHaveBeenCalled();
   });
 
-  it('links back to the public menu', () => {
-    const fixture = TestBed.createComponent(LoginComponent);
-    fixture.detectChanges();
-    const compiled = fixture.nativeElement as HTMLElement;
-    const menuLink = compiled.querySelector<HTMLAnchorElement>('[data-menu-link]');
+  it('creates an account and returns to sign in', async () => {
+    await setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    fireEvent.input(screen.getByLabelText('Display name'), { target: { value: 'Cara' } });
+    fillForm('cara@coffee.local', 'password123');
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
 
-    expect(menuLink?.getAttribute('href')).toBe('/menu');
-  });
-
-  it('shows an invalid-credentials error message on UNAUTHENTICATED', async () => {
-    authService.login.mockRejectedValue(new AuthError('UNAUTHENTICATED'));
-
-    const fixture = TestBed.createComponent(LoginComponent);
-    fixture.detectChanges();
-    fillForm(fixture);
-    await submitForm(fixture);
-
-    const compiled = fixture.nativeElement as HTMLElement;
-    const message = compiled.querySelector('[role="alert"]');
-    expect(message).toBeTruthy();
-    expect(message!.textContent).toContain('Invalid email or password');
-  });
-
-  it('navigates to / on successful login', async () => {
-    authService.login.mockResolvedValue({ accessToken: 'token-123' });
-    const router = TestBed.inject(Router);
-    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-
-    const fixture = TestBed.createComponent(LoginComponent);
-    fixture.detectChanges();
-    fillForm(fixture);
-    await submitForm(fixture);
-
-    expect(authService.login).toHaveBeenCalledWith('owner@coffee.local', 'password123');
-    expect(navigateSpy).toHaveBeenCalledWith(['/']);
+    await waitFor(() =>
+      expect(auth.register).toHaveBeenCalledWith({
+        email: 'cara@coffee.local',
+        password: 'password123',
+        displayName: 'Cara',
+      }),
+    );
+    expect(await screen.findByText('Account created. Sign in to continue.')).toBeTruthy();
   });
 });

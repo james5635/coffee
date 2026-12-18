@@ -1,4 +1,4 @@
-import { PaymentKind, PaymentMethod, PaymentStatus } from '../../graphql/generated/schema';
+import { PaymentKind, PaymentMethod, PaymentStatus } from '../../graphql/generated/graphql';
 import {
   paymentKindLabel,
   paymentMethodLabel,

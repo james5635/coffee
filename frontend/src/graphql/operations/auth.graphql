@@ -25,6 +25,16 @@ query Me {
     id
     email
     displayName
+    phone
+    roles
+  }
+}
+
+mutation RegisterCustomer($input: RegisterCustomerInput!) {
+  registerCustomer(input: $input) {
+    id
+    email
+    displayName
     roles
   }
 }

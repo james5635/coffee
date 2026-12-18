@@ -1,0 +1,8 @@
+query Customers($q: String) {
+  customers(q: $q, pageSize: 20, pageOffset: 0) {
+    id
+    displayName
+    email
+    phone
+  }
+}

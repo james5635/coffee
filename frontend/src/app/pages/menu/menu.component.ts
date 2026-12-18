@@ -1,204 +1,159 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import {
-  CategoriesDocument,
-  CategoriesQuery,
-  ProductsDocument,
-  ProductsQuery,
-} from '../../../graphql/generated/graphql';
-import { AuthService } from '../../services/auth.service';
-import { GraphQLError, graphQLErrorCode } from '../../services/graphql.service';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { ButtonModule } from '@openng/optimus-ui/button';
+import { CardModule } from '@openng/optimus-ui/card';
+import { CheckboxModule } from '@openng/optimus-ui/checkbox';
+import { DialogModule } from '@openng/optimus-ui/dialog';
+import { InputNumberModule } from '@openng/optimus-ui/inputnumber';
+import { MessageModule } from '@openng/optimus-ui/message';
+import { RadioButtonModule } from '@openng/optimus-ui/radiobutton';
+import { SkeletonModule } from '@openng/optimus-ui/skeleton';
+import { TextareaModule } from '@openng/optimus-ui/textarea';
+import { CartService } from '../../services/cart.service';
+import { CatalogService, Category, Product } from '../../services/catalog.service';
 import { formatCents, formatMoney, parseDecimalToCents } from '../../utils/money';
 
-/** One modifier option as rendered on the menu. */
-interface MenuModifierView {
-  id: string;
-  name: string;
-  /** Pre-formatted delta, or an empty string when the modifier has no extra cost. */
-  priceDeltaLabel: string;
-}
-
-/** One modifier group with its selection rules. */
-interface MenuModifierGroupView {
-  id: string;
-  name: string;
-  ruleLabel: string;
-  modifiers: MenuModifierView[];
-}
-
-/** A product ready for display, with money already parsed to integer cents. */
-interface MenuProductView {
-  id: string;
-  categoryId: string | null;
-  name: string;
-  description: string;
-  priceLabel: string;
-  imageUrl: string;
-  modifierGroups: MenuModifierGroupView[];
-}
-
-/** A menu category used for the filter rail. */
-interface MenuCategoryView {
-  id: string;
-  name: string;
-  description: string;
-  sortOrder: number;
-}
-
-interface Sortable {
-  sortOrder: number;
-  name: string;
-}
-
-function compareBySortOrder<T extends Sortable>(a: T, b: T): number {
-  return a.sortOrder - b.sortOrder || a.name.localeCompare(b.name);
-}
-
-/** Human-readable selection rule, e.g. "Required · Choose 1". */
-function modifierRuleLabel(group: {
-  minSelections: number;
-  maxSelections: number;
-  isRequired: boolean;
-}): string {
-  let range: string;
-  if (group.maxSelections <= 0) {
-    range = 'No selections';
-  } else if (group.minSelections === group.maxSelections) {
-    range = `Choose ${group.minSelections}`;
-  } else if (group.minSelections === 0) {
-    range = `Choose up to ${group.maxSelections}`;
-  } else {
-    range = `Choose ${group.minSelections}–${group.maxSelections}`;
-  }
-  return group.isRequired ? `Required · ${range}` : `Optional · ${range}`;
-}
-
-/** Formats a modifier price delta, hiding a zero delta. */
-function priceDeltaLabel(value: string): string {
-  const cents = parseDecimalToCents(value);
-  if (cents === null) {
-    return value;
-  }
-  if (cents === 0) {
-    return '';
-  }
-  return cents > 0 ? `+${formatCents(cents)}` : formatCents(cents);
-}
-
-/** Maps backend menu errors to UI copy; public menu reads fail closed. */
-function menuErrorMessage(error: GraphQLError): string {
-  switch (graphQLErrorCode(error)) {
-    case 'FORBIDDEN':
-      return 'You do not have permission to view the menu.';
-    case 'NOT_FOUND':
-      return 'The menu is not available right now.';
-    default:
-      return 'We could not load the menu. Please try again.';
-  }
-}
-
-function toProductView(product: ProductsQuery['products'][number]): MenuProductView {
-  return {
-    id: product.id,
-    categoryId: product.categoryId,
-    name: product.name,
-    description: product.description,
-    priceLabel: formatMoney(product.price),
-    imageUrl: product.imageUrl,
-    modifierGroups: [...product.modifierGroups].sort(compareBySortOrder).map((group) => ({
-      id: group.id,
-      name: group.name,
-      ruleLabel: modifierRuleLabel(group),
-      modifiers: [...group.modifiers].sort(compareBySortOrder).map((modifier) => ({
-        id: modifier.id,
-        name: modifier.name,
-        priceDeltaLabel: priceDeltaLabel(modifier.priceDelta),
-      })),
-    })),
-  };
-}
+/** One modifier group of the open product. */
+type ProductGroup = Product['modifierGroups'][number];
 
 /**
- * Public menu browsing screen.
- *
- * Categories and the full product list (with modifier groups and modifiers)
- * are fetched through `AuthService.query`, so the Phase 1 refresh orchestration
- * still applies if a signed-in staff member's token expires while browsing.
- * The reads themselves are public: no bearer is required, and guest visitors
- * see the same menu. Categories are filtered in the browser from the single
- * product query so switching categories needs no extra round-trip.
+ * Public menu: categories, available products and the modifier dialog. Adding
+ * a product puts it in the shared cart and opens the order screen.
  */
 @Component({
   selector: 'app-menu',
-  imports: [RouterLink],
+  imports: [
+    FormsModule,
+    RouterLink,
+    ButtonModule,
+    CardModule,
+    CheckboxModule,
+    DialogModule,
+    InputNumberModule,
+    MessageModule,
+    RadioButtonModule,
+    SkeletonModule,
+    TextareaModule,
+  ],
   templateUrl: './menu.component.html',
-  styleUrl: './menu.component.css',
 })
 export class MenuComponent implements OnInit {
-  private readonly auth = inject(AuthService);
+  private readonly catalog = inject(CatalogService);
+  private readonly router = inject(Router);
+  protected readonly cart = inject(CartService);
 
+  protected readonly categories = signal<Category[]>([]);
+  protected readonly products = signal<Product[]>([]);
+  protected readonly selectedCategory = signal<string | null>(null);
   protected readonly loading = signal(true);
-  protected readonly errorMessage = signal<string | null>(null);
-  protected readonly categories = signal<MenuCategoryView[]>([]);
-  protected readonly products = signal<MenuProductView[]>([]);
+  protected readonly error = signal<string | null>(null);
 
-  /** `null` means "All items". */
-  protected readonly selectedCategoryId = signal<string | null>(null);
+  // Modifier dialog state.
+  protected readonly activeProduct = signal<Product | null>(null);
+  protected readonly dialogVisible = signal(false);
+  protected readonly selections = signal<Record<string, string[]>>({});
+  protected readonly quantity = signal(1);
+  protected readonly instructions = signal('');
+  protected readonly attempt = signal(false);
 
-  protected readonly selectedCategory = computed(
-    () => this.categories().find((category) => category.id === this.selectedCategoryId()) ?? null,
-  );
+  protected readonly formatMoney = formatMoney;
 
-  protected readonly visibleProducts = computed(() => {
-    const categoryId = this.selectedCategoryId();
-    const products = this.products();
-    return categoryId === null
-      ? products
-      : products.filter((product) => product.categoryId === categoryId);
+  protected readonly dialogTotal = computed(() => {
+    const product = this.activeProduct();
+    if (!product) {
+      return '';
+    }
+    let cents = parseDecimalToCents(product.price) ?? 0;
+    for (const group of product.modifierGroups) {
+      for (const modifier of group.modifiers) {
+        if (this.isSelected(group.id, modifier.id)) {
+          cents += parseDecimalToCents(modifier.priceDelta) ?? 0;
+        }
+      }
+    }
+    return formatCents(cents * this.quantity());
   });
 
-  ngOnInit(): void {
-    void this.load();
+  async ngOnInit(): Promise<void> {
+    await this.load();
   }
 
-  /** Loads the public menu; also used by the error-state retry action. */
   protected async load(): Promise<void> {
     this.loading.set(true);
-    this.errorMessage.set(null);
-
+    this.error.set(null);
     try {
-      const [categoriesResponse, productsResponse] = await Promise.all([
-        this.auth.query<CategoriesQuery>({ query: CategoriesDocument }),
-        this.auth.query<ProductsQuery>({
-          query: ProductsDocument,
-          variables: { categoryId: null },
-        }),
+      const [categories, products] = await Promise.all([
+        this.catalog.categories(),
+        this.catalog.products(this.selectedCategory()),
       ]);
-
-      const error = categoriesResponse.errors?.[0] ?? productsResponse.errors?.[0];
-      if (error) {
-        this.errorMessage.set(menuErrorMessage(error));
-        return;
-      }
-
-      this.categories.set(
-        [...(categoriesResponse.data?.categories ?? [])].sort(compareBySortOrder),
-      );
-      this.products.set((productsResponse.data?.products ?? []).map(toProductView));
-
-      // A retry can change the category set; drop a stale filter selection.
-      const selected = this.selectedCategoryId();
-      if (selected !== null && !this.categories().some((category) => category.id === selected)) {
-        this.selectedCategoryId.set(null);
-      }
+      this.categories.set(categories);
+      this.products.set(products);
     } catch {
-      this.errorMessage.set('We could not load the menu. Check your connection and try again.');
+      this.error.set('Unable to load the menu. Please try again.');
     } finally {
       this.loading.set(false);
     }
   }
 
-  protected selectCategory(categoryId: string | null): void {
-    this.selectedCategoryId.set(categoryId);
+  protected async selectCategory(id: string | null): Promise<void> {
+    this.selectedCategory.set(id);
+    await this.load();
+  }
+
+  protected open(product: Product): void {
+    this.activeProduct.set(product);
+    this.selections.set({});
+    this.quantity.set(1);
+    this.instructions.set('');
+    this.attempt.set(false);
+    this.dialogVisible.set(true);
+  }
+
+  protected isSelected(groupId: string, modifierId: string): boolean {
+    return (this.selections()[groupId] ?? []).includes(modifierId);
+  }
+
+  protected toggleModifier(group: ProductGroup, modifierId: string): void {
+    const single = group.maxSelections === 1;
+    this.selections.update((current) => {
+      const selected = current[group.id] ?? [];
+      const without = selected.filter((id) => id !== modifierId);
+      if (selected.includes(modifierId)) {
+        return { ...current, [group.id]: without };
+      }
+      return { ...current, [group.id]: single ? [modifierId] : [...selected, modifierId] };
+    });
+  }
+
+  /** Whether a group violates its min/max/required constraints. */
+  protected groupInvalid(group: ProductGroup): boolean {
+    const count = (this.selections()[group.id] ?? []).length;
+    return count < group.minSelections || count > group.maxSelections || (group.isRequired && count === 0);
+  }
+
+  protected formInvalid(): boolean {
+    return (this.activeProduct()?.modifierGroups ?? []).some((group) => this.groupInvalid(group));
+  }
+
+  protected addToCart(): void {
+    this.attempt.set(true);
+    const product = this.activeProduct();
+    if (!product || this.formInvalid()) {
+      return;
+    }
+    const modifiers = product.modifierGroups.flatMap((group) =>
+      group.modifiers
+        .filter((modifier) => this.isSelected(group.id, modifier.id))
+        .map((modifier) => ({ id: modifier.id, name: modifier.name, priceDelta: modifier.priceDelta })),
+    );
+    this.cart.add({
+      product,
+      modifiers,
+      quantity: this.quantity(),
+      instructions: this.instructions().trim(),
+    });
+    this.dialogVisible.set(false);
+    void this.router.navigate(['/order']);
   }
 }

@@ -48,3 +48,138 @@ query SalesSummary {
     }
   }
 }
+
+query Dashboard {
+  dashboard {
+    role
+    today {
+      netSales
+      grossSales
+      orderCount
+      averageOrderValue
+      refundCount
+      refundTotal
+    }
+    orderCounts {
+      status
+      count
+    }
+    lowStock {
+      id
+      name
+      unit
+      quantity
+      lowStockThreshold
+    }
+    refundsToday {
+      count
+      total
+      recent {
+        orderNumber
+        amount
+        createdAt
+      }
+    }
+    expensesToday
+    recentOrders {
+      id
+      orderNumber
+      status
+      total
+    }
+    openOrders
+    queueSize
+    oldestWaitingOrder {
+      id
+      orderNumber
+      createdAt
+    }
+    split {
+      method
+      count
+      amount
+    }
+  }
+}
+
+query SalesReport($start: Time!, $end: Time!) {
+  salesReport(start: $start, end: $end) {
+    currency
+    timezone
+    start
+    end
+    grossSales
+    refunds
+    netSales
+    discounts
+    orderCount
+    averageOrderValue
+    topItems {
+      productName
+      quantity
+      revenue
+    }
+    split {
+      method
+      count
+      amount
+    }
+    trend {
+      day
+      netSales
+      orderCount
+    }
+  }
+}
+
+query InventoryReport($start: Time!, $end: Time!) {
+  inventoryReport(start: $start, end: $end) {
+    lowStock {
+      id
+      name
+      unit
+      quantity
+      lowStockThreshold
+    }
+    stock {
+      id
+      name
+      unit
+      quantity
+      lowStockThreshold
+      isLowStock
+    }
+    movements {
+      id
+      inventoryItemId
+      quantityDelta
+      reason
+      note
+      createdAt
+    }
+    consumption {
+      productName
+      inventoryItemName
+      unit
+      quantity
+    }
+  }
+}
+
+query FinancialReport($start: Time!, $end: Time!) {
+  financialReport(start: $start, end: $end) {
+    currency
+    start
+    end
+    revenue
+    refunds
+    netSales
+    expenses
+    purchaseCosts
+    profit
+  }
+}
+
+query ExportSalesReport($start: Time!, $end: Time!) {
+  exportSalesReport(start: $start, end: $end)
+}

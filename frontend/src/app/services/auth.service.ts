@@ -7,7 +7,10 @@ import {
   LogoutMutation,
   RefreshTokenDocument,
   RefreshTokenMutation,
+  RegisterCustomerDocument,
+  RegisterCustomerMutation,
 } from '../../graphql/generated/graphql';
+import type { RegisterCustomerInput } from '../../graphql/generated/graphql';
 import {
   GraphQLRequest,
   GraphQLResponse,
@@ -78,6 +81,20 @@ export class AuthService {
       return true;
     }
     return this.authState.isAuthenticated() && hasGraphQLErrorCode(response, 'UNAUTHENTICATED');
+  }
+
+  /** Creates a customer account (self-registration never creates staff). */
+  async register(input: RegisterCustomerInput): Promise<RegisterCustomerMutation['registerCustomer']> {
+    const response = await this.graphql.query<RegisterCustomerMutation>(
+      { query: RegisterCustomerDocument, variables: { input } },
+      { skipAuth: true },
+    );
+    const viewer = response.data?.registerCustomer;
+    if (!viewer) {
+      const error = response.errors?.[0];
+      throw new AuthError(graphQLErrorCode(error) ?? 'INTERNAL', error?.message);
+    }
+    return viewer;
   }
 
   async login(email: string, password: string): Promise<{ accessToken: string }> {

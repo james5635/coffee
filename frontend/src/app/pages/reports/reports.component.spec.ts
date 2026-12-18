@@ -1,271 +1,135 @@
-import { signal } from '@angular/core';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
-import { provideRouter } from '@angular/router';
-import { PaymentMethod } from '../../../graphql/generated/schema';
-import { SalesSummaryQuery } from '../../../graphql/generated/graphql';
-import type { SalesSummary } from '../../../graphql/generated/schema';
+import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthStateService } from '../../services/auth-state.service';
-import { AuthService } from '../../services/auth.service';
+import { ReportsService } from '../../services/reports.service';
 import { ReportsComponent } from './reports.component';
 
-type SalesSummaryData = SalesSummaryQuery['salesSummary'];
+// Chart.js needs a real canvas; the report mapping is what the spec asserts.
+vi.mock('chart.js/auto', () => ({
+  default: class ChartStub {
+    destroy() {}
+    update() {}
+    resize() {}
+  },
+}));
 
-function makeSummary(overrides: Partial<SalesSummaryData> = {}): SalesSummaryData {
-  return {
-    currency: 'USD',
-    timezone: 'America/New_York',
-    today: {
-      netSales: '1234.50',
-      grossSales: '1450.00',
-      orderCount: 42,
-      averageOrderValue: '29.39',
-      refundCount: 3,
-      refundTotal: '45.00',
-    },
-    yesterday: {
-      netSales: '980.00',
-      grossSales: '1100.00',
-      orderCount: 35,
-      averageOrderValue: '28.00',
-      refundCount: 1,
-      refundTotal: '12.00',
-    },
-    trend: [
-      { day: 'Mon', netSales: '100.00', orderCount: 5 },
-      { day: 'Tue', netSales: '200.00', orderCount: 8 },
-      { day: 'Wed', netSales: '150.00', orderCount: 6 },
-    ],
-    topItems: [
-      { productName: 'Flat White', quantity: 10, revenue: '42.50' },
-      { productName: 'Green Tea', quantity: 5, revenue: '17.50' },
-    ],
-    hours: [
-      { hour: 10, orderCount: 4 },
-      { hour: 11, orderCount: 7 },
-    ],
-    split: [
-      { method: PaymentMethod.Cash, count: 20, amount: '300.00' },
-      { method: PaymentMethod.Qr, count: 22, amount: '900.00' },
-    ],
-    refunds: { count: 3, total: '45.00', recent: [{ orderNumber: '1001', amount: '12.00', createdAt: '2026-11-03T10:00:00Z' }] },
-    ...overrides,
-  };
-}
-
-const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
-
-const createComponent = async (): Promise<ComponentFixture<ReportsComponent>> => {
-  const fixture = TestBed.createComponent(ReportsComponent);
-  fixture.detectChanges();
-  await settle();
-  fixture.detectChanges();
-  await fixture.whenStable();
-  fixture.detectChanges();
-  return fixture;
+const snapshot = {
+  netSales: '12.50',
+  grossSales: '15.00',
+  orderCount: 3,
+  averageOrderValue: '4.17',
+  refundCount: 0,
+  refundTotal: '0.00',
 };
 
-const text = (fixture: ComponentFixture<ReportsComponent>): string =>
-  (fixture.nativeElement as HTMLElement).textContent as string;
+const dashboard = {
+  role: 'admin',
+  today: snapshot,
+  orderCounts: [{ status: 'COMPLETED', count: 2 }],
+  lowStock: [],
+  refundsToday: { count: 0, total: '0.00', recent: [] },
+  expensesToday: '0.00',
+  recentOrders: [],
+  openOrders: 1,
+  queueSize: 0,
+  oldestWaitingOrder: null,
+  split: [],
+};
 
-const section = (fixture: ComponentFixture<ReportsComponent>, name: string): HTMLElement | null =>
-  (fixture.nativeElement as HTMLElement).querySelector(`[data-section="${name}"]`);
+const summary = {
+  currency: 'USD',
+  timezone: 'UTC',
+  today: snapshot,
+  yesterday: snapshot,
+  trend: [{ day: '2026-12-17', netSales: '12.50', orderCount: 3 }],
+  topItems: [],
+  hours: [],
+  split: [],
+  refunds: { count: 0, total: '0.00', recent: [] },
+};
+
+const salesReport = {
+  currency: 'USD',
+  timezone: 'UTC',
+  start: '2026-12-18T00:00:00Z',
+  end: '2026-12-18T12:00:00Z',
+  grossSales: '15.00',
+  refunds: '0.00',
+  netSales: '12.50',
+  discounts: '0.00',
+  orderCount: 3,
+  averageOrderValue: '4.17',
+  topItems: [],
+  split: [],
+  trend: [],
+};
+
+const inventoryReport = {
+  lowStock: [],
+  stock: [],
+  movements: [],
+  consumption: [],
+};
+
+const financialReport = {
+  currency: 'USD',
+  start: '',
+  end: '',
+  revenue: '15.00',
+  refunds: '0.00',
+  netSales: '12.50',
+  expenses: '2.00',
+  purchaseCosts: '1.00',
+  profit: '9.50',
+};
 
 describe('ReportsComponent', () => {
-  const authService = {
-    query: vi.fn(),
-  };
-  const router = {
-    navigate: vi.fn(),
-  };
-  const permissions = signal<string[] | null>(null);
-  const authenticated = signal(true);
+  let reports: Record<string, ReturnType<typeof vi.fn>>;
 
-  beforeEach(async () => {
-    permissions.set(null);
-    authenticated.set(true);
-    authService.query.mockReset();
-    router.navigate.mockReset();
+  beforeEach(() => {
+    reports = {
+      dashboard: vi.fn().mockResolvedValue(dashboard),
+      salesSummary: vi.fn().mockResolvedValue(summary),
+      salesReport: vi.fn().mockResolvedValue(salesReport),
+      inventoryReport: vi.fn().mockResolvedValue(inventoryReport),
+      financialReport: vi.fn().mockResolvedValue(financialReport),
+      exportSalesReport: vi.fn().mockResolvedValue('metric,value\n'),
+    };
+  });
 
-    await TestBed.configureTestingModule({
-      imports: [ReportsComponent],
+  async function setup() {
+    return render(ReportsComponent, {
       providers: [
-        provideRouter([]),
-        { provide: AuthService, useValue: authService },
-        { provide: Router, useValue: router },
+        { provide: ReportsService, useValue: reports },
         {
           provide: AuthStateService,
           useValue: {
-            permissions,
-            hasPermission: (permission: string) => {
-              const granted = permissions();
-              if (granted === null) {
-                return authenticated();
-              }
-              return granted.includes(permission);
-            },
+            hasPermission: (permission: string) =>
+              ['report.sales.read', 'report.inventory.read', 'report.financial.read'].includes(permission),
           },
         },
       ],
-    }).compileComponents();
-  });
-
-  const loadSummary = (summary: SalesSummaryData): void => {
-    authService.query.mockResolvedValue({ data: { salesSummary: summary } });
-  };
-
-  it('renders all six sections from a full SalesSummary fixture', async () => {
-    loadSummary(makeSummary());
-    const fixture = await createComponent();
-
-    expect(authService.query).toHaveBeenCalledTimes(1);
-    const compiled = fixture.nativeElement as HTMLElement;
-
-    expect(section(fixture, 'today')).toBeTruthy();
-    expect(section(fixture, 'yesterday')).toBeTruthy();
-    expect(section(fixture, 'trend')).toBeTruthy();
-    expect(section(fixture, 'top-items')).toBeTruthy();
-    expect(section(fixture, 'hours')).toBeTruthy();
-    expect(section(fixture, 'split')).toBeTruthy();
-
-    expect(text(fixture)).toContain('America/New_York');
-    // Decimal "1234.50" formats as "$1,234.50" via the existing money util.
-    expect(
-      section(fixture, 'today')?.querySelector('[data-stat="net-sales"]')?.textContent,
-    ).toContain('$1234.50');
-    expect(text(fixture)).toContain('Flat White');
-    expect(text(fixture)).toContain('Order #1001');
-  });
-
-  it('shows per-section empty messages with no NaN or Infinity', async () => {
-    loadSummary({
-      ...makeSummary(),
-      today: { netSales: '0.00', grossSales: '0.00', orderCount: 0, averageOrderValue: '0.00', refundCount: 0, refundTotal: '0.00' },
-      yesterday: { netSales: '0.00', grossSales: '0.00', orderCount: 0, averageOrderValue: '0.00', refundCount: 0, refundTotal: '0.00' },
-      trend: [],
-      topItems: [],
-      hours: [],
-      split: [],
-      refunds: { count: 0, total: '0.00', recent: [] },
     });
-    const fixture = await createComponent();
+  }
 
-    const rendered = text(fixture);
-    expect(rendered).not.toContain('NaN');
-    expect(rendered).not.toContain('Infinity');
-    expect(section(fixture, 'today')?.querySelector('[data-empty-today]')?.textContent).toContain(
-      'No sales recorded today yet.',
-    );
-    expect(section(fixture, 'yesterday')?.querySelector('[data-empty-yesterday]')?.textContent).toContain(
-      'No sales recorded yesterday yet.',
-    );
-    expect(section(fixture, 'trend')?.querySelector('[data-empty-trend]')?.textContent).toContain(
-      'No trend data yet.',
-    );
-    expect(section(fixture, 'top-items')?.querySelector('[data-empty-top-items]')?.textContent).toContain(
-      'No best-sellers yet.',
-    );
-    expect(section(fixture, 'hours')?.querySelector('[data-empty-hours]')?.textContent).toContain(
-      'No hourly data yet.',
-    );
-    expect(section(fixture, 'split')?.querySelector('[data-empty-split]')?.textContent).toContain(
-      'No payment data yet.',
-    );
-    expect(section(fixture, 'split')?.querySelector('[data-empty-refunds]')?.textContent).toContain(
-      'No refunds yet.',
-    );
+  it('renders the role-shaped dashboard', async () => {
+    await setup();
+    expect(await screen.findByText('Today · net sales')).toBeTruthy();
+    expect(screen.getAllByText('$12.50').length).toBeGreaterThan(0);
+    expect(screen.getByText('1')).toBeTruthy(); // open orders
   });
 
-  it('surfaces FORBIDDEN as a permission message', async () => {
-    authService.query.mockResolvedValue({
-      errors: [{ code: 'FORBIDDEN', message: 'missing report.sales.read' }],
-    });
-    const fixture = await createComponent();
-    const rendered = text(fixture);
-
-    expect(rendered).toContain('report.sales.read');
-    expect(router.navigate).not.toHaveBeenCalled();
-    expect(section(fixture, 'today')).toBeNull();
+  it('loads a different report section on demand', async () => {
+    const { fixture } = await setup();
+    (fixture.componentInstance as unknown as { changeSection: (s: string) => Promise<void> }).changeSection('financial');
+    await waitFor(() => expect(reports['financialReport']).toHaveBeenCalled());
   });
 
-  it('redirects to login on UNAUTHENTICATED', async () => {
-    authService.query.mockResolvedValue({
-      errors: [{ code: 'UNAUTHENTICATED', message: 'session expired' }],
-    });
-    const fixture = await createComponent();
-
-    expect(router.navigate).toHaveBeenCalledWith(['/login']);
-    expect(text(fixture)).not.toContain('Sales trend');
-  });
-
-  it('shows a Try-again banner on transport error and re-fetches', async () => {
-    authService.query.mockRejectedValue(new Error('Network failure'));
-    const fixture = await createComponent();
-    let rendered = text(fixture);
-
-    expect(rendered).toContain('Check your connection and try again');
-    const banner = (fixture.nativeElement as HTMLElement).querySelector('[data-error-banner]');
-    expect(banner?.querySelector('[data-try-again]')).toBeTruthy();
-
-    loadSummary(makeSummary());
-    const button = banner!.querySelector<HTMLButtonElement>('[data-try-again]')!;
-    button!.click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    rendered = text(fixture);
-    expect(authService.query).toHaveBeenCalledTimes(2);
-    expect(rendered).toContain('$1234.50');
-  });
-
-  it('refresh button re-fetches the sales summary', async () => {
-    loadSummary(makeSummary());
-    const fixture = await createComponent();
-
-    expect(authService.query).toHaveBeenCalledTimes(1);
-
-    const button = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
-      '[data-refresh]',
-    );
-    expect(button).toBeTruthy();
-    button!.click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    expect(authService.query).toHaveBeenCalledTimes(2);
-  });
-
-  it('renders chart configs for trend, hours, and split', async () => {
-    loadSummary(makeSummary());
-    const fixture = await createComponent();
-
-    expect(
-      (fixture.nativeElement as HTMLElement).querySelector('canvas[data-chart="trend"]'),
-    ).toBeTruthy();
-    expect(
-      (fixture.nativeElement as HTMLElement).querySelector('canvas[data-chart="hours"]'),
-    ).toBeTruthy();
-    expect(
-      (fixture.nativeElement as HTMLElement).querySelector('canvas[data-chart="split"]'),
-    ).toBeTruthy();
-
-    const component = fixture.componentInstance;
-    expect(component.trendChart().labels.length).toBe(3);
-    expect(component.trendChart().datasets[0].data.length).toBe(3);
-    expect(component.hoursChart().labels.length).toBe(2);
-    expect(component.splitChart().labels.length).toBe(2);
-    expect(component.splitChart().datasets[0].data.length).toBe(2);
-  });
-
-  it('does not load when the permission is missing', async () => {
-    permissions.set(['order.read.own']);
-    loadSummary(makeSummary());
-    const fixture = await createComponent();
-
-    expect(authService.query).not.toHaveBeenCalled();
-    expect(text(fixture)).toContain('do not have permission');
-    expect(section(fixture, 'today')).toBeNull();
+  it('exports the sales report', async () => {
+    const { fixture } = await setup();
+    URL.createObjectURL = vi.fn().mockReturnValue('blob:report');
+    URL.revokeObjectURL = vi.fn();
+    fireEvent.click(screen.getByRole('button', { name: /Export/ }));
+    await waitFor(() => expect(reports['exportSalesReport']).toHaveBeenCalled());
   });
 });

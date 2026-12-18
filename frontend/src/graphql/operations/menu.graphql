@@ -4,6 +4,8 @@ query Categories {
     name
     description
     sortOrder
+    isActive
+    isArchived
   }
 }
 
@@ -16,6 +18,8 @@ query Products($categoryId: ID) {
     price
     sku
     imageUrl
+    isAvailable
+    isArchived
     modifierGroups {
       id
       name
@@ -30,5 +34,16 @@ query Products($categoryId: ID) {
         sortOrder
       }
     }
+  }
+}
+
+query Recipes($productId: ID!) {
+  recipes(productId: $productId) {
+    inventoryItemId
+    ingredientName
+    ingredientUnit
+    quantity
+    yield
+    preparationInstructions
   }
 }

@@ -1,0 +1,65 @@
+mutation RecordPayment($input: RecordPaymentInput!) {
+  recordPayment(input: $input) {
+    id
+    kind
+    status
+    method
+    amount
+    externalReference
+    orderNumber
+    cashierName
+    createdAt
+    settledAt
+  }
+}
+
+mutation IssueRefund($input: IssueRefundInput!) {
+  issueRefund(input: $input) {
+    id
+    kind
+    status
+    method
+    amount
+    externalReference
+    orderNumber
+    cashierName
+    createdAt
+    settledAt
+  }
+}
+
+query Receipt($orderId: ID!) {
+  receipt(orderId: $orderId) {
+    orderNumber
+    shopName
+    currency
+    createdAt
+    subtotal
+    discount
+    promotionCode
+    tax
+    total
+    footer
+    items {
+      id
+      productName
+      quantity
+      unitPrice
+      lineTotal
+      specialInstructions
+      modifiers {
+        modifierName
+        priceDelta
+      }
+    }
+    payments {
+      id
+      kind
+      method
+      amount
+      externalReference
+      cashierName
+      createdAt
+    }
+  }
+}

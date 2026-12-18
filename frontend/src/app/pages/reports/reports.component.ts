@@ -1,200 +1,205 @@
-import { Component, computed, inject, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
-import { BaseChartDirective } from 'ng2-charts';
-import {
-  ArcElement,
-  BarController,
-  BarElement,
-  CategoryScale,
-  Chart,
-  DoughnutController,
-  Legend,
-  LinearScale,
-  Tooltip,
-} from 'chart.js';
-import { graphQLErrorCode } from '../../services/graphql.service';
-import { AuthService } from '../../services/auth.service';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ButtonModule } from '@openng/optimus-ui/button';
+import { CardModule } from '@openng/optimus-ui/card';
+import { ChartModule } from '@openng/optimus-ui/chart';
+import { MessageModule } from '@openng/optimus-ui/message';
+import { SelectButtonModule } from '@openng/optimus-ui/selectbutton';
+import { SkeletonModule } from '@openng/optimus-ui/skeleton';
+import { TableModule } from '@openng/optimus-ui/table';
+import { TagModule } from '@openng/optimus-ui/tag';
 import { AuthStateService } from '../../services/auth-state.service';
-import { SalesSummaryDocument } from '../../../graphql/generated/graphql';
-import type { SalesSummaryQuery } from '../../../graphql/generated/graphql';
-import { formatMoney, parseDecimalToCents } from '../../utils/money';
+import {
+  Dashboard,
+  FinancialReport,
+  InventoryReport,
+  ReportsService,
+  SalesReport,
+  SalesSummary,
+} from '../../services/reports.service';
+import { formatMoney } from '../../utils/money';
 
-Chart.register(
-  ArcElement,
-  BarController,
-  BarElement,
-  CategoryScale,
-  DoughnutController,
-  Legend,
-  LinearScale,
-  Tooltip,
-);
-
-/** Backend error surface for loading the sales summary. */
-const REPORTS_ERRORS = {
-  codes: {
-    FORBIDDEN: "You need the report.sales.read permission to view sales reports.",
-  },
-  auth: 'Your session ended. Sign in again to view sales reports.',
-  unknown: 'We could not load the sales report. Please try again.',
-  offline: 'We could not load the sales report. Check your connection and try again.',
-} as const;
-
-interface SnapshotView {
-  netSales: string;
-  grossSales: string;
-  orderCount: number;
-  averageOrderValue: string;
-  refundCount: number;
-  refundTotal: string;
-  empty: boolean;
-}
-
-function toSnapshotView(
-  snapshot: NonNullable<SalesSummaryQuery['salesSummary']>['today'] | null,
-  currency: string,
-): SnapshotView {
-  if (!snapshot) {
-    return {
-      netSales: '',
-      grossSales: '',
-      orderCount: 0,
-      averageOrderValue: '',
-      refundCount: 0,
-      refundTotal: '',
-      empty: true,
-    };
-  }
-  const empty =
-    (parseDecimalToCents(snapshot.netSales) ?? 0) === 0 &&
-    (parseDecimalToCents(snapshot.grossSales) ?? 0) === 0 &&
-    snapshot.orderCount === 0 &&
-    (parseDecimalToCents(snapshot.averageOrderValue) ?? 0) === 0 &&
-    snapshot.refundCount === 0 &&
-    (parseDecimalToCents(snapshot.refundTotal) ?? 0) === 0;
-  return {
-    netSales: moneyLabel(snapshot.netSales, currency),
-    grossSales: moneyLabel(snapshot.grossSales, currency),
-    orderCount: snapshot.orderCount,
-    averageOrderValue: moneyLabel(snapshot.averageOrderValue, currency),
-    refundCount: snapshot.refundCount,
-    refundTotal: moneyLabel(snapshot.refundTotal, currency),
-    empty,
-  };
-}
-
-/** Renders a backend Decimal money string with `$` for USD, else the ISO code prefix. */
-function moneyLabel(value: string, currency: string): string {
-  const formatted = formatMoney(value);
-  return currency === 'USD' ? formatted : `${currency} ${formatted.replace(/^\$/, '')}`;
-}
-
-// chartValue converts a Decimal money string (cents) to a number for Chart.js.
-// Visualization-only: Chart.js requires numbers, so this float division is not
-// used for any money calculation or display. Do not use for arithmetic.
-function chartValue(value: string): number {
-  return (parseDecimalToCents(value) ?? 0) / 100;
-}
+type Section = 'sales' | 'inventory' | 'financial';
+type Range = 'today' | '7' | '30';
 
 /**
- * Staff sales reports dashboard.
- *
- * Loads `salesSummary` through `AuthService.query`, so the Phase 1
- * refresh-on-expiry orchestration applies. Permission gating is UI-only
- * (`report.sales.read`, with the authentication-only fallback when the token
- * carries no claims); the backend remains the permission boundary and surfaces
- * `FORBIDDEN`. Chart.js is imported only in this lazy chunk, keeping the
- * initial bundle untouched.
+ * Sales dashboard and period reports. Sections the caller cannot read are not
+ * offered; the backend enforces the access matrix regardless.
  */
 @Component({
   selector: 'app-reports',
-  imports: [BaseChartDirective],
+  imports: [
+    FormsModule,
+    ButtonModule,
+    CardModule,
+    ChartModule,
+    MessageModule,
+    SelectButtonModule,
+    SkeletonModule,
+    TableModule,
+    TagModule,
+  ],
   templateUrl: './reports.component.html',
-  styleUrl: './reports.component.css',
 })
-export class ReportsComponent {
-  private readonly auth = inject(AuthService);
+export class ReportsComponent implements OnInit {
+  private readonly reports = inject(ReportsService);
   private readonly authState = inject(AuthStateService);
-  private readonly router = inject(Router);
 
-  /** Shown when claims are absent or `report.sales.read` is present. */
-  protected readonly canViewReports = computed(() =>
-    this.authState.hasPermission('report.sales.read'),
-  );
+  protected readonly formatMoney = formatMoney;
 
-  protected readonly currency = computed(() => this.summary()?.currency ?? 'USD');
-  protected readonly timezone = computed(() => this.summary()?.timezone);
+  protected readonly dashboard = signal<Dashboard | null>(null);
+  protected readonly summary = signal<SalesSummary | null>(null);
+  protected readonly salesReport = signal<SalesReport | null>(null);
+  protected readonly inventoryReport = signal<InventoryReport | null>(null);
+  protected readonly financialReport = signal<FinancialReport | null>(null);
 
-  protected readonly loading = signal(false);
+  protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
-  protected readonly summary = signal<SalesSummaryQuery['salesSummary'] | null>(null);
 
-  protected readonly today = computed(() => toSnapshotView(this.summary()?.today ?? null, this.currency()));
-  protected readonly yesterday = computed(() => toSnapshotView(this.summary()?.yesterday ?? null, this.currency()));
+  protected readonly section = signal<Section>('sales');
+  protected readonly range = signal<Range>('today');
 
-  protected readonly trendPoints = computed(() => this.summary()?.trend ?? []);
-  protected readonly topItems = computed(() => this.summary()?.topItems ?? []);
-  protected readonly hourPoints = computed(() => this.summary()?.hours ?? []);
-  protected readonly splitPoints = computed(() => this.summary()?.split ?? []);
-  protected readonly refundSummary = computed(() => this.summary()?.refunds ?? { count: 0, total: '0.00' });
-  protected readonly recentRefunds = computed(() => this.summary()?.refunds?.recent ?? []);
+  protected readonly rangeOptions = [
+    { label: 'Today', value: 'today' },
+    { label: '7 days', value: '7' },
+    { label: '30 days', value: '30' },
+  ];
 
-  /** Exposed to the template for per-currency money display. */
-  protected readonly amountLabel = moneyLabel;
-
-  /** Whether the current error is a transport failure (retryable by the user). */
-  protected readonly isOfflineError = computed(() => this.error() === REPORTS_ERRORS.offline);
-
-  public readonly trendChart = computed(() => ({
-    labels: this.trendPoints().map((point) => point.day),
-    datasets: [{ label: 'Net sales', data: this.trendPoints().map((point) => chartValue(point.netSales)) }],
-  }));
-
-  public readonly hoursChart = computed(() => ({
-    labels: this.hourPoints().map((point) => `${String(point.hour).padStart(2, '0')}:00`),
-    datasets: [{ label: 'Orders', data: this.hourPoints().map((point) => point.orderCount) }],
-  }));
-
-  public readonly splitChart = computed(() => ({
-    labels: this.splitPoints().map((point) => point.method),
-    datasets: [{ label: 'Amount', data: this.splitPoints().map((point) => chartValue(point.amount)) }],
-  }));
-
-  ngOnInit(): void {
-    if (this.canViewReports()) {
-      void this.load();
+  protected readonly sectionOptions = computed(() => {
+    const options = [{ label: 'Sales', value: 'sales' }];
+    if (this.authState.hasPermission('report.inventory.read')) {
+      options.push({ label: 'Inventory', value: 'inventory' });
     }
+    if (this.authState.hasPermission('report.financial.read')) {
+      options.push({ label: 'Financial', value: 'financial' });
+    }
+    return options;
+  });
+
+  protected readonly trendChart = computed(() => {
+    const trend = this.summary()?.trend ?? [];
+    return {
+      labels: trend.map((point) => point.day),
+      datasets: [
+        {
+          label: 'Net sales',
+          data: trend.map((point) => Number(point.netSales)),
+          borderColor: '#c98a2b',
+          backgroundColor: 'rgba(201, 138, 43, 0.18)',
+          fill: true,
+          tension: 0.35,
+        },
+      ],
+    };
+  });
+
+  protected readonly splitChart = computed(() => {
+    const split = this.summary()?.split ?? [];
+    return {
+      labels: split.map((point) => point.method),
+      datasets: [
+        {
+          data: split.map((point) => Number(point.amount)),
+          backgroundColor: ['#c98a2b', '#4b3b2a', '#8a6d4b'],
+        },
+      ],
+    };
+  });
+
+  protected readonly hoursChart = computed(() => {
+    const hours = this.summary()?.hours ?? [];
+    return {
+      labels: hours.map((point) => `${point.hour}:00`),
+      datasets: [
+        {
+          label: 'Orders',
+          data: hours.map((point) => point.orderCount),
+          backgroundColor: '#c98a2b',
+        },
+      ],
+    };
+  });
+
+  async ngOnInit(): Promise<void> {
+    await this.load();
   }
 
-  /** (Re)loads the sales summary; surfaces backend errors as plain-language messages. */
   protected async load(): Promise<void> {
-    if (this.loading()) {
-      return;
-    }
     this.loading.set(true);
     this.error.set(null);
     try {
-      const response = await this.auth.query<SalesSummaryQuery>({ query: SalesSummaryDocument });
-      const code = response.errors?.[0] && graphQLErrorCode(response.errors[0]);
-      if (code === 'FORBIDDEN') {
-        this.error.set(REPORTS_ERRORS.codes.FORBIDDEN);
-        return;
+      this.dashboard.set(await this.reports.dashboard());
+      if (this.authState.hasPermission('report.sales.read')) {
+        this.summary.set(await this.reports.salesSummary());
       }
-      if (code === 'UNAUTHENTICATED' || code === 'TOKEN_EXPIRED') {
-        await this.router.navigate(['/login']);
-        return;
-      }
-      const data = response.data?.salesSummary ?? null;
-      if (!data) {
-        this.error.set(REPORTS_ERRORS.unknown);
-        return;
-      }
-      this.summary.set(data);
+      await this.loadSection();
     } catch {
-      // Transport failure: no backend code, so a connection problem.
-      this.error.set(REPORTS_ERRORS.offline);
+      this.error.set('Unable to load the reports.');
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  protected async changeSection(section: Section): Promise<void> {
+    this.section.set(section);
+    await this.loadSection();
+  }
+
+  protected async changeRange(range: Range): Promise<void> {
+    this.range.set(range);
+    await this.loadSection();
+  }
+
+  private async loadSection(): Promise<void> {
+    const [start, end] = this.period();
+    try {
+      switch (this.section()) {
+        case 'sales':
+          this.salesReport.set(await this.reports.salesReport(start, end));
+          break;
+        case 'inventory':
+          this.inventoryReport.set(await this.reports.inventoryReport(start, end));
+          break;
+        case 'financial':
+          this.financialReport.set(await this.reports.financialReport(start, end));
+          break;
+      }
+    } catch {
+      this.error.set('Unable to load this report.');
+    }
+  }
+
+  /** The selected range as [start, end) ISO instants. */
+  protected period(): [string, string] {
+    const end = new Date();
+    const start = new Date(end);
+    switch (this.range()) {
+      case '7':
+        start.setDate(start.getDate() - 6);
+        break;
+      case '30':
+        start.setDate(start.getDate() - 29);
+        break;
+      default:
+        start.setHours(0, 0, 0, 0);
+    }
+    start.setHours(0, 0, 0, 0);
+    return [start.toISOString(), end.toISOString()];
+  }
+
+  protected async exportSales(): Promise<void> {
+    const [start, end] = this.period();
+    try {
+      const csv = await this.reports.exportSalesReport(start, end);
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `sales-report-${start.slice(0, 10)}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      this.error.set('Unable to export the report.');
     }
   }
 }

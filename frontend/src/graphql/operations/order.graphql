@@ -8,6 +8,8 @@ fragment OrderDetail on Order {
   notes
   subtotal
   discountAmount
+  promotionCode
+  promotionDiscount
   taxAmount
   total
   currency
@@ -39,10 +41,29 @@ fragment OrderDetail on Order {
     createdAt
     settledAt
   }
+  statusHistory {
+    id
+    fromStatus
+    toStatus
+    reason
+    createdAt
+  }
 }
 
 query Order($id: ID!) {
   order(id: $id) {
+    ...OrderDetail
+  }
+}
+
+query Orders($status: OrderStatus, $pageSize: Int, $pageOffset: Int) {
+  orders(status: $status, pageSize: $pageSize, pageOffset: $pageOffset) {
+    ...OrderDetail
+  }
+}
+
+query MyOrders($pageSize: Int, $pageOffset: Int) {
+  myOrders(pageSize: $pageSize, pageOffset: $pageOffset) {
     ...OrderDetail
   }
 }
@@ -65,28 +86,20 @@ mutation AdvanceOrderStatus($orderId: ID!, $status: OrderStatus!) {
   }
 }
 
-mutation RecordPayment($input: RecordPaymentInput!) {
-  recordPayment(input: $input) {
-    id
-    kind
-    status
-    method
-    amount
-    externalReference
-    createdAt
-    settledAt
+mutation CompleteOrder($orderId: ID!, $forceReason: String) {
+  completeOrder(orderId: $orderId, forceReason: $forceReason) {
+    ...OrderDetail
   }
 }
 
-mutation IssueRefund($input: IssueRefundInput!) {
-  issueRefund(input: $input) {
-    id
-    kind
-    status
-    method
-    amount
-    externalReference
-    createdAt
-    settledAt
+mutation ApplyOrderPromotion($orderId: ID!, $code: String!) {
+  applyOrderPromotion(orderId: $orderId, code: $code) {
+    ...OrderDetail
+  }
+}
+
+mutation ApplyManualDiscount($orderId: ID!, $amount: Decimal!, $reason: String!) {
+  applyManualDiscount(orderId: $orderId, amount: $amount, reason: $reason) {
+    ...OrderDetail
   }
 }
