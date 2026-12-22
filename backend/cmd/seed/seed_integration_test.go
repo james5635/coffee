@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"testing"
 
+	"github.com/james5635/coffee/backend/repository"
+	"github.com/james5635/coffee/backend/service"
 	"github.com/james5635/coffee/backend/testutil"
 )
 
@@ -54,5 +56,28 @@ func TestSeedIsIdempotent(t *testing.T) {
 	}
 	if got := count(t, conn, `SELECT count(*) FROM users WHERE email IN ('admin@coffee.local', 'cashier@coffee.local', 'barista@coffee.local', 'customer@coffee.local')`); got != 4 {
 		t.Errorf("seeded users = %d, want 4", got)
+	}
+}
+
+// Covers BR-ACC-04: the public catalog only lists available products, so the
+// seeded demo products must be available for the menu to show anything.
+func TestSeededProductsAppearInPublicCatalog(t *testing.T) {
+	ctx := context.Background()
+	conn := testDB(t)
+
+	if err := Seed(ctx, conn, nil); err != nil {
+		t.Fatalf("Seed: %v", err)
+	}
+
+	store, err := repository.NewPostgres(conn)
+	if err != nil {
+		t.Fatalf("new repository: %v", err)
+	}
+	products, err := service.NewMenuService(store).Products(ctx, nil, false, 0, 0)
+	if err != nil {
+		t.Fatalf("public Products: %v", err)
+	}
+	if len(products) != 4 {
+		t.Fatalf("public catalog products = %d, want 4", len(products))
 	}
 }

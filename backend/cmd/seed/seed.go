@@ -177,7 +177,7 @@ func seedProducts(ctx context.Context, menuService service.MenuService, category
 		categoryID := categoryIDs[product.category]
 		created, err := menuService.CreateProduct(ctx, service.CreateProductInput{
 			CategoryID: &categoryID, Name: product.name, Description: product.description,
-			Price: product.price, SKU: product.sku,
+			Price: product.price, SKU: product.sku, IsAvailable: true,
 		})
 		if errors.Is(err, service.ErrConflict) {
 			existing, lookupErr := menuService.ProductBySku(ctx, product.sku)
@@ -185,6 +185,21 @@ func seedProducts(ctx context.Context, menuService service.MenuService, category
 				return nil, fmt.Errorf("product %q: %w", product.sku, lookupErr)
 			}
 			ids[product.sku] = existing.ID
+			// Older seeds created products as unavailable; make them visible
+			// in the public catalog on re-seed without overwriting other edits.
+			if !existing.IsAvailable {
+				var existingCategoryID *int64
+				if existing.CategoryID.Valid {
+					existingCategoryID = &existing.CategoryID.Int64
+				}
+				sku := existing.Sku.String
+				if _, updateErr := menuService.UpdateProduct(ctx, existing.ID, service.UpdateProductInput{
+					CategoryID: existingCategoryID, Name: existing.Name, Description: existing.Description,
+					Price: existing.Price, SKU: sku, IsAvailable: true,
+				}); updateErr != nil {
+					return nil, fmt.Errorf("make product %q available: %w", product.sku, updateErr)
+				}
+			}
 			continue
 		}
 		if err != nil {
