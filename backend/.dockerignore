@@ -1,0 +1,9 @@
+.git
+.env
+*.log
+coffee-api
+backend
+*.test
+*.out
+coverage.*
+tmp/

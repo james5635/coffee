@@ -1,0 +1,23 @@
+# Public entry for compose.deploy.yaml.
+# Set SERVER_NAME=coffee.example.com for automatic HTTPS; defaults to :80.
+# The Angular app calls same-origin /query and /products, so Caddy routes those
+# to the Go API and everything else to the Angular SSR server.
+{$SERVER_NAME} {
+	handle /query* {
+		reverse_proxy backend:8030 {
+			header_up Host {host}
+		}
+	}
+
+	handle /products* {
+		reverse_proxy backend:8030 {
+			header_up Host {host}
+		}
+	}
+
+	handle {
+		reverse_proxy frontend:4000 {
+			header_up Host {host}
+		}
+	}
+}
