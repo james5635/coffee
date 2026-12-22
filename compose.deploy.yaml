@@ -2,7 +2,8 @@
 #   docker compose -f compose.deploy.yaml up --build -d
 #
 # Required env: POSTGRES_PASSWORD, JWT_SECRET, AWS_ACCESS_KEY_ID,
-# AWS_SECRET_ACCESS_KEY. Set SERVER_NAME=coffee.example.com to enable automatic
+# AWS_SECRET_ACCESS_KEY. Set SEED_DEMO=true to seed demo data and product images.
+# Set SERVER_NAME=coffee.example.com to enable automatic
 # HTTPS (and GIN_MODE=release for Secure cookies; use GIN_MODE=debug for HTTP
 # testing only). config/s3.json carries dev-only SeaweedFS credentials —
 # replace it for a real deployment.
@@ -49,6 +50,27 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # Opt-in demo seeder: runs after migrations and only when SEED_DEMO=true.
+  # Inserts demo users (password123), catalog, images and report demo orders.
+  seed:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    command: ["sh", "-c", "if [ '${SEED_DEMO:-false}' = true ]; then exec seed; fi"]
+    environment:
+      DATABASE_URL: *database-url
+      S3_ENDPOINT: http://seaweedfs:8333
+      S3_BUCKET: ${S3_BUCKET:-my-bucket}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?set AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?set AWS_SECRET_ACCESS_KEY}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      seaweedfs:
+        condition: service_healthy
+    restart: "no"
+
   backend:
     build:
       context: ./backend
@@ -67,7 +89,7 @@ services:
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?set AWS_ACCESS_KEY_ID}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?set AWS_SECRET_ACCESS_KEY}
     depends_on:
-      migrate:
+      seed:
         condition: service_completed_successfully
       seaweedfs:
         condition: service_healthy
