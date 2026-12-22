@@ -1,5 +1,5 @@
 # Production deployment stack:
-#   docker compose -f compose.deploy.yaml up --build -d
+#   docker compose -f deploy/compose.yaml up --build -d
 #
 # Required env: POSTGRES_PASSWORD, JWT_SECRET, AWS_ACCESS_KEY_ID,
 # AWS_SECRET_ACCESS_KEY. Set SEED_DEMO=true to seed demo data and product images.
@@ -32,7 +32,7 @@ services:
     command: mini -dir=/data -s3.config=/etc/seaweedfs/s3.json
     volumes:
       - weed-data:/data
-      - ./config/s3.json:/etc/seaweedfs/s3.json:ro
+      - ../config/s3.json:/etc/seaweedfs/s3.json:ro
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS -o /dev/null -w '%{http_code}\\n' http://localhost:8333/ | grep -qE '200|403|404'"]
       interval: 5s
@@ -42,7 +42,7 @@ services:
 
   migrate:
     build:
-      context: ./backend
+      context: ../backend
       dockerfile: Dockerfile
     command: ["goose", "-dir", "/app/db/migrations", "postgres", *database-url, "up"]
     depends_on:
@@ -54,7 +54,7 @@ services:
   # Inserts demo users (password123), catalog, images and report demo orders.
   seed:
     build:
-      context: ./backend
+      context: ../backend
       dockerfile: Dockerfile
     command: ["sh", "-c", "if [ '${SEED_DEMO:-false}' = true ]; then exec seed; fi"]
     environment:
@@ -73,7 +73,7 @@ services:
 
   backend:
     build:
-      context: ./backend
+      context: ../backend
       dockerfile: Dockerfile
     environment:
       DATABASE_URL: *database-url
@@ -103,7 +103,7 @@ services:
 
   frontend:
     build:
-      context: ./frontend
+      context: ../frontend
       dockerfile: Dockerfile
     environment:
       # Angular 22 SSR rejects unknown Host headers (SSRF protection).
@@ -127,7 +127,7 @@ services:
     environment:
       SERVER_NAME: ${SERVER_NAME:-:80}
     volumes:
-      - ./config/Caddyfile.deploy:/etc/caddy/Caddyfile:ro
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:

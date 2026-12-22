@@ -59,7 +59,7 @@ task migrate        # apply Goose migrations
 task seed           # migrations + demo data + object storage assets
 task infra-up       # start Postgres + SeaweedFS
 task infra-down     # stop them (volumes kept)
-task deploy         # build and start the production stack (compose.deploy.yaml)
+task deploy         # build and start the production stack (deploy/compose.yaml)
 ```
 
 ## Structure
@@ -80,7 +80,7 @@ Resolvers translate GraphQL inputs/outputs, services enforce business rules and 
 
 ## Deployment
 
-`task deploy` builds the multi-stage images and starts `compose.deploy.yaml` (Postgres, SeaweedFS, one-shot Goose migrations, an opt-in demo seed, backend, Angular SSR frontend, and Caddy on `:80`/`:443`). It uses a separate `coffee-deploy` project so it never collides with the dev stack, and reads `.env` via `Taskfile.yml`; set real `POSTGRES_PASSWORD`, `JWT_SECRET`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` before deploying. Set `SEED_DEMO=true` to run the idempotent demo seeder (demo users with password `password123`, catalog, product images and orders) after migrations. Set `SERVER_NAME` to a domain for Caddy automatic HTTPS (Angular SSR's `NG_ALLOWED_HOSTS` follows it automatically), and keep `GIN_MODE=release` so the refresh cookie is `Secure` (plain HTTP testing needs `GIN_MODE=debug`). `compose.yaml` remains the local dev stack.
+`task deploy` builds the multi-stage images and starts `deploy/compose.yaml` (Postgres, SeaweedFS, one-shot Goose migrations, an opt-in demo seed, backend, Angular SSR frontend, and Caddy on `:80`/`:443`). It uses a separate `coffee-deploy` project so it never collides with the dev stack, and reads `.env` via `Taskfile.yml`; set real `POSTGRES_PASSWORD`, `JWT_SECRET`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` before deploying. Set `SEED_DEMO=true` to run the idempotent demo seeder (demo users with password `password123`, catalog, product images and orders) after migrations. Set `SERVER_NAME` to a domain for Caddy automatic HTTPS (Angular SSR's `NG_ALLOWED_HOSTS` follows it automatically), and keep `GIN_MODE=release` so the refresh cookie is `Secure` (plain HTTP testing needs `GIN_MODE=debug`). `compose.yaml` remains the local dev stack.
 
 ## Notes
 

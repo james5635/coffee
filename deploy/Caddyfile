@@ -1,4 +1,4 @@
-# Public entry for compose.deploy.yaml.
+# Public entry for deploy/compose.yaml.
 # Set SERVER_NAME=coffee.example.com for automatic HTTPS; defaults to :80.
 # The Angular app calls same-origin /query and /products, so Caddy routes those
 # to the Go API and everything else to the Angular SSR server.

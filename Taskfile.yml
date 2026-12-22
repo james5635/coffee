@@ -77,9 +77,9 @@ tasks:
       - docker compose stop postgres seaweedfs
 
   deploy:
-    desc: Build and start the production stack (compose.deploy.yaml) using .env
+    desc: Build and start the production stack (deploy/compose.yaml) using .env
     cmds:
-      - docker compose -f compose.deploy.yaml up --build --detach
+      - docker compose -f deploy/compose.yaml up --build --detach
 
   bootstrap:
     desc: Bootstrap a fresh clone (install backend/frontend dependencies and git hooks)
