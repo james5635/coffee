@@ -81,6 +81,12 @@ tasks:
     cmds:
       - docker compose -f deploy/compose.yaml up --build --detach
 
+  jenkins:
+    desc: Start the Jenkins + Docker-in-Docker stack (deploy/compose.jenkins.yaml)
+    dir: deploy
+    cmds:
+      - docker compose -f compose.jenkins.yaml up -d --build
+
   bootstrap:
     desc: Bootstrap a fresh clone (install backend/frontend dependencies and git hooks)
     cmds:
