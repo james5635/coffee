@@ -1,6 +1,6 @@
 # Runtime-only image. Jenkins runs `task build` before `task deploy`, producing
 # dist/frontend copied here; no Angular build happens in Docker.
-FROM node:22-alpine
+FROM node:26-alpine
 
 WORKDIR /app
 
