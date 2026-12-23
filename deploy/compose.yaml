@@ -1,5 +1,6 @@
-# Production deployment stack:
-#   docker compose -f deploy/compose.yaml up --build -d
+# Production deployment stack, driven by `task deploy` in Jenkinsfile.
+# Build artifacts first (`task install && task build`); the Dockerfiles only
+# package those prebuilt binaries and dist/frontend into runtime images.
 #
 # Required env: POSTGRES_PASSWORD, JWT_SECRET, AWS_ACCESS_KEY_ID,
 # AWS_SECRET_ACCESS_KEY. Set SEED_DEMO=true to seed demo data and product images.
@@ -44,7 +45,9 @@ services:
     build:
       context: ../backend
       dockerfile: Dockerfile
-    command: ["goose", "-dir", "/app/db/migrations", "postgres", *database-url, "up"]
+    command: ["migrate"]
+    environment:
+      DATABASE_URL: *database-url
     depends_on:
       postgres:
         condition: service_healthy

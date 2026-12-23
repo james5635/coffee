@@ -1,0 +1,6 @@
+# Toolchain for local development and the Jenkins deployment agent.
+# Versions match backend/go.mod, frontend/package.json and Taskfile.yml.
+[tools]
+go = "1.27.1"
+node = "22"
+task = "3.54.0"

@@ -8,8 +8,13 @@ tasks:
     cmds:
       - go run .
   build:
+    desc: Build static API, migrate and seed binaries for the runtime images
+    env:
+      CGO_ENABLED: '0'
     cmds:
       - go build -o coffee-api .
+      - go build -o migrate ./cmd/migrate
+      - go build -o seed ./cmd/seed
   install:
     desc: Download Go modules
     cmds:

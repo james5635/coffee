@@ -1,29 +1,15 @@
-# Multi-stage build: compile a static API binary, the Goose migration CLI and
-# the Go seeder, then run them on a minimal image. No ENTRYPOINT so compose.yaml
-# can override CMD with `go run .` for local development.
-FROM golang:1.27.1-alpine AS build
-
-WORKDIR /src
-
-COPY go.mod go.sum ./
-RUN go mod download
-
-COPY . .
-
-RUN CGO_ENABLED=0 go build -trimpath -o /out/koffchak . \
-    && CGO_ENABLED=0 go build -trimpath -o /out/seed ./cmd/seed \
-    && go install github.com/pressly/goose/v3/cmd/goose@v3.30.2
-
-FROM alpine:3 AS runtime
+# Runtime-only image. Jenkins runs `task build` before `task deploy`, producing
+# the binaries copied here; no Go toolchain or compilation happens in Docker.
+FROM alpine:3
 
 RUN apk add --no-cache ca-certificates tzdata \
     && addgroup -S koffchak \
     && adduser -S -G koffchak koffchak
 
-COPY --from=build /out/koffchak /usr/local/bin/koffchak
-COPY --from=build /out/seed /usr/local/bin/seed
-COPY --from=build /go/bin/goose /usr/local/bin/goose
-COPY --from=build /src/db/migrations /app/db/migrations
+COPY coffee-api /usr/local/bin/koffchak
+COPY migrate /usr/local/bin/migrate
+COPY seed /usr/local/bin/seed
+COPY db/migrations /app/db/migrations
 
 WORKDIR /app
 USER koffchak

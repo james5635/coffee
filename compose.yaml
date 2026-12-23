@@ -34,11 +34,8 @@ services:
       retries: 12
 
   backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    image: golang:1.27.1-alpine
     working_dir: /app
-    user: root
     command: go run .
     environment:
       # Container DSN; host tooling uses localhost via .env / task backend:dev.
@@ -72,11 +69,8 @@ services:
       start_period: 10s
 
   frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
+    image: node:22-alpine
     working_dir: /app
-    user: root
     command: npm start -- --host 0.0.0.0
     environment:
       # Angular dev proxy target inside the Compose network:

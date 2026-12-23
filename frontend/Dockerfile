@@ -1,23 +1,13 @@
-# Multi-stage build: produce the Angular SSR bundle, then serve it with Node.
-# CMD is overridden by compose.yaml's `npm start` for local development.
-FROM node:22-alpine AS build
-
-WORKDIR /app
-
-COPY package.json package-lock.json ./
-RUN npm ci
-
-COPY . .
-RUN npm run build
-
-FROM node:22-alpine AS runtime
+# Runtime-only image. Jenkins runs `task build` before `task deploy`, producing
+# dist/frontend copied here; no Angular build happens in Docker.
+FROM node:22-alpine
 
 WORKDIR /app
 
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
-COPY --from=build --chown=node:node /app/dist/frontend ./dist/frontend
+COPY dist/frontend ./dist/frontend
 
 ENV NODE_ENV=production \
     PORT=4000
