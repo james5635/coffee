@@ -20,7 +20,7 @@ import (
 )
 
 // postgresImage matches the local Compose image so no pull is needed.
-const postgresImage = "postgres:17-alpine"
+const postgresImage = "postgres:17-alpine@sha256:3540c0362c809df084ffac0ae69fe794515f9de92692f02178bcdce0ef0302ac"
 
 var (
 	once      sync.Once

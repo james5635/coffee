@@ -142,7 +142,7 @@ Every implementation ships with tests in the same change: features, bug fixes, r
   ```
 - **Business-rule registry:** every `BR-*` rule in `docs/business-rules.md` must be registered in `businessRuleTests` in `backend/main_test.go`. `TestEveryBusinessRuleHasATest` fails on an unmapped rule or a mapping to a nonexistent test (BR-GEN-05). Add the test first, then register it.
 - **Fixtures:** shared test fixtures live in `service/helpers_test.go`.
-- **Integration tests** that need PostgreSQL use Testcontainers (`backend/testutil`): the helper starts a `postgres:17-alpine` container, applies every Goose migration and returns the connection; tests skip when Docker is unavailable. No local database or `task migrate` is required.
+- **Integration tests** that need PostgreSQL use Testcontainers (`backend/testutil`): the helper starts a digest-pinned `postgres:17-alpine` container, applies every Goose migration and returns the connection; tests skip when Docker is unavailable. No local database or `task migrate` is required.
 
 ## Verification
 

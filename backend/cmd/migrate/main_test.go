@@ -23,7 +23,7 @@ func TestMigrateRequiresDatabaseURL(t *testing.T) {
 // a fresh database and remain idempotent on re-run.
 func TestMigrateAppliesAllMigrations(t *testing.T) {
 	ctx := context.Background()
-	pg, err := postgres.Run(ctx, "postgres:17-alpine",
+	pg, err := postgres.Run(ctx, "postgres:17-alpine@sha256:3540c0362c809df084ffac0ae69fe794515f9de92692f02178bcdce0ef0302ac",
 		postgres.WithDatabase("coffee"),
 		postgres.WithUsername("coffee"),
 		postgres.WithPassword("coffee"),
