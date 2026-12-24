@@ -29,7 +29,7 @@ frontend/src/app/
 └── utils/               # money, payments, jwt, product error helpers
 ```
 
-GraphQL documents live in `frontend/src/graphql/operations/*.graphql`; the generated layer is the single committed file `frontend/src/graphql/generated/graphql.ts` (produced by `npm run codegen` from `backend/graphql/schema/*.graphqls`).
+GraphQL documents live in `frontend/src/graphql/operations/*.graphql`; the generated layer is the single committed file `frontend/src/graphql/generated/graphql.ts` (produced by `pnpm run codegen` from `backend/graphql/schema/*.graphqls`).
 
 ## 3. Routes and access
 
@@ -446,11 +446,11 @@ Every list and form renders these explicitly (see §8):
 ## 9. Development
 
 ```sh
-task frontend:dev      # npm start: proxy config is generated from BACKEND_URL
-npm run codegen        # regenerate GraphQL types after a schema change
-npm run typecheck      # tsc --noEmit (task frontend:check)
+task frontend:dev      # pnpm start: proxy config is generated from BACKEND_URL
+pnpm run codegen        # regenerate GraphQL types after a schema change
+pnpm run typecheck      # tsc --noEmit (task frontend:check)
 task frontend:test     # codegen check + Vitest
-npm run build          # production build (SSR)
+pnpm run build          # production build (SSR)
 ```
 
 The dev server proxies `/query` and `/products` to `BACKEND_URL` (default `http://127.0.0.1:8030`). Product images are served by the backend from SeaweedFS.
@@ -459,5 +459,5 @@ The dev server proxies `/query` and `/products` to `BACKEND_URL` (default `http:
 
 - Every screen/service behavior has a spec (`*.spec.ts`) covering the happy path and at least one failure path.
 - Component specs render through Testing Library (`render`, `screen`, `fireEvent`, `waitFor`) and query by role, label or text; service doubles are provided through the render providers. No implementation-detail selectors.
-- `npm test` fails when generated GraphQL output is stale (`pretest` runs `codegen:check`).
+- `pnpm test` fails when generated GraphQL output is stale (`pretest` runs `codegen:check`).
 - `task verify` must pass before pushing.

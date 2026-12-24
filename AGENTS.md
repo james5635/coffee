@@ -13,7 +13,7 @@ Coffee shop management system. Go GraphQL API on PostgreSQL, Angular frontend.
 | Apply migrations | `task migrate` |
 | Seed demo data (idempotent) | `task seed` |
 | Install git hooks | `task hooks:install` |
-| Regenerate frontend GraphQL types | `npm run codegen` (in `frontend/`) |
+| Regenerate frontend GraphQL types | `pnpm run codegen` (in `frontend/`) |
 
 `Taskfile.yml` is canonical for every other dev, generation, migration, seed and build task. Read it before inventing a command.
 
@@ -81,7 +81,7 @@ GraphQL resolvers → service/ → repository/ → generated db/ queries
 
 - Follow the existing structure under `frontend/src/`; use the scripts in `frontend/package.json`.
 - Keep UI behavior consistent with `backend/graphql/schema/*.graphqls`.
-- GraphQL documents live in `frontend/src/graphql/operations/*.graphql`. `frontend/src/graphql/generated/` is committed output of `npm run codegen` (from the backend SDL). `npm test` fails when it is stale. Never hand-edit it.
+- GraphQL documents live in `frontend/src/graphql/operations/*.graphql`. `frontend/src/graphql/generated/` is committed output of `pnpm run codegen` (from the backend SDL). `pnpm test` fails when it is stale. Never hand-edit it.
 - Staff screens hide actions the user cannot perform, based on decoded access-token claims: `report.sales.read`, `payment.accept`, `payment.refund`, `order.read.preparation_queue`, `order.update_status`. When a claim is absent, fall back to authentication-only. The backend service layer remains the real permission boundary.
 
 ## Workflow

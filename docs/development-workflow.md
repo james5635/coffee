@@ -5,7 +5,7 @@ How to set up, change, test and ship code in this repository. Architecture is de
 ## 1. Prerequisites
 
 - Go matching [`backend/go.mod`](../backend/go.mod)
-- Node.js and npm (Angular CLI is a project dependency)
+- Node.js and pnpm (Angular CLI is a project dependency)
 - Docker with Compose (PostgreSQL + SeaweedFS)
 - [Task](https://taskfile.dev/) (`go-task`)
 - `goose` (migrations) and `sqlc` (query generation) for backend data changes
@@ -25,7 +25,7 @@ Demo accounts (all with password `password123`): `owner@coffee.local`, `manager@
 
 ## 3. Environment configuration
 
-Copy `.env.example` to `.env` and adjust values. The root `Taskfile.yml` loads `.env` (`dotenv`), and `npm start` reads it via `--env-file-if-exists`.
+Copy `.env.example` to `.env` and adjust values. The root `Taskfile.yml` loads `.env` (`dotenv`), and `pnpm start` reads it via `--env-file-if-exists`.
 
 - Backend listen address: `--host`/`--port` flags > `BACKEND_HOST`/`BACKEND_PORT` > `127.0.0.1:8030`.
 - `BACKEND_URL` is the target of the frontend dev proxy (`/query` and `/products`).
@@ -107,7 +107,7 @@ cd backend && go run github.com/99designs/gqlgen generate
 Implement the resolver in `graphql/resolver/*.resolvers.go` (helpers go in `*_mapping.go`, because gqlgen rewrites the resolver files), then regenerate the frontend:
 
 ```sh
-cd frontend && npm run codegen   # commit src/graphql/generated/
+cd frontend && pnpm run codegen   # commit src/graphql/generated/
 ```
 
 ### Add a service operation
@@ -125,7 +125,7 @@ Seeding goes through the service layer (`backend/cmd/seed/seed.go`). Extend the 
 ### Frontend change
 
 1. Add/update the operation in `frontend/src/graphql/operations/`.
-2. `npm run codegen`.
+2. `pnpm run codegen`.
 3. Implement the component/service change and its `*.spec.ts` test.
 
 ## 10. Generated files (never edit by hand)
@@ -134,7 +134,7 @@ Seeding goes through the service layer (`backend/cmd/seed/seed.go`). Extend the 
 | --- | --- |
 | `task generate` (sqlc) | `backend/db/models.go`, `backend/db/*.sql.go` |
 | `gqlgen generate` | `backend/graphql/generated/generated.go`, `backend/graphql/model/models_gen.go`, `backend/graphql/resolver/*.resolvers.go` |
-| `npm run codegen` | `frontend/src/graphql/generated/*.ts` |
+| `pnpm run codegen` | `frontend/src/graphql/generated/*.ts` |
 
 ## 11. Commits
 
@@ -154,8 +154,8 @@ Seeding goes through the service layer (`backend/cmd/seed/seed.go`). Extend the 
 | Symptom | Fix |
 | --- | --- |
 | `connect to database: connection refused` | `task infra-up` (Postgres container must publish 5432) |
-| Frontend requests hit the wrong backend | Set `BACKEND_URL` in `.env`, then restart `npm start` (the proxy config is generated on start) |
+| Frontend requests hit the wrong backend | Set `BACKEND_URL` in `.env`, then restart `pnpm start` (the proxy config is generated on start) |
 | `undefined: ...` after adding resolver helpers | Helpers must live in `*_mapping.go`, not in generated `*.resolvers.go` |
 | Port already in use | `--port` flag or `BACKEND_PORT` |
-| Stale GraphQL types in the frontend | `npm run codegen` |
-| Codegen check fails in `npm test` | Regenerate and commit the frontend generated files |
+| Stale GraphQL types in the frontend | `pnpm run codegen` |
+| Codegen check fails in `pnpm test` | Regenerate and commit the frontend generated files |

@@ -4,20 +4,20 @@ tasks:
   dev:
     desc: Start the Angular development server
     cmds:
-      - npm start
+      - pnpm start
   build:
     desc: Build the Angular application for production
     cmds:
-      - npm run build
+      - pnpm run build
   install:
     desc: Install frontend dependencies
     cmds:
-      - npm install
+      - pnpm install --frozen-lockfile
   test:
     desc: Run the frontend test suite
     cmds:
-      - npm test
+      - pnpm test
   check:
     desc: Run the frontend type checker
     cmds:
-      - npm run typecheck
+      - pnpm run typecheck

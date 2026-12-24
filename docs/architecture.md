@@ -130,7 +130,7 @@ frontend/src/app/
 └── utils/      # money, payments, jwt, product errors
 ```
 
-- GraphQL documents live in `src/graphql/operations/*.graphql`; `src/graphql/generated/` is committed output of `npm run codegen` (schema read from `backend/graphql/schema/*.graphqls`).
+- GraphQL documents live in `src/graphql/operations/*.graphql`; `src/graphql/generated/` is committed output of `pnpm run codegen` (schema read from `backend/graphql/schema/*.graphqls`).
 - The access token is kept in memory; the refresh token is an HttpOnly cookie.
 - Staff screens hide actions the user lacks permission for, but the backend remains the boundary.
 - SSR is enabled (`src/server.ts`, `src/main.server.ts`).
@@ -145,7 +145,7 @@ frontend/src/app/
 | IDs | GraphQL `ID` strings; internal int64 sequence |
 | Enums | `TEXT` with `CHECK` constraints in PostgreSQL; string constants in Go |
 
-Configuration is environment-first (`backend/config.go`, `storage.ConfigFromEnv`), documented in `.env.example`. The frontend dev proxy reads `BACKEND_URL` when `npm start` runs.
+Configuration is environment-first (`backend/config.go`, `storage.ConfigFromEnv`), documented in `.env.example`. The frontend dev proxy reads `BACKEND_URL` when `pnpm start` runs.
 
 ## 6. Code generation pipeline
 

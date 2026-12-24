@@ -4,8 +4,10 @@ FROM node:26-alpine
 
 WORKDIR /app
 
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+RUN npm install -g pnpm@12.23.0
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm install --prod --frozen-lockfile && pnpm store prune
 
 COPY dist/frontend ./dist/frontend
 

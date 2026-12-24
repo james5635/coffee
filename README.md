@@ -11,7 +11,7 @@ Coffee shop management system: Go GraphQL API, PostgreSQL storage, and an Angula
 
 ## Quick start
 
-Requires Docker Compose, [Task](https://taskfile.dev/), Go matching [`backend/go.mod`](backend/go.mod), and Node.js/npm.
+Requires Docker Compose, [Task](https://taskfile.dev/), Go matching [`backend/go.mod`](backend/go.mod), and Node.js/pnpm.
 
 ```sh
 task bootstrap   # install backend/frontend deps + git hooks
@@ -80,7 +80,7 @@ Resolvers translate GraphQL inputs/outputs, services enforce business rules and 
 
 ## Deployment
 
-`Jenkinsfile` drives deployment: install tools with `mise install` (versions in [`mise.toml`](mise.toml)), then `task install`, `task check`, `task test`, `task build`, `task deploy`. `task build` produces static Go binaries (`backend/coffee-api`, `backend/migrate`, `backend/seed`) and the Angular SSR bundle (`frontend/dist/frontend`); [`backend/Dockerfile`](backend/Dockerfile) and [`frontend/Dockerfile`](frontend/Dockerfile) are runtime-only and package those prebuilt artifacts (plus production npm dependencies) without compiling in Docker.
+`Jenkinsfile` drives deployment: install tools with `mise install` (versions in [`mise.toml`](mise.toml)), then `task install`, `task check`, `task test`, `task build`, `task deploy`. `task build` produces static Go binaries (`backend/coffee-api`, `backend/migrate`, `backend/seed`) and the Angular SSR bundle (`frontend/dist/frontend`); [`backend/Dockerfile`](backend/Dockerfile) and [`frontend/Dockerfile`](frontend/Dockerfile) are runtime-only and package those prebuilt artifacts (plus production pnpm dependencies) without compiling in Docker.
 
 `task deploy` builds those runtime images and starts [`deploy/compose.yaml`](deploy/compose.yaml) (Postgres, SeaweedFS, one-shot migrations, an opt-in demo seed, backend, Angular SSR frontend, and Caddy on `:80`/`:443`); that file is used only by the deployment pipeline. It uses a separate `coffee-deploy` project so it never collides with the dev stack, and reads `.env` via `Taskfile.yml`; set real `POSTGRES_PASSWORD`, `JWT_SECRET`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` on the Jenkins agent before deploying. Set `SEED_DEMO=true` to run the idempotent demo seeder (demo users with password `password123`, catalog, product images and orders) after migrations. Set `SERVER_NAME` to a domain for Caddy automatic HTTPS (Angular SSR's `NG_ALLOWED_HOSTS` follows it automatically), and keep `GIN_MODE=release` so the refresh cookie is `Secure` (plain HTTP testing needs `GIN_MODE=debug`). `compose.yaml` remains the local dev stack and uses the upstream Go/Node images directly.
 

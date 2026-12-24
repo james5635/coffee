@@ -7,7 +7,7 @@
     "prestart": "node --env-file-if-exists=../.env scripts/proxy-config.mjs",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "pretest": "npm run codegen:check",
+    "pretest": "pnpm run codegen:check",
     "test": "ng test --watch=false",
     "typecheck": "tsc --noEmit",
     "codegen": "graphql-codegen --config codegen.ts",
@@ -17,7 +17,6 @@
     "test:watch": "ng test"
   },
   "private": true,
-  "packageManager": "npm@11.19.0",
   "dependencies": {
     "@angular/common": "^22.3.0",
     "@angular/compiler": "^22.3.0",
@@ -49,6 +48,7 @@
     "@graphql-codegen/typescript": "^6.1.2",
     "@graphql-codegen/typescript-apollo-angular": "^5.0.1",
     "@graphql-codegen/typescript-operations": "^6.2.0",
+    "@graphql-typed-document-node/core": "^3.3.0",
     "@tailwindcss/postcss": "^4.1.12",
     "@testing-library/angular": "^19.7.0",
     "@testing-library/dom": "^10.4.2",
