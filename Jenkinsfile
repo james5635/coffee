@@ -46,9 +46,24 @@ mise install
             }
         }
 
-        stage('Deploy') {
+        stage('Deploy API') {
             steps {
-                runWithMise 'task deploy'
+                runWithMise 'task deploy:api'
+            }
+        }
+
+        stage('Migrate') {
+            steps {
+                runWithMise 'task deploy:migrate'
+            }
+        }
+
+        stage('Seed') {
+            when {
+                expression { env.SEED_DEMO == 'true' }
+            }
+            steps {
+                runWithMise 'task deploy:seed'
             }
         }
     }

@@ -1,6 +1,7 @@
 # Toolchain for local development and the Jenkins deployment agent.
 # Versions match backend/go.mod, frontend/package.json and Taskfile.yml.
 [tools]
+"aqua:pressly/goose" = "3.30.2"
 go = "1.27.1"
 node = "26.15.0"
 pnpm = "12.23.0"

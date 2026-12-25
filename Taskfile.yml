@@ -12,6 +12,9 @@ includes:
   jenkins:
     taskfile: ./jenkins/Taskfile.yaml
     dir: ./jenkins
+  deploy:
+    taskfile: ./deploy/Taskfile.yaml
+    dir: ./deploy
 
 
 tasks:
@@ -78,11 +81,6 @@ tasks:
     desc: Stop infrastructure (postgres and seaweedfs containers, keeps volumes and images)
     cmds:
       - docker compose stop postgres seaweedfs
-
-  deploy:
-    desc: Build and start the production stack (deploy/compose.yaml) using .env
-    cmds:
-      - docker compose -f deploy/compose.yaml up --build --detach
 
   bootstrap:
     desc: Bootstrap a fresh clone (install backend/frontend dependencies and git hooks)

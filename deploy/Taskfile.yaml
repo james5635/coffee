@@ -1,0 +1,27 @@
+version: '3'
+
+tasks:
+  api:
+    desc: Build and start the production stack (deploy/compose.yaml) using .env
+    cmds:
+      - docker compose -f compose.yaml up --build --detach
+
+  migrate:
+    desc: Apply Goose migrations to the deployed PostgreSQL database
+    dir: ../backend
+    cmds:
+      - goose -dir db/migrations postgres "postgres://${POSTGRES_USER:-coffee}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@localhost:5432/${POSTGRES_DB:-coffee}?sslmode=disable" up
+
+  seed:
+    desc: Seed demo data and product images into the deployed stack
+    deps: [migrate]
+    dir: ../backend
+    cmds:
+      - |
+        DATABASE_URL="postgres://${POSTGRES_USER:-coffee}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@localhost:5432/${POSTGRES_DB:-coffee}?sslmode=disable" \
+        S3_ENDPOINT="${S3_ENDPOINT:-http://localhost:8333}" \
+        S3_BUCKET="${S3_BUCKET:-my-bucket}" \
+        AWS_REGION="${AWS_REGION:-us-east-1}" \
+        AWS_ACCESS_KEY_ID="${AWS_ACCESS_KEY_ID:?set AWS_ACCESS_KEY_ID}" \
+        AWS_SECRET_ACCESS_KEY="${AWS_SECRET_ACCESS_KEY:?set AWS_SECRET_ACCESS_KEY}" \
+        go run ./cmd/seed

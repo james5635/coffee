@@ -59,7 +59,9 @@ task migrate        # apply Goose migrations
 task seed           # migrations + demo data + object storage assets
 task infra-up       # start Postgres + SeaweedFS
 task infra-down     # stop them (volumes kept)
-task deploy         # build and start the production stack (deploy/compose.yaml)
+task deploy:api     # build and start the production stack (deploy/compose.yaml)
+task deploy:migrate # apply Goose migrations to the deployed database
+task deploy:seed    # seed demo data and product images
 ```
 
 ## Structure
@@ -80,9 +82,9 @@ Resolvers translate GraphQL inputs/outputs, services enforce business rules and 
 
 ## Deployment
 
-`Jenkinsfile` drives deployment: install tools with `mise install` (versions in [`mise.toml`](mise.toml)), then `task install`, `task check`, `task test`, `task build`, `task deploy`. `task build` produces static Go binaries (`backend/coffee-api`, `backend/migrate`, `backend/seed`) and the Angular SSR bundle (`frontend/dist/frontend`); [`backend/Dockerfile`](backend/Dockerfile) and [`frontend/Dockerfile`](frontend/Dockerfile) are runtime-only and package those prebuilt artifacts (plus production pnpm dependencies) without compiling in Docker.
+`Jenkinsfile` drives deployment: install tools with `mise install` (versions in [`mise.toml`](mise.toml), including `goose`), then `task install`, `task check`, `task test`, `task build`, `task deploy:api`, `task deploy:migrate`, and optionally `task deploy:seed` (when `SEED_DEMO=true`). `task build` produces the static Go API binary (`backend/coffee-api`) and the Angular SSR bundle (`frontend/dist/frontend`); [`backend/Dockerfile`](backend/Dockerfile) and [`frontend/Dockerfile`](frontend/Dockerfile) are runtime-only and package those prebuilt artifacts (plus production pnpm dependencies) without compiling in Docker.
 
-`task deploy` builds those runtime images and starts [`deploy/compose.yaml`](deploy/compose.yaml) (Postgres, SeaweedFS, one-shot migrations, an opt-in demo seed, backend, Angular SSR frontend, and Caddy on `:80`/`:443`); that file is used only by the deployment pipeline. It uses a separate `coffee-deploy` project so it never collides with the dev stack, and reads `.env` via `Taskfile.yml`; set real `POSTGRES_PASSWORD`, `JWT_SECRET`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` on the Jenkins agent before deploying. Set `SEED_DEMO=true` to run the idempotent demo seeder (demo users with password `password123`, catalog, product images and orders) after migrations. Set `SERVER_NAME` to a domain for Caddy automatic HTTPS (Angular SSR's `NG_ALLOWED_HOSTS` follows it automatically), and keep `GIN_MODE=release` so the refresh cookie is `Secure` (plain HTTP testing needs `GIN_MODE=debug`). `compose.yaml` remains the local dev stack and uses the upstream Go/Node images directly.
+`task deploy:api` builds those runtime images and starts [`deploy/compose.yaml`](deploy/compose.yaml) (Postgres and SeaweedFS published on localhost for host-side tooling, backend, Angular SSR frontend, and Caddy on `:80`/`:443`). `task deploy:migrate` runs the mise-managed `goose` CLI against localhost Postgres, and `task deploy:seed` runs `go run ./cmd/seed` to insert demo users (password `password123`), catalog, product images and orders. The deploy stack uses a separate `coffee-deploy` project so it never collides with the dev stack, and reads `.env` via `Taskfile.yml`; set real `POSTGRES_PASSWORD`, `JWT_SECRET`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` on the Jenkins agent before deploying. Set `SERVER_NAME` to a domain for Caddy automatic HTTPS (Angular SSR's `NG_ALLOWED_HOSTS` follows it automatically), and keep `GIN_MODE=release` so the refresh cookie is `Secure` (plain HTTP testing needs `GIN_MODE=debug`). `compose.yaml` remains the local dev stack and uses the upstream Go/Node images directly.
 
 ## Notes
 
