@@ -273,29 +273,35 @@ func (s *authService) UpdatePassword(ctx context.Context, currentPassword, newPa
 func (s *authService) Login(ctx context.Context, email, password string) (TokenPair, error) {
 	account := strings.ToLower(strings.TrimSpace(email))
 	source := utils.SourceIPFromContext(ctx)
-	// Reject throttled attempts before the user lookup or password verification.
-	if s.limiter != nil && !s.limiter.Allowed(account, source) {
-		return TokenPair{}, ErrLoginThrottled
-	}
-	fail := func(err error) (TokenPair, error) {
-		if s.limiter != nil {
-			s.limiter.RecordFailure(account, source)
+	// Reserve the attempt atomically with the limit check, before the user
+	// lookup or password verification, so concurrent bursts cannot exceed the cap.
+	var reservedAt time.Time
+	if s.limiter != nil {
+		var ok bool
+		reservedAt, ok = s.limiter.Reserve(account, source)
+		if !ok {
+			return TokenPair{}, ErrLoginThrottled
 		}
-		return TokenPair{}, err
+	}
+	release := func() {
+		if s.limiter != nil {
+			s.limiter.Release(account, source, reservedAt)
+		}
 	}
 
 	user, err := s.repository.GetUserByEmail(ctx, account)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
-			return fail(ErrUnauthenticated)
+			return TokenPair{}, ErrUnauthenticated // reserved failure stands
 		}
+		release() // infrastructure failure does not consume quota
 		return TokenPair{}, fmt.Errorf("get user: %w", err)
 	}
 	if !user.IsActive {
-		return fail(ErrUnauthenticated)
+		return TokenPair{}, ErrUnauthenticated // reserved failure stands
 	}
 	if err := utils.VerifyPassword(user.PasswordHash, password); err != nil {
-		return fail(ErrUnauthenticated)
+		return TokenPair{}, ErrUnauthenticated // reserved failure stands
 	}
 	// Upgrade legacy hashes (e.g. bcrypt) to memory-hard Argon2id on login.
 	if utils.NeedsRehash(user.PasswordHash) {
@@ -308,7 +314,7 @@ func (s *authService) Login(ctx context.Context, email, password string) (TokenP
 		}
 	}
 	if s.limiter != nil {
-		s.limiter.RecordSuccess(account, source)
+		s.limiter.RecordSuccess(account, source, reservedAt)
 	}
 	return s.issueTokenPair(ctx, user)
 }

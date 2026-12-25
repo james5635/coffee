@@ -275,6 +275,32 @@ func TestSuccessfulLoginClearsThrottleForAccountSource(t *testing.T) {
 	}
 }
 
+func TestLoginReservesAttemptsBeforePasswordVerification(t *testing.T) {
+	svc := newAuthService(t, newFakeAuthRepository())
+	ctx := utils.WithSourceIP(context.Background(), "203.0.113.10")
+
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	counts := map[error]int{}
+	for i := 0; i < 12; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := svc.Login(ctx, "alice@example.com", "wrong-password")
+			mu.Lock()
+			counts[err]++
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	if counts[ErrUnauthenticated] != maxAccountSourceFailures {
+		t.Errorf("verified %d guesses, want %d", counts[ErrUnauthenticated], maxAccountSourceFailures)
+	}
+	if counts[ErrLoginThrottled] != 12-maxAccountSourceFailures {
+		t.Errorf("throttled %d guesses, want %d", counts[ErrLoginThrottled], 12-maxAccountSourceFailures)
+	}
+}
+
 func TestLoginRejectsUnknownUserAndWrongPassword(t *testing.T) {
 	repo := newFakeAuthRepository()
 	svc := newAuthService(t, repo)

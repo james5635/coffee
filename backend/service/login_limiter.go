@@ -12,19 +12,21 @@ import (
 var ErrLoginThrottled = errors.New("auth: too many login attempts")
 
 const (
-	loginThrottleWindow          = 15 * time.Minute
-	maxAccountSourceFailures     = 5
-	maxAccountFailures           = 15
-	maxSourceFailures            = 30
-	maxLoginLimiterEntries       = 10000
-	loginAccountSourceKeyPrefix  = "as\x00"
-	loginAccountKeyPrefix        = "a\x00"
-	loginSourceKeyPrefix         = "s\x00"
+	loginThrottleWindow         = 15 * time.Minute
+	maxAccountSourceFailures    = 5
+	maxAccountFailures          = 15
+	maxSourceFailures           = 30
+	maxLoginLimiterEntries      = 10000
+	loginAccountSourceKeyPrefix = "as\x00"
+	loginAccountKeyPrefix       = "a\x00"
+	loginSourceKeyPrefix        = "s\x00"
 )
 
 // loginLimiter throttles failed logins using a sliding window across three
 // buckets: (account, source IP), account (across sources) and source IP
-// (across accounts). It is safe for concurrent requests and bounded in size.
+// (across accounts). Each attempt is reserved atomically with the limit check
+// so concurrent bursts cannot exceed the cap before failures are recorded.
+// It is safe for concurrent requests and bounded in size.
 type loginLimiter struct {
 	mu         sync.Mutex
 	now        func() time.Time
@@ -42,44 +44,60 @@ func newLoginLimiter() *loginLimiter {
 	}
 }
 
-// Allowed reports whether a login attempt may proceed without exceeding any
-// bucket. Throttled attempts are not recorded, so lockouts expire on time.
-func (l *loginLimiter) Allowed(account, source string) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-
-	cutoff := l.now().Add(-l.window)
-	keys := loginFailureKeys(account, source)
-	limits := [3]int{maxAccountSourceFailures, maxAccountFailures, maxSourceFailures}
-	for i, key := range keys {
-		times := pruneLoginTimes(l.failures[key], cutoff)
-		l.failures[key] = times
-		if len(times) >= limits[i] {
-			return false
-		}
-	}
-	return true
-}
-
-// RecordFailure adds a failed attempt to all three buckets.
-func (l *loginLimiter) RecordFailure(account, source string) {
+// Reserve atomically checks every bucket and reserves one attempt in all three.
+// The returned timestamp identifies the reservation for a later Release or
+// RecordSuccess. A reserved attempt counts toward the limit even while its
+// credential verification is still in flight.
+func (l *loginLimiter) Reserve(account, source string) (time.Time, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
 	now := l.now()
 	cutoff := now.Add(-l.window)
-	for _, key := range loginFailureKeys(account, source) {
+	keys := loginFailureKeys(account, source)
+	limits := [3]int{maxAccountSourceFailures, maxAccountFailures, maxSourceFailures}
+	for i, key := range keys {
+		if len(pruneLoginTimes(l.failures[key], cutoff)) >= limits[i] {
+			l.pruneExpired(cutoff)
+			return time.Time{}, false
+		}
+	}
+	for _, key := range keys {
 		l.failures[key] = append(pruneLoginTimes(l.failures[key], cutoff), now)
 	}
 	l.pruneExpired(cutoff)
+	return now, true
 }
 
-// RecordSuccess clears the (account, source) bucket; wider buckets are kept so
-// successes cannot be used to wash out IP-wide or account-wide abuse.
-func (l *loginLimiter) RecordSuccess(account, source string) {
+// Release removes a reservation after an infrastructure failure, so temporary
+// errors do not consume the caller's quota. Prior failures are preserved.
+func (l *loginLimiter) Release(account, source string, at time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, key := range loginFailureKeys(account, source) {
+		l.setTimes(key, removeLoginTime(l.failures[key], at))
+	}
+	l.pruneExpired(l.now().Add(-l.window))
+}
+
+// RecordSuccess clears the (account, source) bucket and removes the successful
+// attempt's reservation from the wider account and source buckets.
+func (l *loginLimiter) RecordSuccess(account, source string, at time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	delete(l.failures, loginAccountSourceKey(account, source))
+	for _, key := range []string{loginAccountKey(account), loginSourceKey(source)} {
+		l.setTimes(key, removeLoginTime(l.failures[key], at))
+	}
+	l.pruneExpired(l.now().Add(-l.window))
+}
+
+func (l *loginLimiter) setTimes(key string, times []time.Time) {
+	if len(times) == 0 {
+		delete(l.failures, key)
+		return
+	}
+	l.failures[key] = times
 }
 
 func (l *loginLimiter) pruneExpired(cutoff time.Time) {
@@ -111,13 +129,21 @@ func (l *loginLimiter) pruneExpired(cutoff time.Time) {
 func loginFailureKeys(account, source string) [3]string {
 	return [3]string{
 		loginAccountSourceKey(account, source),
-		loginAccountKeyPrefix + account,
-		loginSourceKeyPrefix + source,
+		loginAccountKey(account),
+		loginSourceKey(source),
 	}
 }
 
 func loginAccountSourceKey(account, source string) string {
 	return loginAccountSourceKeyPrefix + account + "\x00" + source
+}
+
+func loginAccountKey(account string) string {
+	return loginAccountKeyPrefix + account
+}
+
+func loginSourceKey(source string) string {
+	return loginSourceKeyPrefix + source
 }
 
 func pruneLoginTimes(times []time.Time, cutoff time.Time) []time.Time {
@@ -129,4 +155,13 @@ func pruneLoginTimes(times []time.Time, cutoff time.Time) []time.Time {
 		}
 	}
 	return times[:keep]
+}
+
+func removeLoginTime(times []time.Time, at time.Time) []time.Time {
+	for i, t := range times {
+		if t.Equal(at) {
+			return append(times[:i], times[i+1:]...)
+		}
+	}
+	return times
 }
