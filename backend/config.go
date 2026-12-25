@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"strconv"
@@ -8,14 +9,43 @@ import (
 )
 
 const (
-	defaultHost = "127.0.0.1"
-	defaultPort = 8030
+	defaultHost        = "127.0.0.1"
+	defaultPort        = 8030
+	defaultJWTIssuer   = "coffee"
+	defaultJWTAudience = "coffee-api"
+	// devJWTSecret is used only when APP_ENV=development explicitly opts in.
+	devJWTSecret = "development-secret-do-not-use-in-production"
 )
 
 // serverConfig is the resolved HTTP listen address.
 type serverConfig struct {
 	Host string
 	Port int
+}
+
+// authConfig is the resolved JWT signing configuration for access tokens.
+type authConfig struct {
+	Secret   string
+	Issuer   string
+	Audience string
+}
+
+// resolveAuthConfig requires JWT_SECRET outside an explicit development mode
+// (APP_ENV=development) so a deployment never signs access tokens with a
+// publicly known fallback key. Issuer and audience have application defaults.
+func resolveAuthConfig(getenv func(string) string) (authConfig, error) {
+	secret := strings.TrimSpace(getenv("JWT_SECRET"))
+	if secret == "" {
+		if !strings.EqualFold(strings.TrimSpace(getenv("APP_ENV")), "development") {
+			return authConfig{}, errors.New("JWT_SECRET is required outside APP_ENV=development")
+		}
+		secret = devJWTSecret
+	}
+	return authConfig{
+		Secret:   secret,
+		Issuer:   firstNonEmpty(getenv("JWT_ISSUER"), defaultJWTIssuer),
+		Audience: firstNonEmpty(getenv("JWT_AUDIENCE"), defaultJWTAudience),
+	}, nil
 }
 
 // Addr returns the host:port address the HTTP server listens on.

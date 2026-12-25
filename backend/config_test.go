@@ -77,3 +77,46 @@ func TestResolveServerConfigInvalidPort(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveAuthConfigRequiresJWTSecretOutsideDevelopment(t *testing.T) {
+	for _, values := range []map[string]string{
+		nil,
+		{"JWT_SECRET": "   "},
+		{"APP_ENV": "production"},
+		{"APP_ENV": "  "},
+	} {
+		if _, err := resolveAuthConfig(env(values)); err == nil {
+			t.Errorf("env %v: expected an error when JWT_SECRET is unset outside development", values)
+		}
+	}
+}
+
+func TestResolveAuthConfigDevelopmentFallback(t *testing.T) {
+	got, err := resolveAuthConfig(env(map[string]string{"APP_ENV": "development"}))
+	if err != nil {
+		t.Fatalf("resolveAuthConfig: %v", err)
+	}
+	if got.Secret != devJWTSecret {
+		t.Fatalf("Secret = %q, want the development secret", got.Secret)
+	}
+	if got.Issuer != "coffee" || got.Audience != "coffee-api" {
+		t.Fatalf("defaults = %+v, want coffee / coffee-api", got)
+	}
+}
+
+func TestResolveAuthConfigExplicitSecretWins(t *testing.T) {
+	for _, values := range []map[string]string{
+		{"JWT_SECRET": "top-secret"},
+		{"JWT_SECRET": "top-secret", "APP_ENV": "development"},
+	} {
+		values["JWT_ISSUER"] = "my-issuer"
+		values["JWT_AUDIENCE"] = "my-audience"
+		got, err := resolveAuthConfig(env(values))
+		if err != nil {
+			t.Fatalf("resolveAuthConfig(%v): %v", values, err)
+		}
+		if got.Secret != "top-secret" || got.Issuer != "my-issuer" || got.Audience != "my-audience" {
+			t.Fatalf("resolved = %+v, want explicit values", got)
+		}
+	}
+}

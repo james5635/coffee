@@ -22,7 +22,7 @@ task dev         # backend :8030 + frontend :4200
 
 Open [http://localhost:4200](http://localhost:4200). The GraphQL endpoint is [http://127.0.0.1:8030/query](http://127.0.0.1:8030/query) with the playground at [http://127.0.0.1:8030](http://127.0.0.1:8030).
 
-Configuration: copy [`.env.example`](.env.example) to `.env`. The backend listen address resolves as `--host`/`--port` flags > `BACKEND_HOST`/`BACKEND_PORT` > `127.0.0.1:8030`. `DATABASE_URL` defaults to `postgres://coffee:coffee@localhost:5432/coffee?sslmode=disable`.
+Configuration: copy [`.env.example`](.env.example) to `.env`. The backend listen address resolves as `--host`/`--port` flags > `BACKEND_HOST`/`BACKEND_PORT` > `127.0.0.1:8030`. `DATABASE_URL` defaults to `postgres://coffee:coffee@localhost:5432/coffee?sslmode=disable`. `JWT_SECRET` is required unless `APP_ENV=development` explicitly enables the local fallback key (which `task backend:dev` sets).
 
 ## Demo accounts
 

@@ -9,7 +9,7 @@ Set these as Jenkins **Secret text** parameters. Examples are placeholders — g
 | Variable | Example | Used by | Description |
 | --- | --- | --- | --- |
 | `POSTGRES_PASSWORD` | `coffee` (dev) / `aB3$xK9!qL2#mN7p` | `deploy/compose.yaml`, `deploy:migrate`, `deploy:seed` | Password for `POSTGRES_USER` (default `coffee`); builds both the in-container DSN and the `docker:5432` DSN. |
-| `JWT_SECRET` | `development-secret-do-not-use-in-production` (dev) / `9f8e7d6c5b4a3210fedcba9876543210` | `deploy/compose.yaml` (backend) | Signing key for access/refresh JWTs; use a long random value. |
+| `JWT_SECRET` | `9f8e7d6c5b4a3210fedcba9876543210` | `deploy/compose.yaml` (backend) | Signing key for access JWTs; required — the backend refuses to start without it outside `APP_ENV=development`. |
 | `AWS_ACCESS_KEY_ID` | `admin` (dev, matches [`config/s3.json`](../config/s3.json)) | `deploy/compose.yaml`, `deploy:seed` | S3 credentials for SeaweedFS; must match `config/s3.json`. |
 | `AWS_SECRET_ACCESS_KEY` | `secret` (dev, matches `config/s3.json`) | `deploy/compose.yaml`, `deploy:seed` | Same as above. |
 

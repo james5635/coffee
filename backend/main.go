@@ -65,6 +65,10 @@ func runServer(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	authCfg, err := resolveAuthConfig(os.Getenv)
+	if err != nil {
+		return err
+	}
 
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	databaseURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
@@ -89,20 +93,7 @@ func runServer(cmd *cobra.Command) error {
 		return fmt.Errorf("initialize database repositories: %w", err)
 	}
 
-	// Auth service: JWT secret/issuer/audience from env with development defaults.
-	secret := strings.TrimSpace(os.Getenv("JWT_SECRET"))
-	if secret == "" {
-		secret = "development-secret-do-not-use-in-production"
-	}
-	issuer := strings.TrimSpace(os.Getenv("JWT_ISSUER"))
-	if issuer == "" {
-		issuer = "coffee"
-	}
-	audience := strings.TrimSpace(os.Getenv("JWT_AUDIENCE"))
-	if audience == "" {
-		audience = "coffee-api"
-	}
-	authService := service.NewAuthService(store, secret, issuer, audience)
+	authService := service.NewAuthService(store, authCfg.Secret, authCfg.Issuer, authCfg.Audience)
 	inventoryService := service.NewInventoryService(store)
 
 	resolvers := &resolver.Resolver{
