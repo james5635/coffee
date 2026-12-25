@@ -4,7 +4,6 @@ tasks:
   dev:
     desc: Start the Go API server
     env:
-      APP_ENV: development
       DATABASE_URL: '{{.DATABASE_URL | default `postgres://coffee:coffee@localhost:5432/coffee?sslmode=disable`}}'
     cmds:
       - go run .
