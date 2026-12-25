@@ -4,12 +4,14 @@ Deployment is driven by `Jenkinsfile` and `deploy/Taskfile.yaml`. The root `Task
 
 **Required**
 
-| Variable | Used by | Description |
-| --- | --- | --- |
-| `POSTGRES_PASSWORD` | `deploy/compose.yaml`, `deploy:migrate`, `deploy:seed` | Password for `POSTGRES_USER` (default `coffee`); builds both the in-container DSN and the `docker:5432` DSN. |
-| `JWT_SECRET` | `deploy/compose.yaml` (backend) | Signing key for access/refresh JWTs; replace the development default. |
-| `AWS_ACCESS_KEY_ID` | `deploy/compose.yaml`, `deploy:seed` | S3 credentials for SeaweedFS; must match [`config/s3.json`](../config/s3.json). |
-| `AWS_SECRET_ACCESS_KEY` | `deploy/compose.yaml`, `deploy:seed` | Same as above. |
+Set these as Jenkins **Secret text** parameters. Examples are placeholders — generate your own values and never commit real secrets.
+
+| Variable | Example | Used by | Description |
+| --- | --- | --- | --- |
+| `POSTGRES_PASSWORD` | `coffee` (dev) / `aB3$xK9!qL2#mN7p` | `deploy/compose.yaml`, `deploy:migrate`, `deploy:seed` | Password for `POSTGRES_USER` (default `coffee`); builds both the in-container DSN and the `docker:5432` DSN. |
+| `JWT_SECRET` | `development-secret-do-not-use-in-production` (dev) / `9f8e7d6c5b4a3210fedcba9876543210` | `deploy/compose.yaml` (backend) | Signing key for access/refresh JWTs; use a long random value. |
+| `AWS_ACCESS_KEY_ID` | `admin` (dev, matches [`config/s3.json`](../config/s3.json)) | `deploy/compose.yaml`, `deploy:seed` | S3 credentials for SeaweedFS; must match `config/s3.json`. |
+| `AWS_SECRET_ACCESS_KEY` | `secret` (dev, matches `config/s3.json`) | `deploy/compose.yaml`, `deploy:seed` | Same as above. |
 
 **Optional**
 
