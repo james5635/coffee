@@ -541,25 +541,12 @@ func (s *authService) SetUserRole(ctx context.Context, userID int64, role string
 	if err != nil {
 		return UserView{}, err
 	}
-	isCurrentlyAdmin := false
-	for _, current := range currentRoles {
-		if current.Name == "admin" {
-			isCurrentlyAdmin = true
-		}
-	}
-	if isCurrentlyAdmin && role != "admin" {
-		admins, err := s.repository.CountActiveAdmins(ctx)
-		if err != nil {
-			return UserView{}, fmt.Errorf("count active admins: %w", err)
-		}
-		if admins <= 1 {
-			return UserView{}, fmt.Errorf("%w: cannot demote the last active admin", ErrForbidden)
-		}
-	}
 	newRole, err := s.repository.GetRoleByName(ctx, role)
 	if err != nil {
 		return UserView{}, fmt.Errorf("resolve role %q: %w", role, err)
 	}
+	// The repository locks active admins and enforces the last-admin guard in
+	// the same transaction as the role replacement (BR-ACC-09).
 	if err := s.repository.ReplaceUserRoleWithAudit(ctx, userID, newRole.ID, db.CreateAuditLogParams{
 		ActorID:       auditActorID(principal.UserID),
 		Action:        "update_role",
@@ -567,7 +554,7 @@ func (s *authService) SetUserRole(ctx context.Context, userID int64, role string
 		BeforeSummary: roleNames(currentRoles),
 		AfterSummary:  role,
 	}); err != nil {
-		return UserView{}, fmt.Errorf("replace role: %w", err)
+		return UserView{}, fmt.Errorf("replace role: %w", serviceRepositoryError(err))
 	}
 	return userView(user.ID, user.Email, user.DisplayName, user.Phone, user.Position, user.HireDate, user.IsActive, role, user.CreatedAt), nil
 }
@@ -600,20 +587,8 @@ func (s *authService) SetUserActive(ctx context.Context, userID int64, isActive 
 			roleName = "admin"
 		}
 	}
-	if !isActive {
-		if roleName == "admin" && user.IsActive {
-			admins, err := s.repository.CountActiveAdmins(ctx)
-			if err != nil {
-				return UserView{}, fmt.Errorf("count active admins: %w", err)
-			}
-			if admins <= 1 {
-				return UserView{}, fmt.Errorf("%w: cannot deactivate the last active admin", ErrForbidden)
-			}
-		}
-		if err := s.repository.RevokeAllRefreshTokensForUser(ctx, userID); err != nil {
-			return UserView{}, fmt.Errorf("revoke sessions: %w", err)
-		}
-	}
+	// The repository locks active admins, enforces the last-admin guard,
+	// revokes refresh tokens and writes the audit entry in one transaction.
 	if err := s.repository.SetUserActiveWithAudit(ctx, userID, isActive, db.CreateAuditLogParams{
 		ActorID:       auditActorID(principal.UserID),
 		Action:        "set_active",

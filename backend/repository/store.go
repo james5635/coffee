@@ -122,6 +122,41 @@ func (tx *postgresReceivingTx) UpdateInventoryItem(ctx context.Context, params d
 	return tx.queries.UpdateInventoryItem(ctx, params)
 }
 
+// ErrLastActiveAdmin signals that a role or status change would remove the
+// final active administrator (BR-ACC-09).
+var ErrLastActiveAdmin = errors.New("cannot remove the last active admin")
+
+// guardLastActiveAdmin serializes operations that could remove an active admin
+// by locking all active admin rows before counting them. Under READ COMMITTED,
+// concurrent guard calls wait for the lock and then re-evaluate the count.
+func guardLastActiveAdmin(ctx context.Context, q *db.Queries, userID int64, wouldRemoveAdmin bool) error {
+	if !wouldRemoveAdmin {
+		return nil
+	}
+	activeAdmins, err := q.LockActiveAdmins(ctx)
+	if err != nil {
+		return fmt.Errorf("lock active admins: %w", err)
+	}
+	isActiveAdmin := false
+	for _, id := range activeAdmins {
+		if id == userID {
+			isActiveAdmin = true
+			break
+		}
+	}
+	if !isActiveAdmin {
+		return nil
+	}
+	count, err := q.CountActiveAdmins(ctx)
+	if err != nil {
+		return fmt.Errorf("count active admins: %w", err)
+	}
+	if count <= 1 {
+		return ErrLastActiveAdmin
+	}
+	return nil
+}
+
 func mapQueryError(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound

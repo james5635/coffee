@@ -35,6 +35,7 @@ func (f *statusEmployeeRepository) RevokeAllRefreshTokensForUser(context.Context
 
 func (f *statusEmployeeRepository) UpdateEmployeeProfile(_ context.Context, params db.UpdateEmployeeProfileParams) (db.UpdateEmployeeProfileRow, error) {
 	f.captured = params
+	f.revoked = !params.IsActive // repository revokes sessions in the same tx
 	return db.UpdateEmployeeProfileRow{
 		ID: params.ID, Email: f.employee.Email, DisplayName: params.DisplayName,
 		Phone: params.Phone, Position: params.Position, HireDate: params.HireDate,

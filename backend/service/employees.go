@@ -102,24 +102,17 @@ func (s *employeeService) UpdateEmployeeRole(ctx context.Context, id int64, role
 	if err != nil {
 		return EmployeeView{}, serviceRepositoryError(err)
 	}
-	if current.RoleName == "admin" && role != "admin" && current.IsActive {
-		admins, err := s.repository.CountActiveAdmins(ctx)
-		if err != nil {
-			return EmployeeView{}, fmt.Errorf("count active admins: %w", err)
-		}
-		if admins <= 1 {
-			return EmployeeView{}, fmt.Errorf("%w: cannot demote the last active admin", ErrForbidden)
-		}
-	}
 	newRole, err := s.repository.GetRoleByName(ctx, role)
 	if err != nil {
 		return EmployeeView{}, fmt.Errorf("resolve role %q: %w", role, err)
 	}
+	// The repository enforces the last-active-admin guard atomically with the
+	// role replacement (BR-ACC-09, BR-EMP-05).
 	if err := s.repository.ReplaceUserRoleWithAudit(ctx, id, newRole.ID, db.CreateAuditLogParams{
 		ActorID: auditActorID(principal.UserID), Action: "update_role", Entity: "employee",
 		BeforeSummary: current.RoleName, AfterSummary: role,
 	}); err != nil {
-		return EmployeeView{}, fmt.Errorf("replace role: %w", err)
+		return EmployeeView{}, fmt.Errorf("replace role: %w", serviceRepositoryError(err))
 	}
 	return employeeView(current.ID, current.Email, current.DisplayName, current.Phone, current.Position, current.HireDate, current.IsActive, role, current.CreatedAt), nil
 }
@@ -188,18 +181,8 @@ func (s *employeeService) UpdateEmployee(ctx context.Context, id int64, input Up
 	if input.IsActive != nil {
 		isActive = *input.IsActive
 	}
-	// Deactivating an employee revokes their sessions (BR-EMP-03); the last
-	// active admin cannot be deactivated (BR-EMP-06 / BR-ACC-09).
-	deactivating := !isActive && current.IsActive
-	if deactivating && current.RoleName == "admin" {
-		activeAdmins, err := s.repository.CountActiveAdmins(ctx)
-		if err != nil {
-			return EmployeeView{}, fmt.Errorf("count active admins: %w", err)
-		}
-		if activeAdmins <= 1 {
-			return EmployeeView{}, fmt.Errorf("%w: cannot deactivate the last active admin", ErrForbidden)
-		}
-	}
+	// The repository locks active admins, enforces the last-admin guard and
+	// persists is_active in one transaction (BR-EMP-03, BR-EMP-06, BR-ACC-09).
 	row, err := s.repository.UpdateEmployeeProfile(ctx, db.UpdateEmployeeProfileParams{
 		ID:          id,
 		DisplayName: displayName,
@@ -209,15 +192,7 @@ func (s *employeeService) UpdateEmployee(ctx context.Context, id int64, input Up
 		IsActive:    isActive,
 	})
 	if err != nil {
-		return EmployeeView{}, fmt.Errorf("update employee: %w", err)
-	}
-	// Persist the status change before revoking sessions, so a failed update
-	// leaves existing sessions intact; an inactive user is blocked by the
-	// service layer even if revocation fails.
-	if deactivating {
-		if err := s.repository.RevokeAllRefreshTokensForUser(ctx, current.ID); err != nil {
-			return EmployeeView{}, fmt.Errorf("revoke employee sessions: %w", err)
-		}
+		return EmployeeView{}, fmt.Errorf("update employee: %w", serviceRepositoryError(err))
 	}
 	return employeeView(row.ID, row.Email, row.DisplayName, row.Phone, row.Position, row.HireDate, row.IsActive, current.RoleName, row.CreatedAt), nil
 }
@@ -236,20 +211,8 @@ func (s *employeeService) DeactivateEmployee(ctx context.Context, id int64, acto
 	if !current.IsActive {
 		return fmt.Errorf("%w: employee is already inactive", ErrInvalidInput)
 	}
-	if current.RoleName == "admin" {
-		activeAdmins, err := s.repository.CountActiveAdmins(ctx)
-		if err != nil {
-			return fmt.Errorf("count active admins: %w", err)
-		}
-		if activeAdmins <= 1 {
-			return fmt.Errorf("%w: cannot deactivate the last active admin", ErrForbidden)
-		}
-	}
 	if err := s.repository.SetEmployeeActive(ctx, id, false); err != nil {
-		return fmt.Errorf("deactivate employee: %w", err)
-	}
-	if err := s.repository.RevokeAllRefreshTokensForUser(ctx, current.ID); err != nil {
-		return fmt.Errorf("revoke employee sessions: %w", err)
+		return fmt.Errorf("deactivate employee: %w", serviceRepositoryError(err))
 	}
 	return nil
 }

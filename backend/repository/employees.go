@@ -21,15 +21,37 @@ func (p *Postgres) GetEmployeeByID(ctx context.Context, id int64) (db.GetEmploye
 }
 
 func (p *Postgres) SetEmployeeActive(ctx context.Context, id int64, isActive bool) error {
-	return p.queries.SetEmployeeActive(ctx, db.SetEmployeeActiveParams{ID: id, IsActive: isActive})
+	return p.inTx(ctx, func(q *db.Queries) error {
+		if err := guardLastActiveAdmin(ctx, q, id, !isActive); err != nil {
+			return err
+		}
+		if err := q.SetEmployeeActive(ctx, db.SetEmployeeActiveParams{ID: id, IsActive: isActive}); err != nil {
+			return err
+		}
+		if !isActive {
+			return q.RevokeAllRefreshTokensForUser(ctx, id)
+		}
+		return nil
+	})
 }
 
 func (p *Postgres) UpdateEmployeeProfile(ctx context.Context, params db.UpdateEmployeeProfileParams) (db.UpdateEmployeeProfileRow, error) {
-	row, err := p.queries.UpdateEmployeeProfile(ctx, params)
-	if err != nil {
-		return db.UpdateEmployeeProfileRow{}, err
-	}
-	return row, nil
+	var row db.UpdateEmployeeProfileRow
+	err := p.inTx(ctx, func(q *db.Queries) error {
+		if err := guardLastActiveAdmin(ctx, q, params.ID, !params.IsActive); err != nil {
+			return err
+		}
+		var err error
+		row, err = q.UpdateEmployeeProfile(ctx, params)
+		if err != nil {
+			return err
+		}
+		if !params.IsActive {
+			return q.RevokeAllRefreshTokensForUser(ctx, params.ID)
+		}
+		return nil
+	})
+	return row, err
 }
 
 func (p *Postgres) CountActiveAdmins(ctx context.Context) (int32, error) {

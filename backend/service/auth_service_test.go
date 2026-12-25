@@ -831,9 +831,54 @@ func (f *fakeAuthRepository) UpdateCustomerProfile(ctx context.Context, params d
 	return db.Customer{ID: params.ID, DisplayName: params.DisplayName, Phone: params.Phone}, nil
 }
 
+// checkLastAdminLocked mirrors the repository's transactional last-admin guard.
+func (f *fakeAuthRepository) checkLastAdminLocked(userID int64, removingAdmin bool) error {
+	if !removingAdmin {
+		return nil
+	}
+	user, ok := f.users[userID]
+	if !ok || !user.IsActive {
+		return nil
+	}
+	hasAdmin := false
+	for _, role := range f.roles[userID] {
+		if role.Name == "admin" {
+			hasAdmin = true
+		}
+	}
+	if !hasAdmin {
+		return nil
+	}
+	activeAdmins := 0
+	for uid, roles := range f.roles {
+		if !f.users[uid].IsActive {
+			continue
+		}
+		for _, role := range roles {
+			if role.Name == "admin" {
+				activeAdmins++
+				break
+			}
+		}
+	}
+	if activeAdmins <= 1 {
+		return repository.ErrLastActiveAdmin
+	}
+	return nil
+}
+
 func (f *fakeAuthRepository) ReplaceUserRoleWithAudit(ctx context.Context, userID, roleID int64, audit db.CreateAuditLogParams) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	var targetName string
+	for _, role := range f.catalog {
+		if role.ID == roleID {
+			targetName = role.Name
+		}
+	}
+	if err := f.checkLastAdminLocked(userID, targetName != "admin"); err != nil {
+		return err
+	}
 	f.roles[userID] = nil
 	for _, roles := range f.roles {
 		for _, role := range roles {
@@ -847,7 +892,19 @@ func (f *fakeAuthRepository) ReplaceUserRoleWithAudit(ctx context.Context, userI
 }
 
 func (f *fakeAuthRepository) SetUserActiveWithAudit(ctx context.Context, userID int64, isActive bool, audit db.CreateAuditLogParams) error {
-	return f.SetUserActive(ctx, userID, isActive)
+	f.mu.Lock()
+	if err := f.checkLastAdminLocked(userID, !isActive); err != nil {
+		f.mu.Unlock()
+		return err
+	}
+	f.mu.Unlock()
+	if err := f.SetUserActive(ctx, userID, isActive); err != nil {
+		return err
+	}
+	if !isActive {
+		return f.RevokeAllRefreshTokensForUser(ctx, userID)
+	}
+	return nil
 }
 
 func (f *fakeAuthRepository) UpdateUserProfileWithAudit(ctx context.Context, params db.UpdateUserProfileParams, audit db.CreateAuditLogParams) (db.User, error) {

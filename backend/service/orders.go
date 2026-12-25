@@ -745,6 +745,9 @@ func serviceRepositoryError(err error) error {
 	if errors.Is(err, repository.ErrNotFound) {
 		return ErrNotFound
 	}
+	if errors.Is(err, repository.ErrLastActiveAdmin) {
+		return fmt.Errorf("%w: cannot remove the last active admin", ErrForbidden)
+	}
 	return err
 }
 

@@ -188,6 +188,13 @@ func (p *Postgres) ListRoles(ctx context.Context) ([]db.Role, error) {
 // audit entry in one transaction (BR-GEN-02).
 func (p *Postgres) ReplaceUserRoleWithAudit(ctx context.Context, userID, roleID int64, audit db.CreateAuditLogParams) error {
 	return p.inTx(ctx, func(q *db.Queries) error {
+		adminRole, err := q.GetRoleByName(ctx, "admin")
+		if err != nil {
+			return err
+		}
+		if err := guardLastActiveAdmin(ctx, q, userID, roleID != adminRole.ID); err != nil {
+			return err
+		}
 		if err := q.RemoveAllRolesFromUser(ctx, userID); err != nil {
 			return err
 		}
@@ -195,19 +202,27 @@ func (p *Postgres) ReplaceUserRoleWithAudit(ctx context.Context, userID, roleID 
 			return err
 		}
 		audit.EntityID = sql.NullInt64{Int64: userID, Valid: true}
-		_, err := q.CreateAuditLog(ctx, audit)
+		_, err = q.CreateAuditLog(ctx, audit)
 		return err
 	})
 }
 
 func (p *Postgres) SetUserActiveWithAudit(ctx context.Context, userID int64, isActive bool, audit db.CreateAuditLogParams) error {
 	return p.inTx(ctx, func(q *db.Queries) error {
+		if err := guardLastActiveAdmin(ctx, q, userID, !isActive); err != nil {
+			return err
+		}
 		rows, err := q.SetUserActive(ctx, db.SetUserActiveParams{ID: userID, IsActive: isActive})
 		if err != nil {
 			return err
 		}
 		if rows == 0 {
 			return ErrNotFound
+		}
+		if !isActive {
+			if err := q.RevokeAllRefreshTokensForUser(ctx, userID); err != nil {
+				return err
+			}
 		}
 		audit.EntityID = sql.NullInt64{Int64: userID, Valid: true}
 		_, err = q.CreateAuditLog(ctx, audit)
@@ -279,6 +294,9 @@ func (p *Postgres) CreateUserWithRoleAndAudit(ctx context.Context, params db.Cre
 func (p *Postgres) UpdateEmployeeProfileWithAudit(ctx context.Context, params db.UpdateEmployeeProfileParams, audit db.CreateAuditLogParams) (db.UpdateEmployeeProfileRow, error) {
 	var row db.UpdateEmployeeProfileRow
 	err := p.inTx(ctx, func(q *db.Queries) error {
+		if err := guardLastActiveAdmin(ctx, q, params.ID, !params.IsActive); err != nil {
+			return err
+		}
 		var err error
 		row, err = q.UpdateEmployeeProfile(ctx, params)
 		if err != nil {
