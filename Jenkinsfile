@@ -9,6 +9,10 @@ ${command}
 pipeline {
     agent any
 
+    environment {
+        DEPLOY_HOST = 'docker'
+    }
+
     stages {
         stage('Setup') {
             steps {

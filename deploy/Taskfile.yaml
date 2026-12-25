@@ -1,5 +1,8 @@
 version: '3'
 
+# DEPLOY_HOST defaults to localhost (running on the Docker host). In the
+# Jenkins DinD container, set DEPLOY_HOST=docker to reach ports published by
+# the `docker` (docker:dind) service.
 tasks:
   api:
     desc: Build and start the production stack (deploy/compose.yaml) using .env
@@ -10,7 +13,7 @@ tasks:
     desc: Apply Goose migrations to the deployed PostgreSQL database
     dir: ../backend
     cmds:
-      - goose -dir db/migrations postgres "postgres://${POSTGRES_USER:-coffee}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@localhost:5432/${POSTGRES_DB:-coffee}?sslmode=disable" up
+      - goose -dir db/migrations postgres "postgres://${POSTGRES_USER:-coffee}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@${DEPLOY_HOST:-localhost}:5432/${POSTGRES_DB:-coffee}?sslmode=disable" up
 
   seed:
     desc: Seed demo data and product images into the deployed stack
@@ -18,8 +21,8 @@ tasks:
     dir: ../backend
     cmds:
       - |
-        DATABASE_URL="postgres://${POSTGRES_USER:-coffee}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@localhost:5432/${POSTGRES_DB:-coffee}?sslmode=disable" \
-        S3_ENDPOINT="${S3_ENDPOINT:-http://localhost:8333}" \
+        DATABASE_URL="postgres://${POSTGRES_USER:-coffee}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@${DEPLOY_HOST:-localhost}:5432/${POSTGRES_DB:-coffee}?sslmode=disable" \
+        S3_ENDPOINT="${S3_ENDPOINT:-http://${DEPLOY_HOST:-localhost}:8333}" \
         S3_BUCKET="${S3_BUCKET:-my-bucket}" \
         AWS_REGION="${AWS_REGION:-us-east-1}" \
         AWS_ACCESS_KEY_ID="${AWS_ACCESS_KEY_ID:?set AWS_ACCESS_KEY_ID}" \
