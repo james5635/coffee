@@ -105,13 +105,17 @@ type authService struct {
 	secret     string
 	issuer     string
 	audience   string
+	limiter    *loginLimiter
 }
 
 // NewAuthService constructs an AuthService backed by the given db.
 // The secret, issuer and audience are the values used to sign and verify
 // access JWTs (typically from JWT_SECRET/JWT_ISSUER/JWT_AUDIENCE env vars).
 func NewAuthService(repository repository.AuthRepository, secret, issuer, audience string) AuthService {
-	return &authService{repository: repository, secret: secret, issuer: issuer, audience: audience}
+	return &authService{
+		repository: repository, secret: secret, issuer: issuer, audience: audience,
+		limiter: newLoginLimiter(),
+	}
 }
 
 // Register creates a customer account (BR-ACC-08: self-registration never
@@ -267,19 +271,37 @@ func (s *authService) UpdatePassword(ctx context.Context, currentPassword, newPa
 }
 
 func (s *authService) Login(ctx context.Context, email, password string) (TokenPair, error) {
-	email = strings.ToLower(strings.TrimSpace(email))
-	user, err := s.repository.GetUserByEmail(ctx, email)
+	account := strings.ToLower(strings.TrimSpace(email))
+	source := utils.SourceIPFromContext(ctx)
+	// Reserve the attempt atomically with the limit check, before the user
+	// lookup or password verification, so concurrent bursts cannot exceed the cap.
+	var reservedAt time.Time
+	if s.limiter != nil {
+		var ok bool
+		reservedAt, ok = s.limiter.Reserve(account, source)
+		if !ok {
+			return TokenPair{}, ErrLoginThrottled
+		}
+	}
+	release := func() {
+		if s.limiter != nil {
+			s.limiter.Release(account, source, reservedAt)
+		}
+	}
+
+	user, err := s.repository.GetUserByEmail(ctx, account)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
-			return TokenPair{}, ErrUnauthenticated
+			return TokenPair{}, ErrUnauthenticated // reserved failure stands
 		}
+		release() // infrastructure failure does not consume quota
 		return TokenPair{}, fmt.Errorf("get user: %w", err)
 	}
 	if !user.IsActive {
-		return TokenPair{}, ErrUnauthenticated
+		return TokenPair{}, ErrUnauthenticated // reserved failure stands
 	}
 	if err := utils.VerifyPassword(user.PasswordHash, password); err != nil {
-		return TokenPair{}, ErrUnauthenticated
+		return TokenPair{}, ErrUnauthenticated // reserved failure stands
 	}
 	// Upgrade legacy hashes (e.g. bcrypt) to memory-hard Argon2id on login.
 	if utils.NeedsRehash(user.PasswordHash) {
@@ -290,6 +312,9 @@ func (s *authService) Login(ctx context.Context, email, password string) (TokenP
 				user = updated
 			}
 		}
+	}
+	if s.limiter != nil {
+		s.limiter.RecordSuccess(account, source, reservedAt)
 	}
 	return s.issueTokenPair(ctx, user)
 }

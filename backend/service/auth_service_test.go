@@ -183,7 +183,7 @@ func (f *fakeAuthRepository) RotateRefreshToken(ctx context.Context, tokenID int
 
 func newAuthService(t *testing.T, repo repository.AuthRepository) *authService {
 	t.Helper()
-	return &authService{repository: repo, secret: "test-secret", issuer: "coffee-test", audience: "coffee-test"}
+	return &authService{repository: repo, secret: "test-secret", issuer: "coffee-test", audience: "coffee-test", limiter: newLoginLimiter()}
 }
 
 func TestLoginIssuesPairAndPersistsHashedRefreshToken(t *testing.T) {
@@ -222,6 +222,82 @@ func TestLoginIssuesPairAndPersistsHashedRefreshToken(t *testing.T) {
 	}
 	if stored.ExpiresAt.Before(time.Now().Add(29*24*time.Hour)) || stored.ExpiresAt.After(time.Now().Add(31*24*time.Hour)) {
 		t.Fatalf("persisted refresh token expires at %v, expected ~30 days from now", stored.ExpiresAt)
+	}
+}
+
+func TestLoginThrottlesRepeatedFailuresByAccountAndSource(t *testing.T) {
+	svc := newAuthService(t, newFakeAuthRepository())
+	ctx := utils.WithSourceIP(context.Background(), "203.0.113.10")
+
+	for i := 0; i < 5; i++ {
+		if _, err := svc.Login(ctx, "Alice@example.com ", "wrong-password"); !errors.Is(err, ErrUnauthenticated) {
+			t.Fatalf("attempt %d: got %v, want ErrUnauthenticated", i+1, err)
+		}
+	}
+	// Even the correct password must be rejected before verification once blocked.
+	if _, err := svc.Login(ctx, "alice@example.com", testPassword); !errors.Is(err, ErrLoginThrottled) {
+		t.Fatalf("throttled login: got %v, want ErrLoginThrottled", err)
+	}
+	// Another source can still try the same account.
+	otherCtx := utils.WithSourceIP(context.Background(), "198.51.100.20")
+	if _, err := svc.Login(otherCtx, "alice@example.com", testPassword); err != nil {
+		t.Fatalf("login from other source: %v", err)
+	}
+}
+
+func TestLoginThrottlesUnknownAccounts(t *testing.T) {
+	svc := newAuthService(t, newFakeAuthRepository())
+	ctx := utils.WithSourceIP(context.Background(), "203.0.113.10")
+	for i := 0; i < 5; i++ {
+		if _, err := svc.Login(ctx, "unknown@example.com", "wrong-password"); !errors.Is(err, ErrUnauthenticated) {
+			t.Fatalf("attempt %d: got %v, want ErrUnauthenticated", i+1, err)
+		}
+	}
+	if _, err := svc.Login(ctx, "unknown@example.com", "wrong-password"); !errors.Is(err, ErrLoginThrottled) {
+		t.Fatalf("throttled unknown account: got %v, want ErrLoginThrottled", err)
+	}
+}
+
+func TestSuccessfulLoginClearsThrottleForAccountSource(t *testing.T) {
+	svc := newAuthService(t, newFakeAuthRepository())
+	ctx := utils.WithSourceIP(context.Background(), "203.0.113.10")
+	for i := 0; i < 4; i++ {
+		_, _ = svc.Login(ctx, "alice@example.com", "wrong-password")
+	}
+	if _, err := svc.Login(ctx, "alice@example.com", testPassword); err != nil {
+		t.Fatalf("login after 4 failures: %v", err)
+	}
+	for i := 0; i < 4; i++ {
+		_, _ = svc.Login(ctx, "alice@example.com", "wrong-password")
+	}
+	if _, err := svc.Login(ctx, "alice@example.com", testPassword); err != nil {
+		t.Fatalf("login after reset: %v", err)
+	}
+}
+
+func TestLoginReservesAttemptsBeforePasswordVerification(t *testing.T) {
+	svc := newAuthService(t, newFakeAuthRepository())
+	ctx := utils.WithSourceIP(context.Background(), "203.0.113.10")
+
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	counts := map[error]int{}
+	for i := 0; i < 12; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := svc.Login(ctx, "alice@example.com", "wrong-password")
+			mu.Lock()
+			counts[err]++
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	if counts[ErrUnauthenticated] != maxAccountSourceFailures {
+		t.Errorf("verified %d guesses, want %d", counts[ErrUnauthenticated], maxAccountSourceFailures)
+	}
+	if counts[ErrLoginThrottled] != 12-maxAccountSourceFailures {
+		t.Errorf("throttled %d guesses, want %d", counts[ErrLoginThrottled], 12-maxAccountSourceFailures)
 	}
 }
 
