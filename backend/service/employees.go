@@ -67,6 +67,7 @@ func (s *employeeService) CreateEmployee(ctx context.Context, input CreateEmploy
 		ID: user.ID, DisplayName: user.DisplayName,
 		Phone:    nullStringFromPtr(strings.TrimSpace(input.Phone)),
 		Position: strings.TrimSpace(input.Position), HireDate: hireDate,
+		IsActive: true,
 	}, db.CreateAuditLogParams{
 		ActorID: auditActorID(principal.UserID), Action: "create", Entity: "employee",
 		AfterSummary: fmt.Sprintf("email=%s role=%s", user.Email, role),
@@ -189,18 +190,14 @@ func (s *employeeService) UpdateEmployee(ctx context.Context, id int64, input Up
 	}
 	// Deactivating an employee revokes their sessions (BR-EMP-03); the last
 	// active admin cannot be deactivated (BR-EMP-06 / BR-ACC-09).
-	if !isActive && current.IsActive {
-		if current.RoleName == "admin" {
-			activeAdmins, err := s.repository.CountActiveAdmins(ctx)
-			if err != nil {
-				return EmployeeView{}, fmt.Errorf("count active admins: %w", err)
-			}
-			if activeAdmins <= 1 {
-				return EmployeeView{}, fmt.Errorf("%w: cannot deactivate the last active admin", ErrForbidden)
-			}
+	deactivating := !isActive && current.IsActive
+	if deactivating && current.RoleName == "admin" {
+		activeAdmins, err := s.repository.CountActiveAdmins(ctx)
+		if err != nil {
+			return EmployeeView{}, fmt.Errorf("count active admins: %w", err)
 		}
-		if err := s.repository.RevokeAllRefreshTokensForUser(ctx, current.ID); err != nil {
-			return EmployeeView{}, fmt.Errorf("revoke employee sessions: %w", err)
+		if activeAdmins <= 1 {
+			return EmployeeView{}, fmt.Errorf("%w: cannot deactivate the last active admin", ErrForbidden)
 		}
 	}
 	row, err := s.repository.UpdateEmployeeProfile(ctx, db.UpdateEmployeeProfileParams{
@@ -209,9 +206,18 @@ func (s *employeeService) UpdateEmployee(ctx context.Context, id int64, input Up
 		Phone:       phone,
 		Position:    position,
 		HireDate:    hireDate,
+		IsActive:    isActive,
 	})
 	if err != nil {
 		return EmployeeView{}, fmt.Errorf("update employee: %w", err)
+	}
+	// Persist the status change before revoking sessions, so a failed update
+	// leaves existing sessions intact; an inactive user is blocked by the
+	// service layer even if revocation fails.
+	if deactivating {
+		if err := s.repository.RevokeAllRefreshTokensForUser(ctx, current.ID); err != nil {
+			return EmployeeView{}, fmt.Errorf("revoke employee sessions: %w", err)
+		}
 	}
 	return employeeView(row.ID, row.Email, row.DisplayName, row.Phone, row.Position, row.HireDate, row.IsActive, current.RoleName, row.CreatedAt), nil
 }

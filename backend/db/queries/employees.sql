@@ -24,7 +24,7 @@ WHERE id = $1;
 
 -- name: UpdateEmployeeProfile :one
 UPDATE users
-SET display_name = $2, phone = $3, position = $4, hire_date = $5, updated_at = now()
+SET display_name = $2, phone = $3, position = $4, hire_date = $5, is_active = $6, updated_at = now()
 WHERE id = $1
 RETURNING id, email, password_hash, display_name, phone, position, hire_date,
           is_active, created_at, updated_at;
