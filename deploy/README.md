@@ -1,0 +1,32 @@
+### Environment
+
+Deployment is driven by `Jenkinsfile` and `deploy/Taskfile.yaml`. The root `Taskfile.yml` loads `.env` via `dotenv`; on Jenkins, provide these as **Secret text job parameters** (or environment variables) so no secrets are committed. Process environment values take precedence over `.env`.
+
+**Required**
+
+| Variable | Used by | Description |
+| --- | --- | --- |
+| `POSTGRES_PASSWORD` | `deploy/compose.yaml`, `deploy:migrate`, `deploy:seed` | Password for `POSTGRES_USER` (default `coffee`); builds both the in-container DSN and the `docker:5432` DSN. |
+| `JWT_SECRET` | `deploy/compose.yaml` (backend) | Signing key for access/refresh JWTs; replace the development default. |
+| `AWS_ACCESS_KEY_ID` | `deploy/compose.yaml`, `deploy:seed` | S3 credentials for SeaweedFS; must match [`config/s3.json`](../config/s3.json). |
+| `AWS_SECRET_ACCESS_KEY` | `deploy/compose.yaml`, `deploy:seed` | Same as above. |
+
+**Optional**
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `POSTGRES_USER` / `POSTGRES_DB` | `coffee` / `coffee` | PostgreSQL user and database name. |
+| `JWT_ISSUER` / `JWT_AUDIENCE` | `coffee` / `coffee-api` | JWT issuer and audience claims. |
+| `S3_BUCKET` | `my-bucket` | SeaweedFS bucket for product images. |
+| `AWS_REGION` | `us-east-1` | S3 region. |
+| `S3_ENDPOINT` | `http://docker:8333` (`deploy:seed`) | The backend always uses `http://seaweedfs:8333` inside the deploy network; override only if the seeder needs a different endpoint. |
+| `SERVER_NAME` | `:80` | Domain for Caddy automatic HTTPS on `:443`. |
+| `NG_ALLOWED_HOSTS` | `localhost,127.0.0.1,${SERVER_NAME:-localhost}` | Comma-separated hostnames allowed by Angular 22 SSR's SSRF check; follows `SERVER_NAME` automatically. |
+| `GIN_MODE` | `release` | `release` sets `Secure` on the refresh cookie (requires HTTPS); use `debug` for plain HTTP testing. |
+| `SEED_DEMO` | unset (`false`) | Set to `true` to make Jenkins run `task deploy:seed` (demo users with password `password123`, catalog, product images, report orders). |
+
+**Notes**
+
+- `deploy:migrate` and `deploy:seed` run inside the Jenkins container and reach Postgres/SeaweedFS at `docker:5432` and `docker:8333` over the internal Compose bridge; those ports are not published to the host.
+- [`config/s3.json`](../config/s3.json) carries dev-only SeaweedFS credentials (`admin`/`secret`); replace both that file and the `AWS_*` values for a real deployment.
+- Use `SERVER_NAME` (HTTPS) with `GIN_MODE=release` in production; plain HTTP deployments need `GIN_MODE=debug` or the `Secure` refresh cookie will not be sent by browsers.
