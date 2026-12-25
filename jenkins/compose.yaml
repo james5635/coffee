@@ -9,10 +9,6 @@ services:
     ports:
       - "80:80"
       - "443:443"
-      # Reachable as `docker:5432` / `docker:8333` from the Jenkins container
-      # (and localhost:5432 / :8333 from the host) for deploy:migrate / deploy:seed.
-      - "5432:5432"
-      - "8333:8333"
     command: --storage-driver overlay2
     environment:
       DOCKER_TLS_CERTDIR: /certs
