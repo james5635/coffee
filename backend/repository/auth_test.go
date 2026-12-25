@@ -18,6 +18,61 @@ func authIntegrationDB(t *testing.T) *Postgres {
 	return &Postgres{conn: conn, queries: db.New(conn)}
 }
 
+// Covers atomic customer registration: a failed role assignment must roll back
+// the user insert instead of leaving an account with no role.
+func TestCreateUserWithRoleRollsBackOnRoleAssignmentFailure(t *testing.T) {
+	ctx := context.Background()
+	p := authIntegrationDB(t)
+	email := fmt.Sprintf("rollback.%d@example.com", time.Now().UnixNano())
+
+	_, err := p.CreateUserWithRole(ctx, db.CreateUserParams{
+		Email:        email,
+		PasswordHash: "$2a$10$integrationtestdummyhash",
+		DisplayName:  "Rollback",
+	}, 999999999) // nonexistent role -> FK failure on role assignment
+	if err == nil {
+		t.Fatal("expected error when role assignment fails")
+	}
+	var count int
+	if err := p.conn.QueryRowContext(ctx, "SELECT count(*) FROM users WHERE email = $1", email).Scan(&count); err != nil {
+		t.Fatalf("check users: %v", err)
+	}
+	if count != 0 {
+		t.Fatalf("orphan user left behind: count = %d, want 0", count)
+	}
+}
+
+func TestCreateUserWithRoleAssignsRoleAtomically(t *testing.T) {
+	ctx := context.Background()
+	p := authIntegrationDB(t)
+	var roleID int64
+	if err := p.conn.QueryRowContext(ctx, "SELECT id FROM roles WHERE name = 'customer'").Scan(&roleID); err != nil {
+		t.Fatalf("resolve customer role: %v", err)
+	}
+	email := fmt.Sprintf("atomic.%d@example.com", time.Now().UnixNano())
+
+	user, err := p.CreateUserWithRole(ctx, db.CreateUserParams{
+		Email:        email,
+		PasswordHash: "$2a$10$integrationtestdummyhash",
+		DisplayName:  "Atomic User",
+	}, roleID)
+	if err != nil {
+		t.Fatalf("CreateUserWithRole: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = p.conn.ExecContext(ctx, "DELETE FROM user_roles WHERE user_id = $1", user.ID)
+		_, _ = p.conn.ExecContext(ctx, "DELETE FROM users WHERE id = $1", user.ID)
+	})
+
+	roles, err := p.ListUserRoles(ctx, user.ID)
+	if err != nil {
+		t.Fatalf("ListUserRoles: %v", err)
+	}
+	if len(roles) != 1 || roles[0].ID != roleID {
+		t.Fatalf("roles = %+v, want customer role %d", roles, roleID)
+	}
+}
+
 // TestAuthRepositoryIntegration exercises the full auth repository surface
 // against a live database. It is skipped when no database is available.
 func TestAuthRepositoryIntegration(t *testing.T) {

@@ -312,6 +312,7 @@ type AuthRepository interface {
 	ReplaceUserRoleWithAudit(ctx context.Context, userID, roleID int64, audit db.CreateAuditLogParams) error
 	SetUserActiveWithAudit(ctx context.Context, userID int64, isActive bool, audit db.CreateAuditLogParams) error
 	UpdateUserProfileWithAudit(ctx context.Context, params db.UpdateUserProfileParams, audit db.CreateAuditLogParams) (db.User, error)
+	CreateUserWithRole(ctx context.Context, params db.CreateUserParams, roleID int64) (db.User, error)
 	CreateUserWithRoleAndAudit(ctx context.Context, params db.CreateUserParams, roleID int64, audit db.CreateAuditLogParams) (db.User, error)
 	// RotateRefreshToken revokes the refresh token with the given ID and inserts
 	// a new refresh token for the user in a single transaction. If either

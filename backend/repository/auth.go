@@ -230,6 +230,24 @@ func (p *Postgres) UpdateUserProfileWithAudit(ctx context.Context, params db.Upd
 	return user, err
 }
 
+// CreateUserWithRole creates a user account and assigns its role in one
+// transaction, so a failed role assignment never leaves an orphan user.
+func (p *Postgres) CreateUserWithRole(ctx context.Context, params db.CreateUserParams, roleID int64) (db.User, error) {
+	var user db.User
+	err := p.inTx(ctx, func(q *db.Queries) error {
+		created, err := q.CreateUser(ctx, params)
+		if err != nil {
+			return err
+		}
+		if err := q.AssignRoleToUser(ctx, db.AssignRoleToUserParams{UserID: created.ID, RoleID: roleID}); err != nil {
+			return err
+		}
+		user = created
+		return nil
+	})
+	return user, err
+}
+
 // CreateUserWithRoleAndAudit creates a staff account, assigns its role and
 // writes the audit entry in one transaction (BR-AUD-01).
 func (p *Postgres) CreateUserWithRoleAndAudit(ctx context.Context, params db.CreateUserParams, roleID int64, audit db.CreateAuditLogParams) (db.User, error) {
