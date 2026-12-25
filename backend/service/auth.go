@@ -183,12 +183,9 @@ func (s *authService) createUser(ctx context.Context, input RegisterInput, roleN
 	if audit != nil {
 		return s.repository.CreateUserWithRoleAndAudit(ctx, params, role.ID, *audit)
 	}
-	user, err := s.repository.CreateUser(ctx, params)
+	user, err := s.repository.CreateUserWithRole(ctx, params, role.ID)
 	if err != nil {
-		return db.User{}, fmt.Errorf("create user: %w", err)
-	}
-	if err := s.repository.AssignRoleToUser(ctx, db.AssignRoleToUserParams{UserID: user.ID, RoleID: role.ID}); err != nil {
-		return db.User{}, fmt.Errorf("assign role %q: %w", roleName, err)
+		return db.User{}, fmt.Errorf("create user with role %q: %w", roleName, err)
 	}
 	return user, nil
 }

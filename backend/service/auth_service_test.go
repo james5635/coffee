@@ -25,8 +25,9 @@ type fakeAuthRepository struct {
 	byEmail map[string]int64
 	roles   map[int64][]db.Role
 	perms   map[int64][]db.Permission
-	tokens  map[string]db.RefreshToken // tokenHash -> token
-	nextID  int64
+	tokens                  map[string]db.RefreshToken // tokenHash -> token
+	nextID                  int64
+	createUserWithRoleCalls int
 }
 
 func newFakeAuthRepository() *fakeAuthRepository {
@@ -853,12 +854,46 @@ func (f *fakeAuthRepository) UpdateUserProfileWithAudit(ctx context.Context, par
 	return f.UpdateUserProfile(ctx, params)
 }
 
-func (f *fakeAuthRepository) CreateUserWithRoleAndAudit(ctx context.Context, params db.CreateUserParams, roleID int64, audit db.CreateAuditLogParams) (db.User, error) {
+func (f *fakeAuthRepository) CreateUserWithRole(ctx context.Context, params db.CreateUserParams, roleID int64) (db.User, error) {
+	f.mu.Lock()
+	f.createUserWithRoleCalls++
+	f.mu.Unlock()
 	user, err := f.CreateUser(ctx, params)
 	if err != nil {
 		return db.User{}, err
 	}
-	return user, f.AssignRoleToUser(ctx, db.AssignRoleToUserParams{UserID: user.ID, RoleID: roleID})
+	if err := f.AssignRoleToUser(ctx, db.AssignRoleToUserParams{UserID: user.ID, RoleID: roleID}); err != nil {
+		return db.User{}, err
+	}
+	return user, nil
+}
+
+func (f *fakeAuthRepository) CreateUserWithRoleAndAudit(ctx context.Context, params db.CreateUserParams, roleID int64, audit db.CreateAuditLogParams) (db.User, error) {
+	return f.CreateUserWithRole(ctx, params, roleID)
+}
+
+func TestRegisterCreatesUserAndRoleAtomically(t *testing.T) {
+	repo := newFakeAuthRepository()
+	svc := newAuthService(t, repo)
+	user, err := svc.Register(context.Background(), RegisterInput{
+		Email: "new@example.com", Password: testPassword, DisplayName: "New Customer",
+	})
+	if err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	repo.mu.Lock()
+	calls := repo.createUserWithRoleCalls
+	repo.mu.Unlock()
+	if calls != 1 {
+		t.Fatalf("CreateUserWithRole calls = %d, want 1", calls)
+	}
+	roles, err := repo.ListUserRoles(context.Background(), user.ID)
+	if err != nil {
+		t.Fatalf("ListUserRoles: %v", err)
+	}
+	if len(roles) != 1 || roles[0].Name != "customer" {
+		t.Fatalf("roles = %+v, want customer", roles)
+	}
 }
 
 // Covers BR-ACC-04: anonymous visitors may read the catalog only.
