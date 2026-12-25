@@ -1,0 +1,12 @@
+version: '3'
+
+tasks:
+  start:
+    desc: Start the Jenkins + Docker-in-Docker stack
+    cmds:
+      - docker compose -f compose.yaml up -d --build
+
+  stop:
+    desc: Stop the Jenkins + Docker-in-Docker stack (keeps volumes)
+    cmds:
+      - docker compose -f compose.yaml down
