@@ -36,6 +36,16 @@ func TestErrorCodeExistingCodesUnchanged(t *testing.T) {
 	}
 }
 
+func TestErrorCodeLoginThrottled(t *testing.T) {
+	code, message := errorCodeAndMessage(service.ErrLoginThrottled)
+	if code != "TOO_MANY_REQUESTS" {
+		t.Errorf("code = %q, want %q", code, "TOO_MANY_REQUESTS")
+	}
+	if message != "Too many login attempts. Try again later." {
+		t.Errorf("message = %q", message)
+	}
+}
+
 func TestErrorCodeInsufficientBalance(t *testing.T) {
 	code, message := errorCodeAndMessage(service.ErrInsufficient)
 	if code != "INSUFFICIENT_BALANCE" {

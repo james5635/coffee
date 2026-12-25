@@ -105,13 +105,17 @@ type authService struct {
 	secret     string
 	issuer     string
 	audience   string
+	limiter    *loginLimiter
 }
 
 // NewAuthService constructs an AuthService backed by the given db.
 // The secret, issuer and audience are the values used to sign and verify
 // access JWTs (typically from JWT_SECRET/JWT_ISSUER/JWT_AUDIENCE env vars).
 func NewAuthService(repository repository.AuthRepository, secret, issuer, audience string) AuthService {
-	return &authService{repository: repository, secret: secret, issuer: issuer, audience: audience}
+	return &authService{
+		repository: repository, secret: secret, issuer: issuer, audience: audience,
+		limiter: newLoginLimiter(),
+	}
 }
 
 // Register creates a customer account (BR-ACC-08: self-registration never
@@ -267,19 +271,31 @@ func (s *authService) UpdatePassword(ctx context.Context, currentPassword, newPa
 }
 
 func (s *authService) Login(ctx context.Context, email, password string) (TokenPair, error) {
-	email = strings.ToLower(strings.TrimSpace(email))
-	user, err := s.repository.GetUserByEmail(ctx, email)
+	account := strings.ToLower(strings.TrimSpace(email))
+	source := utils.SourceIPFromContext(ctx)
+	// Reject throttled attempts before the user lookup or password verification.
+	if s.limiter != nil && !s.limiter.Allowed(account, source) {
+		return TokenPair{}, ErrLoginThrottled
+	}
+	fail := func(err error) (TokenPair, error) {
+		if s.limiter != nil {
+			s.limiter.RecordFailure(account, source)
+		}
+		return TokenPair{}, err
+	}
+
+	user, err := s.repository.GetUserByEmail(ctx, account)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
-			return TokenPair{}, ErrUnauthenticated
+			return fail(ErrUnauthenticated)
 		}
 		return TokenPair{}, fmt.Errorf("get user: %w", err)
 	}
 	if !user.IsActive {
-		return TokenPair{}, ErrUnauthenticated
+		return fail(ErrUnauthenticated)
 	}
 	if err := utils.VerifyPassword(user.PasswordHash, password); err != nil {
-		return TokenPair{}, ErrUnauthenticated
+		return fail(ErrUnauthenticated)
 	}
 	// Upgrade legacy hashes (e.g. bcrypt) to memory-hard Argon2id on login.
 	if utils.NeedsRehash(user.PasswordHash) {
@@ -290,6 +306,9 @@ func (s *authService) Login(ctx context.Context, email, password string) (TokenP
 				user = updated
 			}
 		}
+	}
+	if s.limiter != nil {
+		s.limiter.RecordSuccess(account, source)
 	}
 	return s.issueTokenPair(ctx, user)
 }

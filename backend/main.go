@@ -124,13 +124,26 @@ func runServer(cmd *cobra.Command) error {
 	resolvers.Media = service.NewMediaService(objects)
 
 	router := gin.Default()
-	router.POST("/query", bearerMiddleware(authService, logger), graphqlHandler(resolvers, logger))
+	// Only trust X-Forwarded-For from loopback and private networks (Caddy runs
+	// on the Compose bridge), so external clients cannot spoof their source IP.
+	router.SetTrustedProxies([]string{"127.0.0.1", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"})
+	router.POST("/query", sourceIPMiddleware(), bearerMiddleware(authService, logger), graphqlHandler(resolvers, logger))
 	router.GET("/products/*path", mediaHandler(objects))
 	router.GET("/", playgroundHandler())
 	if err := router.Run(config.Addr()); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("run HTTP server: %w", err)
 	}
 	return nil
+}
+
+// sourceIPMiddleware puts the trusted client IP into the request context so
+// services such as login throttling can key by source.
+func sourceIPMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		ctx := utils.WithSourceIP(c.Request.Context(), c.ClientIP())
+		c.Request = c.Request.WithContext(ctx)
+		c.Next()
+	}
 }
 
 // bearerMiddleware authenticates bearer access tokens and populates the request

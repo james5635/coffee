@@ -62,6 +62,36 @@ func newTestContext(req *http.Request) *gin.Context {
 	return c
 }
 
+func TestSourceIPMiddlewareTrustsOnlyConfiguredProxies(t *testing.T) {
+	router := gin.New()
+	router.SetTrustedProxies([]string{"127.0.0.1", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"})
+	router.POST("/query", sourceIPMiddleware(), func(c *gin.Context) {
+		c.String(http.StatusOK, utils.SourceIPFromContext(c.Request.Context()))
+	})
+
+	cases := []struct {
+		name       string
+		remoteAddr string
+		forwarded  string
+		want       string
+	}{
+		{"direct client cannot spoof XFF", "203.0.113.5:4444", "1.2.3.4", "203.0.113.5"},
+		{"trusted proxy XFF is respected", "172.18.0.2:4444", "1.2.3.4", "1.2.3.4"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/query", nil)
+			req.RemoteAddr = tc.remoteAddr
+			req.Header.Set("X-Forwarded-For", tc.forwarded)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK || rec.Body.String() != tc.want {
+				t.Fatalf("status=%d body=%q, want 200 %q", rec.Code, rec.Body.String(), tc.want)
+			}
+		})
+	}
+}
+
 func TestBearerMiddlewareNoTokenProceedsAnonymously(t *testing.T) {
 	svc := &stubAuthService{}
 	mw := bearerMiddleware(svc, testLogger())
