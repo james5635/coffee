@@ -13,16 +13,24 @@ func env(values map[string]string) func(string) string {
 	return func(key string) string { return values[key] }
 }
 
-func TestConfigFromEnvDefaults(t *testing.T) {
-	cfg, err := ConfigFromEnv(env(map[string]string{
-		"AWS_ACCESS_KEY_ID":     "admin",
+func TestConfigFromEnvRequiresAllVariables(t *testing.T) {
+	complete := map[string]string{
+		"S3_ENDPOINT":           "http://seaweedfs:8333",
+		"AWS_REGION":            "eu-central-1",
+		"S3_BUCKET":             "assets",
+		"AWS_ACCESS_KEY_ID":     "key",
 		"AWS_SECRET_ACCESS_KEY": "secret",
-	}))
-	if err != nil {
-		t.Fatalf("ConfigFromEnv: %v", err)
 	}
-	if cfg.Endpoint != "http://127.0.0.1:8333" || cfg.Region != "us-east-1" || cfg.Bucket != "my-bucket" {
-		t.Fatalf("defaults = %+v", cfg)
+	for _, key := range []string{"S3_ENDPOINT", "AWS_REGION", "S3_BUCKET", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"} {
+		values := make(map[string]string, len(complete))
+		for k, v := range complete {
+			if k != key {
+				values[k] = v
+			}
+		}
+		if _, err := ConfigFromEnv(env(values)); err == nil {
+			t.Errorf("missing %s: expected an error", key)
+		}
 	}
 }
 
@@ -40,18 +48,6 @@ func TestConfigFromEnvOverrides(t *testing.T) {
 	if cfg.Endpoint != "http://seaweedfs:8333" || cfg.Region != "eu-central-1" ||
 		cfg.Bucket != "assets" || cfg.AccessKeyID != "key" || cfg.SecretAccessKey != "secret" {
 		t.Fatalf("overrides = %+v", cfg)
-	}
-}
-
-func TestConfigFromEnvRequiresCredentials(t *testing.T) {
-	for _, values := range []map[string]string{
-		{},
-		{"AWS_ACCESS_KEY_ID": "admin"},
-		{"AWS_SECRET_ACCESS_KEY": "secret"},
-	} {
-		if _, err := ConfigFromEnv(env(values)); err == nil {
-			t.Errorf("env %v: expected an error", values)
-		}
 	}
 }
 

@@ -9,7 +9,9 @@ Set these as Jenkins **Secret text** parameters. Examples are placeholders — g
 | Variable | Example | Used by | Description |
 | --- | --- | --- | --- |
 | `POSTGRES_PASSWORD` | `coffee` (dev) / `aB3$xK9!qL2#mN7p` | `deploy/compose.yaml`, `deploy:migrate`, `deploy:seed` | Password for `POSTGRES_USER` (default `coffee`); builds both the in-container DSN and the `docker:5432` DSN. |
-| `JWT_SECRET` | `development-secret-do-not-use-in-production` (dev) / `9f8e7d6c5b4a3210fedcba9876543210` | `deploy/compose.yaml` (backend) | Signing key for access/refresh JWTs; use a long random value. |
+| `JWT_SECRET` | `9f8e7d6c5b4a3210fedcba9876543210` | `deploy/compose.yaml` (backend) | Signing key for access JWTs; no fallback in the API. |
+| `JWT_ISSUER` / `JWT_AUDIENCE` | `coffee` / `coffee-api` | `deploy/compose.yaml` (backend) | JWT issuer and audience claims; required by the API. |
+| `ID_SECRET` | `development-id-secret-do-not-use-in-production` (dev) / `c7d1e4a8f2b60395...` | `deploy/compose.yaml` (backend) | HMAC key for opaque public IDs; no fallback in the API. |
 | `AWS_ACCESS_KEY_ID` | `admin` (dev, matches [`config/s3.json`](../config/s3.json)) | `deploy/compose.yaml`, `deploy:seed` | S3 credentials for SeaweedFS; must match `config/s3.json`. |
 | `AWS_SECRET_ACCESS_KEY` | `secret` (dev, matches `config/s3.json`) | `deploy/compose.yaml`, `deploy:seed` | Same as above. |
 
@@ -18,7 +20,6 @@ Set these as Jenkins **Secret text** parameters. Examples are placeholders — g
 | Variable | Default | Description |
 | --- | --- | --- |
 | `POSTGRES_USER` / `POSTGRES_DB` | `coffee` / `coffee` | PostgreSQL user and database name. |
-| `JWT_ISSUER` / `JWT_AUDIENCE` | `coffee` / `coffee-api` | JWT issuer and audience claims. |
 | `S3_BUCKET` | `my-bucket` | SeaweedFS bucket for product images. |
 | `AWS_REGION` | `us-east-1` | S3 region. |
 | `S3_ENDPOINT` | `http://docker:8333` (`deploy:seed`) | The backend always uses `http://seaweedfs:8333` inside the deploy network; override only if the seeder needs a different endpoint. |

@@ -16,12 +16,6 @@ import (
 	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
-const (
-	defaultEndpoint = "http://127.0.0.1:8333"
-	defaultRegion   = "us-east-1"
-	defaultBucket   = "my-bucket"
-)
-
 // Config describes the S3-compatible object storage.
 type Config struct {
 	Endpoint        string
@@ -31,30 +25,32 @@ type Config struct {
 	SecretAccessKey string
 }
 
-// ConfigFromEnv reads S3_ENDPOINT, AWS_REGION, S3_BUCKET, AWS_ACCESS_KEY_ID and
-// AWS_SECRET_ACCESS_KEY, falling back to local SeaweedFS defaults. Credentials
-// are required.
+// ConfigFromEnv requires S3_ENDPOINT, AWS_REGION, S3_BUCKET, AWS_ACCESS_KEY_ID
+// and AWS_SECRET_ACCESS_KEY; there are no fallback values.
 func ConfigFromEnv(getenv func(string) string) (Config, error) {
-	cfg := Config{
-		Endpoint:        strings.TrimSpace(getenv("S3_ENDPOINT")),
-		Region:          strings.TrimSpace(getenv("AWS_REGION")),
-		Bucket:          strings.TrimSpace(getenv("S3_BUCKET")),
-		AccessKeyID:     strings.TrimSpace(getenv("AWS_ACCESS_KEY_ID")),
-		SecretAccessKey: strings.TrimSpace(getenv("AWS_SECRET_ACCESS_KEY")),
+	required := []struct {
+		key   string
+		value *string
+	}{
+		{"S3_ENDPOINT", new(string)},
+		{"AWS_REGION", new(string)},
+		{"S3_BUCKET", new(string)},
+		{"AWS_ACCESS_KEY_ID", new(string)},
+		{"AWS_SECRET_ACCESS_KEY", new(string)},
 	}
-	if cfg.Endpoint == "" {
-		cfg.Endpoint = defaultEndpoint
+	for _, field := range required {
+		*field.value = strings.TrimSpace(getenv(field.key))
+		if *field.value == "" {
+			return Config{}, fmt.Errorf("%s is required", field.key)
+		}
 	}
-	if cfg.Region == "" {
-		cfg.Region = defaultRegion
-	}
-	if cfg.Bucket == "" {
-		cfg.Bucket = defaultBucket
-	}
-	if cfg.AccessKeyID == "" || cfg.SecretAccessKey == "" {
-		return Config{}, errors.New("AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are required")
-	}
-	return cfg, nil
+	return Config{
+		Endpoint:        *required[0].value,
+		Region:          *required[1].value,
+		Bucket:          *required[2].value,
+		AccessKeyID:     *required[3].value,
+		SecretAccessKey: *required[4].value,
+	}, nil
 }
 
 // Store reads and writes objects in one bucket.
