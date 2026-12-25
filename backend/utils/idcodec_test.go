@@ -2,9 +2,28 @@ package utils
 
 import (
 	"errors"
+	"os"
 	"strings"
 	"testing"
 )
+
+func TestMain(m *testing.M) {
+	_ = os.Setenv("ID_SECRET", "test-id-secret")
+	os.Exit(m.Run())
+}
+
+func TestResolveIDSecretRequiresEnv(t *testing.T) {
+	if _, err := ResolveIDSecret(func(string) string { return "" }); err == nil {
+		t.Fatal("expected an error when ID_SECRET is unset")
+	}
+	secret, err := ResolveIDSecret(func(string) string { return " configured-secret " })
+	if err != nil {
+		t.Fatalf("ResolveIDSecret: %v", err)
+	}
+	if string(secret) != "configured-secret" {
+		t.Fatalf("secret = %q, want configured-secret", secret)
+	}
+}
 
 func TestEncodeDecodeIDRoundTrip(t *testing.T) {
 	for _, id := range []int64{1, 2, 42, 9990, 1 << 40} {

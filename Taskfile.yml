@@ -55,9 +55,6 @@ tasks:
     desc: Apply migrations, then seed demo data and product images
     deps: [migrate]
     dir: backend
-    env:
-      AWS_ACCESS_KEY_ID: admin
-      AWS_SECRET_ACCESS_KEY: secret
     cmds:
       - go run ./cmd/seed
 

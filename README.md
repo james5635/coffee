@@ -22,7 +22,7 @@ task dev         # backend :8030 + frontend :4200
 
 Open [http://localhost:4200](http://localhost:4200). The GraphQL endpoint is [http://127.0.0.1:8030/query](http://127.0.0.1:8030/query) with the playground at [http://127.0.0.1:8030](http://127.0.0.1:8030).
 
-Configuration: copy [`.env.example`](.env.example) to `.env`. The backend listen address resolves as `--host`/`--port` flags > `BACKEND_HOST`/`BACKEND_PORT` > `127.0.0.1:8030`. `DATABASE_URL` defaults to `postgres://coffee:coffee@localhost:5432/coffee?sslmode=disable`. `JWT_SECRET` is required unless `APP_ENV=development` explicitly enables the local fallback key (which `task backend:dev` sets).
+Configuration: copy [`.env.example`](.env.example) to `.env`. The backend listen address resolves as `--host`/`--port` flags > `BACKEND_HOST`/`BACKEND_PORT` > `127.0.0.1:8030`. `DATABASE_URL` defaults to `postgres://coffee:coffee@localhost:5432/coffee?sslmode=disable`. The API has no built-in configuration fallbacks: `BACKEND_HOST`, `BACKEND_PORT`, `DATABASE_URL`, `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, `ID_SECRET`, `S3_ENDPOINT`, `S3_BUCKET`, `AWS_REGION`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` must all be set (from `.env`, flags for host/port, or the process environment), otherwise startup logs an error and exits.
 
 ## Demo accounts
 

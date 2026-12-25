@@ -55,8 +55,9 @@ services:
       BACKEND_PORT: 8030
       GIN_MODE: ${GIN_MODE:-release}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
-      JWT_ISSUER: ${JWT_ISSUER:-coffee}
-      JWT_AUDIENCE: ${JWT_AUDIENCE:-coffee-api}
+      JWT_ISSUER: ${JWT_ISSUER:?set JWT_ISSUER}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:?set JWT_AUDIENCE}
+      ID_SECRET: ${ID_SECRET:?set ID_SECRET}
       S3_ENDPOINT: http://seaweedfs:8333
       S3_BUCKET: ${S3_BUCKET:-my-bucket}
       AWS_REGION: ${AWS_REGION:-us-east-1}

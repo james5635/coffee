@@ -2,11 +2,17 @@ package resolver
 
 import (
 	"database/sql"
+	"os"
 	"testing"
 
 	"github.com/james5635/coffee/backend/db"
 	"github.com/james5635/coffee/backend/service"
 )
+
+func TestMain(m *testing.M) {
+	_ = os.Setenv("ID_SECRET", "test-id-secret")
+	os.Exit(m.Run())
+}
 
 func TestGraphCategoryMapsAllFields(t *testing.T) {
 	category := db.Category{ID: 7, Name: "Coffee", Description: "Espresso drinks", SortOrder: 1, IsActive: true}

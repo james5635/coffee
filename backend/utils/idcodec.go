@@ -16,19 +16,23 @@ var ErrInvalidID = errors.New("invalid id")
 // idTokenSize is the decoded token length: a 9-byte MAC prefix plus the
 // 8-byte big-endian identifier.
 const (
-	idMACSize       = 9
-	idTokenSize     = idMACSize + 8
-	idDefaultSecret = "development-id-secret-do-not-use-in-production"
+	idMACSize   = 9
+	idTokenSize = idMACSize + 8
 )
 
-// idSecret resolves ID_SECRET. The development default keeps local setups and
-// tests working; production deployments must set it.
-func idSecret() []byte {
-	secret := strings.TrimSpace(os.Getenv("ID_SECRET"))
+// ResolveIDSecret requires ID_SECRET from the environment. There is no
+// fallback key; the API fails startup when it is unset.
+func ResolveIDSecret(getenv func(string) string) ([]byte, error) {
+	secret := strings.TrimSpace(getenv("ID_SECRET"))
 	if secret == "" {
-		secret = idDefaultSecret
+		return nil, errors.New("ID_SECRET is required")
 	}
-	return []byte(secret)
+	return []byte(secret), nil
+}
+
+// idSecret reads the configured ID_SECRET.
+func idSecret() []byte {
+	return []byte(strings.TrimSpace(os.Getenv("ID_SECRET")))
 }
 
 // EncodeID renders an internal identifier as an opaque, tamper-evident string

@@ -69,12 +69,19 @@ func runServer(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	databaseURL, err := requiredEnv(os.Getenv, "DATABASE_URL")
+	if err != nil {
+		return err
+	}
+	if _, err := utils.ResolveIDSecret(os.Getenv); err != nil {
+		return err
+	}
+	storageCfg, err := storage.ConfigFromEnv(os.Getenv)
+	if err != nil {
+		return err
+	}
 
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	databaseURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
-	if databaseURL == "" {
-		return errors.New("DATABASE_URL is required")
-	}
 
 	database, err := sql.Open("pgx", databaseURL)
 	if err != nil {
@@ -113,18 +120,12 @@ func runServer(cmd *cobra.Command) error {
 
 	// Public product media is served from object storage through this API so
 	// clients never talk to SeaweedFS directly.
-	var media objectStore
-	if storageConfig, err := storage.ConfigFromEnv(os.Getenv); err != nil {
-		logger.Warn("object storage is not configured; /products will be unavailable", "error", err)
-	} else {
-		store := storage.New(storageConfig)
-		media = store
-		resolvers.Media = service.NewMediaService(store)
-	}
+	objects := storage.New(storageCfg)
+	resolvers.Media = service.NewMediaService(objects)
 
 	router := gin.Default()
 	router.POST("/query", bearerMiddleware(authService, logger), graphqlHandler(resolvers, logger))
-	router.GET("/products/*path", mediaHandler(media))
+	router.GET("/products/*path", mediaHandler(objects))
 	router.GET("/", playgroundHandler())
 	if err := router.Run(config.Addr()); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("run HTTP server: %w", err)
