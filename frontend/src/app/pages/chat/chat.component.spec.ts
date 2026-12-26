@@ -72,7 +72,8 @@ describe('ChatComponent', () => {
     vi.stubGlobal('fetch', fetchMock);
     await setup();
 
-    expect(screen.getAllByText('Counter Assistant').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Counter Assistant')).toBeNull();
+    expect(screen.queryByText('Ask about shop operations, menu and staff workflow.')).toBeNull();
     const textarea = screen.getByLabelText('Message') as HTMLTextAreaElement;
     textarea.value = 'What is fresh?';
     fireEvent.input(textarea);
