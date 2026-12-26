@@ -51,7 +51,7 @@ export class ChatComponent implements OnDestroy {
       headers: () => ({ Authorization: `Bearer ${this.authState.accessToken() ?? ''}` }),
     }),
     onError: (error) => {
-      this.messageService.add({ text: error.message, severity: 'error' });
+      this.messageService.add({ detail: error.message, severity: 'error' });
     },
   });
 

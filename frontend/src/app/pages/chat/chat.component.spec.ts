@@ -118,7 +118,7 @@ describe('ChatComponent', () => {
 
     await waitFor(() => expect(messageServiceAdd).toHaveBeenCalledTimes(1));
     expect(messageServiceAdd).toHaveBeenCalledWith({
-      text: 'Authentication required',
+      detail: 'Authentication required',
       severity: 'error',
     });
     expect(screen.queryByRole('alert')).toBeNull();
