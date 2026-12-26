@@ -67,7 +67,6 @@ tasks:
     desc: Start SeaweedFS (S3 object storage) from Docker Compose 
     cmds:
       - docker compose up --detach seaweedfs
-      - docker compose ps seaweedfs
 
   infra-up:
     cmds:
