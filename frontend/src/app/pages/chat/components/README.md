@@ -2,7 +2,7 @@
 
 Optimus UI adapts 21 AI element patterns from [shadcn/ui](https://ui.shadcn.com/docs/ai-elements) for building agentic interfaces.
 
-All patterns are implemented as standalone, OnPush, signal-based Angular components built on `@openng/optimus-ui@2.2.3`. Import everything from [`index.ts`](./index.ts). Shared primitives: `AiTraceComponent` (collapsible agent step), `AiCodeBlockComponent`, `AiBubbleComponent`, `AiMarkdownComponent`, `AiHoverCardComponent`, `AiScrollContainerComponent`; shared types in [`ai-types.ts`](./shared/ai-types.ts). Each pattern has unit tests and a `*.demo.ts` covering its states. Visit `/chat-demo` for a mock streaming conversation and the pattern gallery.
+All patterns are implemented as standalone, OnPush, signal-based Angular components built on `@openng/optimus-ui@2.2.3`. Import everything from [`index.ts`](./index.ts). Shared primitives: `AiTraceComponent` (collapsible agent step), `AiCodeBlockComponent`, `AiBubbleComponent`, `AiMarkdownComponent`, `AiHoverCardComponent`, `AiScrollContainerComponent`; shared types in [`ai-types.ts`](./shared/ai-types.ts). Each pattern has unit tests.
 
 Status legend: ✅ implemented · ⚠️ implemented with noted differences from the React source.
 
