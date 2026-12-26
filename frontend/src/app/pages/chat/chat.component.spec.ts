@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MessageService } from '@openng/optimus-ui/api';
 import { AuthStateService } from '../../services/auth-state.service';
 import { ChatComponent } from './chat.component';
 
@@ -24,10 +25,13 @@ function assistantStream(text: string): Response {
   ]);
 }
 
+const messageServiceAdd = vi.fn();
+
 async function setup() {
   return render(ChatComponent, {
     providers: [
       { provide: AuthStateService, useValue: { accessToken: () => 'test-access-token' } },
+      { provide: MessageService, useValue: { add: messageServiceAdd } },
     ],
   });
 }
@@ -37,6 +41,7 @@ describe('ChatComponent', () => {
 
   afterEach(() => {
     fetchMock.mockReset();
+    messageServiceAdd.mockReset();
     vi.unstubAllGlobals();
   });
 
@@ -96,7 +101,7 @@ describe('ChatComponent', () => {
     ]);
   });
 
-  it('shows request errors in an alert', async () => {
+  it('shows request errors as a toast', async () => {
     fetchMock.mockResolvedValue(
       new Response('Authentication required', {
         status: 401,
@@ -111,9 +116,12 @@ describe('ChatComponent', () => {
     fireEvent.input(textarea);
     fireEvent.keyDown(textarea, { key: 'Enter' });
 
-    await waitFor(() =>
-      expect(screen.getByRole('alert').textContent).toContain('Authentication required'),
-    );
+    await waitFor(() => expect(messageServiceAdd).toHaveBeenCalledTimes(1));
+    expect(messageServiceAdd).toHaveBeenCalledWith({
+      text: 'Authentication required',
+      severity: 'error',
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('clears the conversation on reset', async () => {

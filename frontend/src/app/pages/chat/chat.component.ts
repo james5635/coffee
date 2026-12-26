@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, OnDestroy, computed, inject } from 
 import { Chat } from '@ai-sdk/angular';
 import { DefaultChatTransport } from 'ai/ui';
 import { AuthStateService } from '../../services/auth-state.service';
+import { MessageService } from '@openng/optimus-ui/api';
 import { AiChatComponent } from './components/chat/ai-chat.component';
 import type { AiPromptSubmit } from './components/prompt-input/ai-prompt-input.component';
 import { toAiChatStatus, toAiMessages } from './chat-adapter';
@@ -20,15 +21,7 @@ const SUGGESTIONS = [
   template: `
     <div class="h-full overflow-hidden p-4 md:p-8">
       <div class="mx-auto flex h-full min-h-0 max-w-5xl flex-col gap-3">
-        @if (chat.error; as error) {
-          <div
-            role="alert"
-            class="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
-          >
-            {{ error.message }}
-          </div>
-        }
-        <div class="min-h-0 flex-1 overflow-hidden rounded-xl border border-surface-200 dark:border-surface-800">
+        <div class="min-h-0 flex-1 overflow-hidden rounded-xl">
           <app-ai-chat
             [messages]="aiMessages()"
             [status]="aiStatus()"
@@ -50,12 +43,16 @@ const SUGGESTIONS = [
 })
 export class ChatComponent implements OnDestroy {
   private readonly authState = inject(AuthStateService);
+  private readonly messageService = inject(MessageService);
 
   readonly chat = new Chat({
     transport: new DefaultChatTransport({
       api: '/api/chat',
       headers: () => ({ Authorization: `Bearer ${this.authState.accessToken() ?? ''}` }),
     }),
+    onError: (error) => {
+      this.messageService.add({ text: error.message, severity: 'error' });
+    },
   });
 
   readonly suggestions = SUGGESTIONS;
