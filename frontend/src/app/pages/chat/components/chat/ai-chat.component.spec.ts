@@ -26,6 +26,8 @@ describe('AiChatComponent', () => {
     const viewport = screen.getByRole('log', { name: 'Conversation' });
     expect(root.classList.contains('h-full')).toBe(true);
     expect(root.classList.contains('overflow-hidden')).toBe(true);
+    expect(root.classList.contains('bg-surface-0')).toBe(false);
+    expect(root.classList.contains('dark:bg-surface-950')).toBe(false);
     expect(viewport.classList.contains('overflow-y-auto')).toBe(true);
   });
 

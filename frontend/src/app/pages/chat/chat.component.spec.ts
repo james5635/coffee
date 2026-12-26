@@ -45,11 +45,17 @@ describe('ChatComponent', () => {
     vi.stubGlobal('fetch', fetchMock);
     const { fixture } = await setup();
     const root = fixture.nativeElement.firstElementChild as HTMLElement;
-    const card = root.querySelector('.rounded-xl') as HTMLElement;
+    const container = root.firstElementChild as HTMLElement;
+    const card = container.firstElementChild as HTMLElement;
     expect(root.classList.contains('h-full')).toBe(true);
     expect(root.classList.contains('overflow-hidden')).toBe(true);
+    expect(root.classList.contains('p-4')).toBe(true);
+    expect(root.classList.contains('md:p-8')).toBe(true);
+    expect(container.classList.contains('max-w-5xl')).toBe(true);
     expect(card.classList.contains('min-h-0')).toBe(true);
     expect(card.classList.contains('overflow-hidden')).toBe(true);
+    expect(card.classList.contains('bg-surface-0')).toBe(false);
+    expect(card.classList.contains('dark:bg-surface-900')).toBe(false);
 
     const textarea = screen.getByLabelText('Message') as HTMLTextAreaElement;
     textarea.value = 'Hello';
