@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/james5635/coffee/backend/db"
 )
@@ -60,4 +61,74 @@ func (p *Postgres) CountActiveAdmins(ctx context.Context) (int32, error) {
 
 func (p *Postgres) RevokeAllRefreshTokensForUser(ctx context.Context, userID int64) error {
 	return p.queries.RevokeAllRefreshTokensForUser(ctx, userID)
+}
+
+// WithinEmployeeTx runs employee creation atomically: the account, its role
+// and the employment profile commit together or not at all.
+func (p *Postgres) WithinEmployeeTx(ctx context.Context, fn func(EmployeeTx) error) error {
+	if fn == nil {
+		return fmt.Errorf("employee transaction callback is required")
+	}
+	tx, err := p.conn.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin employee transaction: %w", err)
+	}
+	defer tx.Rollback()
+	if err := fn(&postgresEmployeeTx{queries: p.queries.WithTx(tx)}); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit employee transaction: %w", err)
+	}
+	return nil
+}
+
+type postgresEmployeeTx struct{ queries *db.Queries }
+
+func (tx *postgresEmployeeTx) GetUserByEmail(ctx context.Context, email string) (db.User, error) {
+	row, err := tx.queries.GetUserByEmail(ctx, email)
+	if err != nil {
+		return db.User{}, mapQueryError(err)
+	}
+	return row, nil
+}
+
+func (tx *postgresEmployeeTx) GetRoleByName(ctx context.Context, name string) (db.GetRoleByNameRow, error) {
+	row, err := tx.queries.GetRoleByName(ctx, name)
+	if err != nil {
+		return db.GetRoleByNameRow{}, mapQueryError(err)
+	}
+	return row, nil
+}
+
+func (tx *postgresEmployeeTx) CreateUserWithRoleAndAudit(ctx context.Context, params db.CreateUserParams, roleID int64, audit db.CreateAuditLogParams) (db.User, error) {
+	return createUserWithRoleAndAuditTx(ctx, tx.queries, params, roleID, audit)
+}
+
+func (tx *postgresEmployeeTx) ReplaceUserRoleWithAudit(ctx context.Context, userID, roleID int64, audit db.CreateAuditLogParams) error {
+	return replaceUserRoleWithAuditTx(ctx, tx.queries, userID, roleID, audit)
+}
+
+func (tx *postgresEmployeeTx) ListUserRoles(ctx context.Context, userID int64) ([]db.Role, error) {
+	rows, err := tx.queries.ListUserRoles(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	roles := make([]db.Role, 0, len(rows))
+	for _, row := range rows {
+		roles = append(roles, db.Role{ID: row.ID, Name: row.Name, Description: row.Description})
+	}
+	return roles, nil
+}
+
+func (tx *postgresEmployeeTx) UpdateEmployeeProfileWithAudit(ctx context.Context, params db.UpdateEmployeeProfileParams, audit db.CreateAuditLogParams) (db.UpdateEmployeeProfileRow, error) {
+	return updateEmployeeProfileWithAuditTx(ctx, tx.queries, params, audit)
+}
+
+func (tx *postgresEmployeeTx) GetEmployeeByID(ctx context.Context, id int64) (db.GetEmployeeByIDRow, error) {
+	row, err := tx.queries.GetEmployeeByID(ctx, id)
+	if err != nil {
+		return db.GetEmployeeByIDRow{}, mapQueryError(err)
+	}
+	return row, nil
 }

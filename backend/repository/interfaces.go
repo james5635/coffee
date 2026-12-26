@@ -214,6 +214,22 @@ type EmployeeRepository interface {
 	ListRoles(ctx context.Context) ([]db.Role, error)
 	ReplaceUserRoleWithAudit(ctx context.Context, userID, roleID int64, audit db.CreateAuditLogParams) error
 	UpdateEmployeeProfileWithAudit(ctx context.Context, params db.UpdateEmployeeProfileParams, audit db.CreateAuditLogParams) (db.UpdateEmployeeProfileRow, error)
+	// WithinEmployeeTx runs employee creation (account, role and profile)
+	// atomically in one transaction (BR-GEN-06).
+	WithinEmployeeTx(ctx context.Context, fn func(EmployeeTx) error) error
+}
+
+// EmployeeTx is the employee-creation transaction surface. Every method
+// runs on the same database transaction, so a failure in any step rolls
+// back the whole employee creation.
+type EmployeeTx interface {
+	GetUserByEmail(ctx context.Context, email string) (db.User, error)
+	GetRoleByName(ctx context.Context, name string) (db.GetRoleByNameRow, error)
+	CreateUserWithRoleAndAudit(ctx context.Context, params db.CreateUserParams, roleID int64, audit db.CreateAuditLogParams) (db.User, error)
+	ReplaceUserRoleWithAudit(ctx context.Context, userID, roleID int64, audit db.CreateAuditLogParams) error
+	ListUserRoles(ctx context.Context, userID int64) ([]db.Role, error)
+	UpdateEmployeeProfileWithAudit(ctx context.Context, params db.UpdateEmployeeProfileParams, audit db.CreateAuditLogParams) (db.UpdateEmployeeProfileRow, error)
+	GetEmployeeByID(ctx context.Context, id int64) (db.GetEmployeeByIDRow, error)
 }
 
 // CustomerRepository exposes the customer queries consumed by CustomerService.

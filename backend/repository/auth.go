@@ -188,23 +188,29 @@ func (p *Postgres) ListRoles(ctx context.Context) ([]db.Role, error) {
 // audit entry in one transaction (BR-GEN-02).
 func (p *Postgres) ReplaceUserRoleWithAudit(ctx context.Context, userID, roleID int64, audit db.CreateAuditLogParams) error {
 	return p.inTx(ctx, func(q *db.Queries) error {
-		adminRole, err := q.GetRoleByName(ctx, "admin")
-		if err != nil {
-			return err
-		}
-		if err := guardLastActiveAdmin(ctx, q, userID, roleID != adminRole.ID); err != nil {
-			return err
-		}
-		if err := q.RemoveAllRolesFromUser(ctx, userID); err != nil {
-			return err
-		}
-		if err := q.AssignRoleToUser(ctx, db.AssignRoleToUserParams{UserID: userID, RoleID: roleID}); err != nil {
-			return err
-		}
-		audit.EntityID = sql.NullInt64{Int64: userID, Valid: true}
-		_, err = q.CreateAuditLog(ctx, audit)
-		return err
+		return replaceUserRoleWithAuditTx(ctx, q, userID, roleID, audit)
 	})
+}
+
+// replaceUserRoleWithAuditTx is the transaction-scoped form of
+// ReplaceUserRoleWithAudit, shared with the employee-creation transaction.
+func replaceUserRoleWithAuditTx(ctx context.Context, q *db.Queries, userID, roleID int64, audit db.CreateAuditLogParams) error {
+	adminRole, err := q.GetRoleByName(ctx, "admin")
+	if err != nil {
+		return err
+	}
+	if err := guardLastActiveAdmin(ctx, q, userID, roleID != adminRole.ID); err != nil {
+		return err
+	}
+	if err := q.RemoveAllRolesFromUser(ctx, userID); err != nil {
+		return err
+	}
+	if err := q.AssignRoleToUser(ctx, db.AssignRoleToUserParams{UserID: userID, RoleID: roleID}); err != nil {
+		return err
+	}
+	audit.EntityID = sql.NullInt64{Int64: userID, Valid: true}
+	_, err = q.CreateAuditLog(ctx, audit)
+	return err
 }
 
 func (p *Postgres) SetUserActiveWithAudit(ctx context.Context, userID int64, isActive bool, audit db.CreateAuditLogParams) error {
@@ -268,25 +274,32 @@ func (p *Postgres) CreateUserWithRole(ctx context.Context, params db.CreateUserP
 func (p *Postgres) CreateUserWithRoleAndAudit(ctx context.Context, params db.CreateUserParams, roleID int64, audit db.CreateAuditLogParams) (db.User, error) {
 	var user db.User
 	err := p.inTx(ctx, func(q *db.Queries) error {
-		created, err := q.CreateUser(ctx, params)
-		if err != nil {
-			return err
-		}
-		if err := q.AssignRoleToUser(ctx, db.AssignRoleToUserParams{UserID: created.ID, RoleID: roleID}); err != nil {
-			return err
-		}
-		audit.EntityID = sql.NullInt64{Int64: created.ID, Valid: true}
-		if _, err := q.CreateAuditLog(ctx, audit); err != nil {
-			return err
-		}
-		user = db.User{
-			ID: created.ID, Email: created.Email, PasswordHash: created.PasswordHash,
-			DisplayName: created.DisplayName, Phone: created.Phone, IsActive: created.IsActive,
-			CreatedAt: created.CreatedAt, UpdatedAt: created.UpdatedAt,
-		}
-		return nil
+		var err error
+		user, err = createUserWithRoleAndAuditTx(ctx, q, params, roleID, audit)
+		return err
 	})
 	return user, err
+}
+
+// createUserWithRoleAndAuditTx is the transaction-scoped form of
+// CreateUserWithRoleAndAudit, shared with the employee-creation transaction.
+func createUserWithRoleAndAuditTx(ctx context.Context, q *db.Queries, params db.CreateUserParams, roleID int64, audit db.CreateAuditLogParams) (db.User, error) {
+	created, err := q.CreateUser(ctx, params)
+	if err != nil {
+		return db.User{}, err
+	}
+	if err := q.AssignRoleToUser(ctx, db.AssignRoleToUserParams{UserID: created.ID, RoleID: roleID}); err != nil {
+		return db.User{}, err
+	}
+	audit.EntityID = sql.NullInt64{Int64: created.ID, Valid: true}
+	if _, err := q.CreateAuditLog(ctx, audit); err != nil {
+		return db.User{}, err
+	}
+	return db.User{
+		ID: created.ID, Email: created.Email, PasswordHash: created.PasswordHash,
+		DisplayName: created.DisplayName, Phone: created.Phone, IsActive: created.IsActive,
+		CreatedAt: created.CreatedAt, UpdatedAt: created.UpdatedAt,
+	}, nil
 }
 
 // UpdateEmployeeProfileWithAudit persists the employment profile and its audit
@@ -294,17 +307,26 @@ func (p *Postgres) CreateUserWithRoleAndAudit(ctx context.Context, params db.Cre
 func (p *Postgres) UpdateEmployeeProfileWithAudit(ctx context.Context, params db.UpdateEmployeeProfileParams, audit db.CreateAuditLogParams) (db.UpdateEmployeeProfileRow, error) {
 	var row db.UpdateEmployeeProfileRow
 	err := p.inTx(ctx, func(q *db.Queries) error {
-		if err := guardLastActiveAdmin(ctx, q, params.ID, !params.IsActive); err != nil {
-			return err
-		}
 		var err error
-		row, err = q.UpdateEmployeeProfile(ctx, params)
-		if err != nil {
-			return err
-		}
-		audit.EntityID = sql.NullInt64{Int64: row.ID, Valid: true}
-		_, err = q.CreateAuditLog(ctx, audit)
+		row, err = updateEmployeeProfileWithAuditTx(ctx, q, params, audit)
 		return err
 	})
 	return row, err
+}
+
+// updateEmployeeProfileWithAuditTx is the transaction-scoped form of
+// UpdateEmployeeProfileWithAudit, shared with the employee-creation transaction.
+func updateEmployeeProfileWithAuditTx(ctx context.Context, q *db.Queries, params db.UpdateEmployeeProfileParams, audit db.CreateAuditLogParams) (db.UpdateEmployeeProfileRow, error) {
+	if err := guardLastActiveAdmin(ctx, q, params.ID, !params.IsActive); err != nil {
+		return db.UpdateEmployeeProfileRow{}, err
+	}
+	row, err := q.UpdateEmployeeProfile(ctx, params)
+	if err != nil {
+		return db.UpdateEmployeeProfileRow{}, err
+	}
+	audit.EntityID = sql.NullInt64{Int64: row.ID, Valid: true}
+	if _, err := q.CreateAuditLog(ctx, audit); err != nil {
+		return db.UpdateEmployeeProfileRow{}, err
+	}
+	return row, nil
 }

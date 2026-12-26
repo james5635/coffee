@@ -10,20 +10,26 @@ import (
 
 	"github.com/james5635/coffee/backend/db"
 	"github.com/james5635/coffee/backend/repository"
+	"github.com/james5635/coffee/backend/utils"
 )
 
 type employeeService struct {
 	repository repository.EmployeeRepository
-	accounts   AuthService
 }
 
-func NewEmployeeService(repository repository.EmployeeRepository, accounts AuthService) EmployeeService {
-	return &employeeService{repository: repository, accounts: accounts}
+func NewEmployeeService(repository repository.EmployeeRepository) EmployeeService {
+	return &employeeService{repository: repository}
 }
 
 // CreateEmployee creates the staff account (admin/cashier/barista) and its
-// employment record in one operation (FR-EMP-01/02).
+// employment record in one operation (FR-EMP-01/02). All inputs are
+// validated before any write, and the account, role and profile are written
+// in a single transaction, so a failure leaves no partial state behind.
 func (s *employeeService) CreateEmployee(ctx context.Context, input CreateEmployeeInput) (EmployeeView, error) {
+	principal, err := principalFor(ctx)
+	if err != nil {
+		return EmployeeView{}, err
+	}
 	if err := requireAdmin(ctx); err != nil {
 		return EmployeeView{}, err
 	}
@@ -31,25 +37,16 @@ func (s *employeeService) CreateEmployee(ctx context.Context, input CreateEmploy
 	if role == "" || role == "customer" {
 		return EmployeeView{}, fmt.Errorf("%w: staff role is required", ErrInvalidInput)
 	}
-	user, err := s.accounts.CreateStaffUser(ctx, CreateStaffInput{
-		RegisterInput: RegisterInput{
-			Email: input.Email, Password: input.Password, DisplayName: input.DisplayName,
-		},
-		Role: role,
-	})
-	if err != nil {
-		// FR-EMP-02: an existing account is linked instead of duplicated.
-		if !errors.Is(err, ErrConflict) {
-			return EmployeeView{}, err
-		}
-		existing, lookupErr := s.repository.GetUserByEmail(ctx, strings.ToLower(strings.TrimSpace(input.Email)))
-		if lookupErr != nil {
-			return EmployeeView{}, err
-		}
-		if _, roleErr := s.accounts.SetUserRole(ctx, existing.ID, role); roleErr != nil {
-			return EmployeeView{}, roleErr
-		}
-		user = existing
+	email := strings.ToLower(strings.TrimSpace(input.Email))
+	if !strings.Contains(email, "@") {
+		return EmployeeView{}, fmt.Errorf("%w: a valid email is required", ErrInvalidInput)
+	}
+	if len(input.Password) < 8 {
+		return EmployeeView{}, fmt.Errorf("%w: password must be at least 8 characters", ErrInvalidInput)
+	}
+	displayName := strings.TrimSpace(input.DisplayName)
+	if displayName == "" {
+		displayName = email
 	}
 	var hireDate sql.NullTime
 	if strings.TrimSpace(input.HireDate) != "" {
@@ -59,26 +56,69 @@ func (s *employeeService) CreateEmployee(ctx context.Context, input CreateEmploy
 		}
 		hireDate = sql.NullTime{Time: parsed, Valid: true}
 	}
-	principal, err := principalFor(ctx)
+	// Hashing is pure, so it can safely happen before the transaction.
+	hash, err := utils.HashPassword(input.Password)
+	if err != nil {
+		return EmployeeView{}, fmt.Errorf("hash password: %w", err)
+	}
+
+	var created db.GetEmployeeByIDRow
+	err = s.repository.WithinEmployeeTx(ctx, func(tx repository.EmployeeTx) error {
+		newRole, err := tx.GetRoleByName(ctx, role)
+		if err != nil {
+			return fmt.Errorf("resolve role %q: %w", role, serviceRepositoryError(err))
+		}
+		existing, err := tx.GetUserByEmail(ctx, email)
+		if err != nil && !errors.Is(err, repository.ErrNotFound) {
+			return fmt.Errorf("check user: %w", err)
+		}
+		var user db.User
+		if err != nil {
+			// New account: create it with its role and audit entry.
+			user, err = tx.CreateUserWithRoleAndAudit(ctx, db.CreateUserParams{
+				Email: email, PasswordHash: hash, DisplayName: displayName,
+			}, newRole.ID, db.CreateAuditLogParams{
+				ActorID: auditActorID(principal.UserID), Action: "create", Entity: "user",
+				AfterSummary: fmt.Sprintf("role=%s", role),
+			})
+			if err != nil {
+				return fmt.Errorf("create user with role %q: %w", role, err)
+			}
+		} else {
+			// FR-EMP-02: an existing account is linked instead of duplicated.
+			currentRoles, err := tx.ListUserRoles(ctx, existing.ID)
+			if err != nil {
+				return fmt.Errorf("list user roles: %w", err)
+			}
+			if err := tx.ReplaceUserRoleWithAudit(ctx, existing.ID, newRole.ID, db.CreateAuditLogParams{
+				ActorID: auditActorID(principal.UserID), Action: "update_role", Entity: "user",
+				BeforeSummary: roleNames(currentRoles), AfterSummary: role,
+			}); err != nil {
+				return fmt.Errorf("replace role: %w", serviceRepositoryError(err))
+			}
+			user = existing
+		}
+		if _, err := tx.UpdateEmployeeProfileWithAudit(ctx, db.UpdateEmployeeProfileParams{
+			ID: user.ID, DisplayName: user.DisplayName,
+			Phone:    nullStringFromPtr(strings.TrimSpace(input.Phone)),
+			Position: strings.TrimSpace(input.Position), HireDate: hireDate,
+			IsActive: true,
+		}, db.CreateAuditLogParams{
+			ActorID: auditActorID(principal.UserID), Action: "create", Entity: "employee",
+			AfterSummary: fmt.Sprintf("email=%s role=%s", user.Email, role),
+		}); err != nil {
+			return fmt.Errorf("update employee profile: %w", err)
+		}
+		created, err = tx.GetEmployeeByID(ctx, user.ID)
+		if err != nil {
+			return fmt.Errorf("get employee: %w", serviceRepositoryError(err))
+		}
+		return nil
+	})
 	if err != nil {
 		return EmployeeView{}, err
 	}
-	if _, err := s.repository.UpdateEmployeeProfileWithAudit(ctx, db.UpdateEmployeeProfileParams{
-		ID: user.ID, DisplayName: user.DisplayName,
-		Phone:    nullStringFromPtr(strings.TrimSpace(input.Phone)),
-		Position: strings.TrimSpace(input.Position), HireDate: hireDate,
-		IsActive: true,
-	}, db.CreateAuditLogParams{
-		ActorID: auditActorID(principal.UserID), Action: "create", Entity: "employee",
-		AfterSummary: fmt.Sprintf("email=%s role=%s", user.Email, role),
-	}); err != nil {
-		return EmployeeView{}, fmt.Errorf("update employee profile: %w", err)
-	}
-	row, err := s.repository.GetEmployeeByID(ctx, user.ID)
-	if err != nil {
-		return EmployeeView{}, serviceRepositoryError(err)
-	}
-	return employeeView(row.ID, row.Email, row.DisplayName, row.Phone, row.Position, row.HireDate, row.IsActive, row.RoleName, row.CreatedAt), nil
+	return employeeView(created.ID, created.Email, created.DisplayName, created.Phone, created.Position, created.HireDate, created.IsActive, created.RoleName, created.CreatedAt), nil
 }
 
 // UpdateEmployeeRole replaces the employee's role while protecting the last
