@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -249,6 +250,60 @@ func (p *Postgres) UpdateUserProfileWithAudit(ctx context.Context, params db.Upd
 		return err
 	})
 	return user, err
+}
+
+// UpdateUserProfileAndCustomer updates the account profile and, when the
+// account has a linked customer record, that record in one transaction, so a
+// failed customer write rolls the account change back instead of leaving the
+// two profiles disagreeing (FR-CUST-02).
+func (p *Postgres) UpdateUserProfileAndCustomer(ctx context.Context, params db.UpdateUserProfileParams) (db.User, error) {
+	var user db.User
+	err := p.inTx(ctx, func(q *db.Queries) error {
+		var err error
+		user, err = updateUserProfileAndCustomerTx(ctx, q, params, nil)
+		return err
+	})
+	return user, err
+}
+
+// UpdateUserProfileAndCustomerWithAudit is UpdateUserProfileAndCustomer plus
+// the audit entry, all in the same transaction (BR-AUD-01).
+func (p *Postgres) UpdateUserProfileAndCustomerWithAudit(ctx context.Context, params db.UpdateUserProfileParams, audit db.CreateAuditLogParams) (db.User, error) {
+	var user db.User
+	err := p.inTx(ctx, func(q *db.Queries) error {
+		var err error
+		user, err = updateUserProfileAndCustomerTx(ctx, q, params, &audit)
+		return err
+	})
+	return user, err
+}
+
+// updateUserProfileAndCustomerTx is the transaction-scoped form of the two
+// UpdateUserProfileAndCustomer methods.
+func updateUserProfileAndCustomerTx(ctx context.Context, q *db.Queries, params db.UpdateUserProfileParams, audit *db.CreateAuditLogParams) (db.User, error) {
+	user, err := q.UpdateUserProfile(ctx, params)
+	if err != nil {
+		return db.User{}, err
+	}
+	customer, err := q.GetCustomerByUserID(ctx, sql.NullInt64{Int64: params.ID, Valid: true})
+	if err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			return db.User{}, err
+		}
+		// Staff accounts have no linked customer record; the account
+		// update alone stands.
+	} else if _, err := q.UpdateCustomerProfile(ctx, db.UpdateCustomerProfileParams{
+		ID: customer.ID, DisplayName: params.DisplayName, Phone: params.Phone,
+	}); err != nil {
+		return db.User{}, err
+	}
+	if audit != nil {
+		audit.EntityID = sql.NullInt64{Int64: user.ID, Valid: true}
+		if _, err := q.CreateAuditLog(ctx, *audit); err != nil {
+			return db.User{}, err
+		}
+	}
+	return user, nil
 }
 
 // CreateUserWithRole creates a user account and assigns its role in one

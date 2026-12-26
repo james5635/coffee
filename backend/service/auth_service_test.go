@@ -19,12 +19,16 @@ import (
 const testPassword = "secret-password"
 
 type fakeAuthRepository struct {
-	mu      sync.Mutex
-	catalog map[string]db.Role
-	users   map[int64]db.User
-	byEmail map[string]int64
-	roles   map[int64][]db.Role
-	perms   map[int64][]db.Permission
+	mu        sync.Mutex
+	catalog   map[string]db.Role
+	users     map[int64]db.User
+	byEmail   map[string]int64
+	roles     map[int64][]db.Role
+	perms     map[int64][]db.Permission
+	customers map[int64]db.Customer // by user ID
+	// customerUpdateErr, when set, makes customer profile writes fail
+	// without persisting anything.
+	customerUpdateErr       error
 	tokens                  map[string]db.RefreshToken // tokenHash -> token
 	nextID                  int64
 	createUserWithRoleCalls int
@@ -55,8 +59,9 @@ func newFakeAuthRepository() *fakeAuthRepository {
 		perms: map[int64][]db.Permission{
 			1: {{ID: 1, Code: "menu.read", Description: "read menu"}, {ID: 2, Code: "order.create", Description: "create orders"}},
 		},
-		tokens: map[string]db.RefreshToken{},
-		nextID: 1,
+		customers: map[int64]db.Customer{},
+		tokens:    map[string]db.RefreshToken{},
+		nextID:    1,
 	}
 	return repo
 }
@@ -630,6 +635,115 @@ func TestUpdateProfileUpdatesOwnFields(t *testing.T) {
 	}
 }
 
+// TestUpdateProfileRollsBackAccountWhenCustomerUpdateFails is the regression
+// test for the split profile write: when the linked customer record cannot be
+// updated, the account change must not remain committed, or the two profiles
+// disagree while the API reports an error.
+func TestUpdateProfileRollsBackAccountWhenCustomerUpdateFails(t *testing.T) {
+	repo := newFakeAuthRepository()
+	repo.customers[1] = db.Customer{ID: 10, UserID: sql.NullInt64{Int64: 1, Valid: true}, DisplayName: "Alice", Email: sql.NullString{String: "alice@example.com", Valid: true}}
+	repo.customerUpdateErr = errors.New("customer write failed")
+	svc := newAuthService(t, repo)
+	ctx := utils.WithPrincipal(context.Background(), utils.NewPrincipal(1, []string{"customer"}, nil))
+
+	displayName := "Alice Updated"
+	phone := "555-0100"
+	if _, err := svc.UpdateProfile(ctx, UpdateProfileInput{DisplayName: &displayName, Phone: &phone}); err == nil {
+		t.Fatal("expected error when the customer profile write fails")
+	}
+	user, err := repo.GetUserByID(ctx, 1)
+	if err != nil {
+		t.Fatalf("GetUserByID: %v", err)
+	}
+	if user.DisplayName != "Alice" || user.Phone.Valid {
+		t.Fatalf("account change leaked despite customer failure: %+v, want original Alice with no phone", user)
+	}
+	customer, err := repo.GetCustomerByUserID(ctx, 1)
+	if err != nil {
+		t.Fatalf("GetCustomerByUserID: %v", err)
+	}
+	if customer.DisplayName != "Alice" || customer.Phone.Valid {
+		t.Fatalf("customer record changed despite failure: %+v", customer)
+	}
+}
+
+func TestUpdateProfileSyncsLinkedCustomerRecord(t *testing.T) {
+	repo := newFakeAuthRepository()
+	repo.customers[1] = db.Customer{ID: 10, UserID: sql.NullInt64{Int64: 1, Valid: true}, DisplayName: "Alice", Email: sql.NullString{String: "alice@example.com", Valid: true}}
+	svc := newAuthService(t, repo)
+	ctx := utils.WithPrincipal(context.Background(), utils.NewPrincipal(1, []string{"customer"}, nil))
+
+	displayName := "Alice Updated"
+	phone := "555-0100"
+	if _, err := svc.UpdateProfile(ctx, UpdateProfileInput{DisplayName: &displayName, Phone: &phone}); err != nil {
+		t.Fatalf("UpdateProfile: %v", err)
+	}
+	customer, err := repo.GetCustomerByUserID(ctx, 1)
+	if err != nil {
+		t.Fatalf("GetCustomerByUserID: %v", err)
+	}
+	if customer.DisplayName != displayName || customer.Phone.String != phone || !customer.Phone.Valid {
+		t.Fatalf("customer record = %+v, want %q / %q", customer, displayName, phone)
+	}
+}
+
+func TestUpdateUserRequiresPrincipal(t *testing.T) {
+	svc := newAuthService(t, newFakeAuthRepository())
+	displayName := "X"
+	if _, err := svc.UpdateUser(context.Background(), 1, UpdateProfileInput{DisplayName: &displayName}); !errors.Is(err, ErrUnauthenticated) {
+		t.Errorf("expected ErrUnauthenticated, got %v", err)
+	}
+}
+
+// TestUpdateUserRollsBackAccountWhenCustomerUpdateFails covers the admin
+// update path: the audited account change and the linked customer record
+// must succeed or fail together.
+func TestUpdateUserRollsBackAccountWhenCustomerUpdateFails(t *testing.T) {
+	repo := newFakeAuthRepository()
+	repo.customers[1] = db.Customer{ID: 10, UserID: sql.NullInt64{Int64: 1, Valid: true}, DisplayName: "Alice", Email: sql.NullString{String: "alice@example.com", Valid: true}}
+	repo.customerUpdateErr = errors.New("customer write failed")
+	svc := newAuthService(t, repo)
+
+	displayName := "Alice Updated"
+	phone := "555-0100"
+	if _, err := svc.UpdateUser(adminManagerContext(), 1, UpdateProfileInput{DisplayName: &displayName, Phone: &phone}); err == nil {
+		t.Fatal("expected error when the customer profile write fails")
+	}
+	user, err := repo.GetUserByID(context.Background(), 1)
+	if err != nil {
+		t.Fatalf("GetUserByID: %v", err)
+	}
+	if user.DisplayName != "Alice" || user.Phone.Valid {
+		t.Fatalf("account change leaked despite customer failure: %+v, want original Alice with no phone", user)
+	}
+	customer, err := repo.GetCustomerByUserID(context.Background(), 1)
+	if err != nil {
+		t.Fatalf("GetCustomerByUserID: %v", err)
+	}
+	if customer.DisplayName != "Alice" || customer.Phone.Valid {
+		t.Fatalf("customer record changed despite failure: %+v", customer)
+	}
+}
+
+func TestUpdateUserSyncsLinkedCustomerRecord(t *testing.T) {
+	repo := newFakeAuthRepository()
+	repo.customers[1] = db.Customer{ID: 10, UserID: sql.NullInt64{Int64: 1, Valid: true}, DisplayName: "Alice", Email: sql.NullString{String: "alice@example.com", Valid: true}}
+	svc := newAuthService(t, repo)
+
+	displayName := "Alice Updated"
+	phone := "555-0100"
+	if _, err := svc.UpdateUser(adminManagerContext(), 1, UpdateProfileInput{DisplayName: &displayName, Phone: &phone}); err != nil {
+		t.Fatalf("UpdateUser: %v", err)
+	}
+	customer, err := repo.GetCustomerByUserID(context.Background(), 1)
+	if err != nil {
+		t.Fatalf("GetCustomerByUserID: %v", err)
+	}
+	if customer.DisplayName != displayName || customer.Phone.String != phone || !customer.Phone.Valid {
+		t.Fatalf("customer record = %+v, want %q / %q", customer, displayName, phone)
+	}
+}
+
 func TestUpdateProfileRequiresPrincipal(t *testing.T) {
 	svc := newAuthService(t, newFakeAuthRepository())
 	displayName := "X"
@@ -824,11 +938,30 @@ func TestSetUserActiveProtectsLastAdminAndRevokesTokens(t *testing.T) {
 }
 
 func (f *fakeAuthRepository) GetCustomerByUserID(ctx context.Context, userID int64) (db.Customer, error) {
-	return db.Customer{}, repository.ErrNotFound
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	customer, ok := f.customers[userID]
+	if !ok {
+		return db.Customer{}, repository.ErrNotFound
+	}
+	return customer, nil
 }
 
 func (f *fakeAuthRepository) UpdateCustomerProfile(ctx context.Context, params db.UpdateCustomerProfileParams) (db.Customer, error) {
-	return db.Customer{ID: params.ID, DisplayName: params.DisplayName, Phone: params.Phone}, nil
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.customerUpdateErr != nil {
+		return db.Customer{}, f.customerUpdateErr
+	}
+	for userID, customer := range f.customers {
+		if customer.ID == params.ID {
+			customer.DisplayName = params.DisplayName
+			customer.Phone = params.Phone
+			f.customers[userID] = customer
+			return customer, nil
+		}
+	}
+	return db.Customer{}, repository.ErrNotFound
 }
 
 // checkLastAdminLocked mirrors the repository's transactional last-admin guard.
@@ -909,6 +1042,34 @@ func (f *fakeAuthRepository) SetUserActiveWithAudit(ctx context.Context, userID 
 
 func (f *fakeAuthRepository) UpdateUserProfileWithAudit(ctx context.Context, params db.UpdateUserProfileParams, audit db.CreateAuditLogParams) (db.User, error) {
 	return f.UpdateUserProfile(ctx, params)
+}
+
+// UpdateUserProfileAndCustomer mirrors the real repository's transaction:
+// when a linked customer record exists and its write fails, neither the
+// account nor the customer record is changed.
+func (f *fakeAuthRepository) UpdateUserProfileAndCustomer(ctx context.Context, params db.UpdateUserProfileParams) (db.User, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	user, ok := f.users[params.ID]
+	if !ok {
+		return db.User{}, repository.ErrNotFound
+	}
+	if _, exists := f.customers[params.ID]; exists && f.customerUpdateErr != nil {
+		return db.User{}, f.customerUpdateErr
+	}
+	user.DisplayName = params.DisplayName
+	user.Phone = params.Phone
+	f.users[params.ID] = user
+	if customer, exists := f.customers[params.ID]; exists {
+		customer.DisplayName = params.DisplayName
+		customer.Phone = params.Phone
+		f.customers[params.ID] = customer
+	}
+	return user, nil
+}
+
+func (f *fakeAuthRepository) UpdateUserProfileAndCustomerWithAudit(ctx context.Context, params db.UpdateUserProfileParams, audit db.CreateAuditLogParams) (db.User, error) {
+	return f.UpdateUserProfileAndCustomer(ctx, params)
 }
 
 func (f *fakeAuthRepository) CreateUserWithRole(ctx context.Context, params db.CreateUserParams, roleID int64) (db.User, error) {

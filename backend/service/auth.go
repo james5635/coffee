@@ -214,21 +214,13 @@ func (s *authService) UpdateProfile(ctx context.Context, input UpdateProfileInpu
 	if input.Phone != nil {
 		phone = sql.NullString{String: strings.TrimSpace(*input.Phone), Valid: strings.TrimSpace(*input.Phone) != ""}
 	}
-	user, err := s.repository.UpdateUserProfile(ctx, db.UpdateUserProfileParams{
+	// Update the account and its linked customer record in one transaction,
+	// so a failed customer write rolls the account change back (FR-CUST-02).
+	user, err := s.repository.UpdateUserProfileAndCustomer(ctx, db.UpdateUserProfileParams{
 		ID: principal.UserID, DisplayName: displayName, Phone: phone,
 	})
 	if err != nil {
 		return Viewer{}, fmt.Errorf("update profile: %w", err)
-	}
-	// Keep the customer record in sync with the account profile (FR-CUST-02).
-	if customer, err := s.repository.GetCustomerByUserID(ctx, principal.UserID); err == nil {
-		if _, err := s.repository.UpdateCustomerProfile(ctx, db.UpdateCustomerProfileParams{
-			ID: customer.ID, DisplayName: displayName, Phone: phone,
-		}); err != nil {
-			return Viewer{}, fmt.Errorf("update customer profile: %w", err)
-		}
-	} else if !errors.Is(err, repository.ErrNotFound) {
-		return Viewer{}, fmt.Errorf("get customer: %w", err)
 	}
 	roles := make([]string, 0, len(principal.Roles))
 	for role := range principal.Roles {
@@ -673,7 +665,9 @@ func (s *authService) UpdateUser(ctx context.Context, userID int64, input Update
 		trimmed := strings.TrimSpace(*input.Phone)
 		phone = sql.NullString{String: trimmed, Valid: trimmed != ""}
 	}
-	updated, err := s.repository.UpdateUserProfileWithAudit(ctx, db.UpdateUserProfileParams{
+	// Update the account, its audit entry and its linked customer record in
+	// one transaction, so a failed customer write rolls the rest back.
+	updated, err := s.repository.UpdateUserProfileAndCustomerWithAudit(ctx, db.UpdateUserProfileParams{
 		ID: userID, DisplayName: displayName, Phone: phone,
 	}, db.CreateAuditLogParams{
 		ActorID: auditActorID(principal.UserID), Action: "update", Entity: "user",
@@ -682,15 +676,6 @@ func (s *authService) UpdateUser(ctx context.Context, userID int64, input Update
 	})
 	if err != nil {
 		return UserView{}, fmt.Errorf("update user: %w", err)
-	}
-	if customer, err := s.repository.GetCustomerByUserID(ctx, userID); err == nil {
-		if _, err := s.repository.UpdateCustomerProfile(ctx, db.UpdateCustomerProfileParams{
-			ID: customer.ID, DisplayName: displayName, Phone: phone,
-		}); err != nil {
-			return UserView{}, fmt.Errorf("update customer profile: %w", err)
-		}
-	} else if !errors.Is(err, repository.ErrNotFound) {
-		return UserView{}, fmt.Errorf("get customer: %w", err)
 	}
 	roles, err := s.repository.ListUserRoles(ctx, userID)
 	if err != nil {

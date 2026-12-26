@@ -254,6 +254,176 @@ func TestRotateRefreshTokenIntegration(t *testing.T) {
 	}
 }
 
+// seedProfileUser inserts a bare user account and registers cleanup of the
+// user and any linked customer record.
+func seedProfileUser(t *testing.T, p *Postgres, displayName string) db.User {
+	t.Helper()
+	ctx := context.Background()
+	user, err := p.queries.CreateUser(ctx, db.CreateUserParams{
+		Email:        fmt.Sprintf("profile.%d@example.com", time.Now().UnixNano()),
+		PasswordHash: "$2a$10$integrationtestdummyhash",
+		DisplayName:  displayName,
+	})
+	if err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = p.conn.ExecContext(ctx, "DELETE FROM customers WHERE user_id = $1", user.ID)
+		_, _ = p.conn.ExecContext(ctx, "DELETE FROM users WHERE id = $1", user.ID)
+	})
+	return user
+}
+
+func seedProfileCustomer(t *testing.T, p *Postgres, user db.User) db.Customer {
+	t.Helper()
+	ctx := context.Background()
+	customer, err := p.queries.CreateCustomer(ctx, db.CreateCustomerParams{
+		UserID:      sql.NullInt64{Int64: user.ID, Valid: true},
+		DisplayName: user.DisplayName,
+		Email:       sql.NullString{String: user.Email, Valid: true},
+	})
+	if err != nil {
+		t.Fatalf("CreateCustomer: %v", err)
+	}
+	return customer
+}
+
+// TestUpdateUserProfileAndCustomerSyncsBothRecords covers FR-CUST-02: one
+// call updates the account and its linked customer record together.
+func TestUpdateUserProfileAndCustomerSyncsBothRecords(t *testing.T) {
+	ctx := context.Background()
+	p := authIntegrationDB(t)
+	user := seedProfileUser(t, p, "Original Name")
+	seedProfileCustomer(t, p, user)
+
+	updated, err := p.UpdateUserProfileAndCustomer(ctx, db.UpdateUserProfileParams{
+		ID: user.ID, DisplayName: "Updated Name",
+		Phone: sql.NullString{String: "555-0199", Valid: true},
+	})
+	if err != nil {
+		t.Fatalf("UpdateUserProfileAndCustomer: %v", err)
+	}
+	if updated.DisplayName != "Updated Name" || updated.Phone.String != "555-0199" {
+		t.Fatalf("updated account = %+v, want Updated Name / 555-0199", updated)
+	}
+	customer, err := p.GetCustomerByUserID(ctx, user.ID)
+	if err != nil {
+		t.Fatalf("GetCustomerByUserID: %v", err)
+	}
+	if customer.DisplayName != "Updated Name" || customer.Phone.String != "555-0199" {
+		t.Fatalf("customer record = %+v, want Updated Name / 555-0199", customer)
+	}
+}
+
+func TestUpdateUserProfileAndCustomerWithoutCustomerRecord(t *testing.T) {
+	ctx := context.Background()
+	p := authIntegrationDB(t)
+	user := seedProfileUser(t, p, "Staff Name")
+
+	updated, err := p.UpdateUserProfileAndCustomer(ctx, db.UpdateUserProfileParams{
+		ID: user.ID, DisplayName: "Staff Updated",
+	})
+	if err != nil {
+		t.Fatalf("UpdateUserProfileAndCustomer for user without customer record: %v", err)
+	}
+	if updated.DisplayName != "Staff Updated" {
+		t.Fatalf("updated account = %+v, want Staff Updated", updated)
+	}
+	if _, err := p.GetCustomerByUserID(ctx, user.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected no customer record, got %v", err)
+	}
+}
+
+// TestUpdateUserProfileAndCustomerRollsBackOnCustomerFailure is the regression
+// test for the split profile write: when the customer update fails, the
+// account change must roll back too, leaving both profiles unchanged.
+func TestUpdateUserProfileAndCustomerRollsBackOnCustomerFailure(t *testing.T) {
+	ctx := context.Background()
+	p := authIntegrationDB(t)
+	user := seedProfileUser(t, p, "Original Name")
+	customer := seedProfileCustomer(t, p, user)
+
+	// Block every customer update so the second write in the transaction
+	// fails after the account write has run.
+	if _, err := p.conn.ExecContext(ctx, `DROP TRIGGER IF EXISTS fail_customer_profile_update ON customers`); err != nil {
+		t.Fatalf("drop trigger: %v", err)
+	}
+	if _, err := p.conn.ExecContext(ctx, `DROP FUNCTION IF EXISTS fail_customer_profile_update()`); err != nil {
+		t.Fatalf("drop function: %v", err)
+	}
+	if _, err := p.conn.ExecContext(ctx, `
+		CREATE FUNCTION fail_customer_profile_update() RETURNS trigger AS $$
+		BEGIN
+			RAISE EXCEPTION 'customer update blocked';
+		END;
+		$$ LANGUAGE plpgsql;
+		CREATE TRIGGER fail_customer_profile_update BEFORE UPDATE ON customers
+		FOR EACH ROW EXECUTE FUNCTION fail_customer_profile_update();
+	`); err != nil {
+		t.Fatalf("install failing trigger: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = p.conn.ExecContext(ctx, "DROP TRIGGER IF EXISTS fail_customer_profile_update ON customers")
+		_, _ = p.conn.ExecContext(ctx, "DROP FUNCTION IF EXISTS fail_customer_profile_update()")
+	})
+
+	if _, err := p.UpdateUserProfileAndCustomer(ctx, db.UpdateUserProfileParams{
+		ID: user.ID, DisplayName: "Should Roll Back",
+		Phone: sql.NullString{String: "555-0000", Valid: true},
+	}); err == nil {
+		t.Fatal("expected error when the customer update is blocked")
+	}
+	got, err := p.GetUserByID(ctx, user.ID)
+	if err != nil {
+		t.Fatalf("GetUserByID: %v", err)
+	}
+	if got.DisplayName != "Original Name" || got.Phone.Valid {
+		t.Fatalf("account change leaked despite customer failure: %+v, want Original Name with no phone", got)
+	}
+	gotCustomer, err := p.GetCustomerByUserID(ctx, user.ID)
+	if err != nil {
+		t.Fatalf("GetCustomerByUserID: %v", err)
+	}
+	if gotCustomer.ID != customer.ID || gotCustomer.DisplayName != "Original Name" || gotCustomer.Phone.Valid {
+		t.Fatalf("customer record changed despite failure: %+v", gotCustomer)
+	}
+}
+
+// TestUpdateUserProfileAndCustomerWithAuditSyncsAndAudits covers BR-AUD-01
+// for the admin update path: account, customer record and audit entry land
+// together.
+func TestUpdateUserProfileAndCustomerWithAuditSyncsAndAudits(t *testing.T) {
+	ctx := context.Background()
+	p := authIntegrationDB(t)
+	user := seedProfileUser(t, p, "Original Name")
+	seedProfileCustomer(t, p, user)
+
+	updated, err := p.UpdateUserProfileAndCustomerWithAudit(ctx, db.UpdateUserProfileParams{
+		ID: user.ID, DisplayName: "Audited Name",
+	}, db.CreateAuditLogParams{Action: "update", Entity: "user"})
+	if err != nil {
+		t.Fatalf("UpdateUserProfileAndCustomerWithAudit: %v", err)
+	}
+	if updated.DisplayName != "Audited Name" {
+		t.Fatalf("updated account = %+v, want Audited Name", updated)
+	}
+	customer, err := p.GetCustomerByUserID(ctx, user.ID)
+	if err != nil {
+		t.Fatalf("GetCustomerByUserID: %v", err)
+	}
+	if customer.DisplayName != "Audited Name" {
+		t.Fatalf("customer record = %+v, want Audited Name", customer)
+	}
+	var audits int
+	if err := p.conn.QueryRowContext(ctx,
+		"SELECT count(*) FROM audit_logs WHERE entity = 'user' AND entity_id = $1", user.ID).Scan(&audits); err != nil {
+		t.Fatalf("count audit logs: %v", err)
+	}
+	if audits != 1 {
+		t.Fatalf("audit logs for user = %d, want 1", audits)
+	}
+}
+
 // TestRotateRefreshTokenRejectsAlreadyRevokedToken is the regression test for
 // refresh-token replay: rotating a token that was already rotated must fail
 // instead of minting a second live session. The presented token is the only
