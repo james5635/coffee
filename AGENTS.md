@@ -86,6 +86,16 @@ GraphQL resolvers → service/ → repository/ → generated db/ queries
 
 ## Workflow
 
+### Viewing images
+
+If an image cannot be viewed directly, render it as ASCII before guessing or asking the user to describe it:
+
+```sh
+ascii-image-converter <image-path> -d <width>,<height>
+```
+
+Prefer explicit dimensions (and a small crop when the target is a single element) so the shape or text is legible; cross-check the ASCII against the code before acting on it.
+
 ### Spec-driven development
 
 Spec before code for multi-step or user-facing work. Write a short spec in `docs/superpowers/specs/` covering:
