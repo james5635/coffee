@@ -9,3 +9,4 @@
 
 # Local environment (copy from .env.example)
 /.env
+/.tmp
