@@ -131,4 +131,4 @@ ALTER TABLE orders
 ALTER TABLE payments DROP CONSTRAINT IF EXISTS payments_method_check;
 ALTER TABLE payments
   ADD CONSTRAINT payments_method_check
-  CHECK (method IN ('cash', 'card', 'online', 'other'));
+  CHECK (method IN ('cash', 'qr', 'card', 'online', 'other'));

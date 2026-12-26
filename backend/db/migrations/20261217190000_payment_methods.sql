@@ -10,8 +10,8 @@ ALTER TABLE payments
 
 -- +goose Down
 -- The original method codes cannot be reconstructed; only the constraint is
--- widened again.
+-- widened again, keeping 'qr' so rows written under the new schema can roll back.
 ALTER TABLE payments DROP CONSTRAINT IF EXISTS payments_method_check;
 ALTER TABLE payments
   ADD CONSTRAINT payments_method_check
-  CHECK (method IN ('cash', 'card', 'online', 'other'));
+  CHECK (method IN ('cash', 'qr', 'card', 'online', 'other'));
