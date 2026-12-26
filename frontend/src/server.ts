@@ -6,6 +6,7 @@ import {
 } from '@angular/ssr/node';
 import express from 'express';
 import { join } from 'node:path';
+import { createChatHandler } from './server/chat-api';
 
 const browserDistFolder = join(import.meta.dirname, '../browser');
 
@@ -13,16 +14,11 @@ const app = express();
 const angularApp = new AngularNodeAppEngine();
 
 /**
- * Example Express Rest API endpoints can be defined here.
- * Uncomment and define endpoints as necessary.
- *
- * Example:
- * ```ts
- * app.get('/api/{*splat}', (req, res) => {
- *   // Handle API request
- * });
- * ```
+ * Admin chat streaming endpoint (AI SDK UI message stream).
+ * Authenticates the in-memory access JWT and forwards to OpenAI; the key
+ * never reaches the browser.
  */
+app.post('/api/chat', express.json({ limit: '1mb' }), createChatHandler());
 
 /**
  * Serve static files from /browser

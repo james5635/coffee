@@ -16,7 +16,7 @@
         [disabled]="busy()"
         ariaLabel="Reset conversation"
         pTooltip="Reset"
-        (onClick)="reset.emit()"
+        (onClick)="onReset()"
       />
     </div>
   </header>
@@ -64,10 +64,13 @@
       />
     }
     <app-ai-prompt-input
+      [value]="draft()"
+      (valueChange)="draft.set($event)"
       [models]="models()"
       [efforts]="efforts()"
       [streaming]="busy()"
-      (send)="send.emit($event)"
+      [placeholder]="editingMessageId() ? 'Edit your message...' : 'Ask the agent...'"
+      (send)="onSend($event)"
       (stop)="stop.emit()"
     />
   </footer>

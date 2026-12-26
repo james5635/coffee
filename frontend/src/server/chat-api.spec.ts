@@ -1,0 +1,216 @@
+import { createHmac } from 'node:crypto';
+import express from 'express';
+import type { Server } from 'node:http';
+import { MockLanguageModelV4, simulateReadableStream } from 'ai/test';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createChatHandler, type ChatApiOptions } from './chat-api';
+
+interface TestClaims {
+  sub?: number;
+  iat?: number;
+  exp?: number;
+  iss?: string;
+  aud?: string;
+  roles?: string[];
+  permissions?: string[];
+}
+
+function signToken(claims: TestClaims, secret = 'test-jwt-secret'): string {
+  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const signingInput = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode(claims)}`;
+  const signature = createHmac('sha256', secret).update(signingInput).digest('base64url');
+  return `${signingInput}.${signature}`;
+}
+
+function adminToken(overrides: TestClaims = {}): string {
+  return signToken({
+    sub: 1,
+    iat: Math.floor(Date.now() / 1000),
+    exp: Math.floor(Date.now() / 1000) + 900,
+    iss: 'coffee',
+    aud: 'coffee-api',
+    roles: ['admin'],
+    ...overrides,
+  });
+}
+
+type MockStreamResult = Awaited<ReturnType<MockLanguageModelV4['doStream']>>;
+type MockStreamPart = MockStreamResult['stream'] extends ReadableStream<infer T> ? T : never;
+
+function mockModel(): MockLanguageModelV4 {
+  return new MockLanguageModelV4({
+    provider: 'test',
+    modelId: 'test-model',
+    doStream: async (): Promise<MockStreamResult> => ({
+      stream: simulateReadableStream<MockStreamPart>({
+        chunks: [
+          { type: 'text-start', id: 't1' },
+          { type: 'text-delta', id: 't1', delta: 'Fresh espresso is ready.' },
+          { type: 'text-end', id: 't1' },
+          {
+            type: 'finish',
+            finishReason: { unified: 'stop', raw: 'stop' },
+            usage: {
+              inputTokens: { total: 5, noCache: 5, cacheRead: 0, cacheWrite: 0 },
+              outputTokens: { total: 4, text: 4, reasoning: 0 },
+            },
+          },
+        ],
+      }),
+    }),
+  });
+}
+
+describe('POST /api/chat', () => {
+  let server: Server | undefined;
+  let url = '';
+
+  async function start(options: ChatApiOptions = {}): Promise<void> {
+    const app = express();
+    app.post('/api/chat', express.json({ limit: '1mb' }), createChatHandler(options));
+    await new Promise<void>((resolve) => {
+      server = app.listen(0, '127.0.0.1', () => resolve());
+    });
+    const address = server?.address();
+    if (!address || typeof address === 'string') {
+      throw new Error('failed to bind test server');
+    }
+    url = `http://127.0.0.1:${address.port}/api/chat`;
+  }
+
+  afterEach(async () => {
+    await new Promise<void>((resolve) => server?.close(() => resolve()));
+    server = undefined;
+  });
+
+  const baseOptions: ChatApiOptions = {
+    jwtSecret: 'test-jwt-secret',
+    jwtIssuer: 'coffee',
+    jwtAudience: 'coffee-api',
+    openaiApiKey: 'test-openai-key',
+    model: mockModel(),
+  };
+
+  const body = {
+    messages: [{ id: 'u1', role: 'user', parts: [{ type: 'text', text: 'What is fresh?' }] }],
+  };
+
+  it('rejects requests without a bearer token', async () => {
+    await start(baseOptions);
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    expect(response.status).toBe(401);
+    expect(await response.text()).toBe('Authentication required');
+  });
+
+  it('rejects tokens with a bad signature, expiry or issuer/audience', async () => {
+    await start(baseOptions);
+    const tokens = [
+      signToken({ sub: 1, exp: 9999999999, iss: 'coffee', aud: 'coffee-api' }, 'wrong-secret'),
+      adminToken({ exp: Math.floor(Date.now() / 1000) - 10 }),
+      adminToken({ iss: 'other' }),
+      adminToken({ aud: 'other' }),
+      'not-a-jwt',
+    ];
+    for (const token of tokens) {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+        body: JSON.stringify(body),
+      });
+      expect(response.status).toBe(401);
+    }
+  });
+
+  it('rejects non-admin users', async () => {
+    await start(baseOptions);
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${adminToken({ roles: ['barista'] })}`,
+      },
+      body: JSON.stringify(body),
+    });
+    expect(response.status).toBe(403);
+    expect(await response.text()).toBe('Admin role required');
+  });
+
+  it('rejects malformed message payloads', async () => {
+    await start(baseOptions);
+    for (const payload of [
+      {},
+      { messages: 'nope' },
+      { messages: [{ id: 'u1', role: 'user', parts: [{ type: 'unknown' }] }] },
+    ]) {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${adminToken()}` },
+        body: JSON.stringify(payload),
+      });
+      expect(response.status).toBe(400);
+    }
+  });
+
+  it('rejects oversized conversations', async () => {
+    await start(baseOptions);
+    const messages = Array.from({ length: 100 }, (_, index) => ({
+      id: `u${index}`,
+      role: 'user',
+      parts: [{ type: 'text', text: 'hello' }],
+    }));
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${adminToken()}` },
+      body: JSON.stringify({ messages }),
+    });
+    expect(response.status).toBe(413);
+  });
+
+  it('returns 503 when OpenAI is not configured', async () => {
+    await start({ ...baseOptions, openaiApiKey: undefined });
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${adminToken()}` },
+      body: JSON.stringify(body),
+    });
+    expect(response.status).toBe(503);
+    expect(await response.text()).toBe('Chat is not configured');
+  });
+
+  it('streams a UI message stream for an admin', async () => {
+    await start(baseOptions);
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${adminToken()}` },
+      body: JSON.stringify(body),
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toContain('text/event-stream');
+    const text = await response.text();
+    expect(text).toContain('Fresh espresso is ready.');
+    expect(text).toContain('"type":"text-delta"');
+  });
+
+  it('uses environment configuration when options are omitted', async () => {
+    vi.stubEnv('JWT_SECRET', 'test-jwt-secret');
+    vi.stubEnv('JWT_ISSUER', 'coffee');
+    vi.stubEnv('JWT_AUDIENCE', 'coffee-api');
+    vi.stubEnv('OPENAI_API_KEY', 'test-openai-key');
+    try {
+      await start({ model: mockModel() });
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${adminToken()}` },
+        body: JSON.stringify(body),
+      });
+      expect(response.status).toBe(200);
+      expect(await response.text()).toContain('Fresh espresso is ready.');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});

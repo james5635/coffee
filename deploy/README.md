@@ -9,11 +9,12 @@ Set these as Jenkins **Secret text** parameters. Examples are placeholders — g
 | Variable | Example | Used by | Description |
 | --- | --- | --- | --- |
 | `POSTGRES_PASSWORD` | `coffee` (dev) / `aB3$xK9!qL2#mN7p` | `deploy/compose.yaml`, `deploy:migrate`, `deploy:seed` | Password for `POSTGRES_USER` (default `coffee`); builds both the in-container DSN and the `docker:5432` DSN. |
-| `JWT_SECRET` | `9f8e7d6c5b4a3210fedcba9876543210` | `deploy/compose.yaml` (backend) | Signing key for access JWTs; no fallback in the API. |
-| `JWT_ISSUER` / `JWT_AUDIENCE` | `coffee` / `coffee-api` | `deploy/compose.yaml` (backend) | JWT issuer and audience claims; required by the API. |
+| `JWT_SECRET` | `9f8e7d6c5b4a3210fedcba9876543210` | `deploy/compose.yaml` (backend, frontend) | Signing key for access JWTs; no fallback in the API or chat endpoint. |
+| `JWT_ISSUER` / `JWT_AUDIENCE` | `coffee` / `coffee-api` | `deploy/compose.yaml` (backend, frontend) | JWT issuer and audience claims; required by the API and chat endpoint. |
 | `ID_SECRET` | `development-id-secret-do-not-use-in-production` (dev) / `c7d1e4a8f2b60395...` | `deploy/compose.yaml` (backend) | HMAC key for opaque public IDs; no fallback in the API. |
 | `AWS_ACCESS_KEY_ID` | `admin` (dev, matches [`config/s3.json`](../config/s3.json)) | `deploy/compose.yaml`, `deploy:seed` | S3 credentials for SeaweedFS; must match `config/s3.json`. |
 | `AWS_SECRET_ACCESS_KEY` | `secret` (dev, matches `config/s3.json`) | `deploy/compose.yaml`, `deploy:seed` | Same as above. |
+| `OPENAI_API_KEY` | `sk-proj-...` | `deploy/compose.yaml` (frontend) | API key for the admin chat endpoint (`POST /api/chat`); never exposed to the browser. |
 
 **Optional**
 
@@ -26,6 +27,7 @@ Set these as Jenkins **Secret text** parameters. Examples are placeholders — g
 | `SERVER_NAME` | `:80` | Domain for Caddy automatic HTTPS on `:443`. |
 | `NG_ALLOWED_HOSTS` | `localhost,127.0.0.1,${SERVER_NAME:-localhost}` | Comma-separated hostnames allowed by Angular 22 SSR's SSRF check; follows `SERVER_NAME` automatically. |
 | `GIN_MODE` | `release` | `release` sets `Secure` on the refresh cookie (requires HTTPS); use `debug` for plain HTTP testing. |
+| `OPENAI_MODEL` | `gpt-4o-mini` | OpenAI model used by the admin chat endpoint. |
 | `SEED_DEMO` | unset (`false`) | Set to `true` to make Jenkins run `task deploy:seed` (demo users with password `password123`, catalog, product images, report orders). |
 
 **Notes**

@@ -18,6 +18,8 @@
   },
   "private": true,
   "dependencies": {
+    "@ai-sdk/angular": "^3.0.210",
+    "@ai-sdk/openai": "^4.0.144",
     "@angular/common": "^22.3.0",
     "@angular/compiler": "^22.3.0",
     "@angular/core": "^22.3.0",
@@ -31,6 +33,7 @@
     "@openng/optimus-ui": "^2.2.3",
     "@openng/optimus-ui-tailwindcss": "^2.2.3",
     "@openng/optimus-ui-themes": "^2.2.3",
+    "ai": "^7.1.20",
     "apollo-angular": "^14.2.0",
     "chart.js": "^4.6.1",
     "express": "^5.1.0",

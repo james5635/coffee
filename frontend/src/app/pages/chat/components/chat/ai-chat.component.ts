@@ -59,6 +59,8 @@ export class AiChatComponent {
 
   readonly busy = computed(() => this.status() === 'submitted' || this.status() === 'streaming');
   readonly revision = signal(0);
+  readonly draft = signal('');
+  readonly editingMessageId = signal<string | null>(null);
   private readonly contentKey = computed(() => {
     const messages = this.messages();
     const last = messages.at(-1);
@@ -74,10 +76,28 @@ export class AiChatComponent {
 
   onEdit(id: string): void {
     const message = this.messages().find((item) => item.id === id);
-    this.edit.emit({ id, text: message ? messageText(message) : '' });
+    this.editingMessageId.set(message ? id : null);
+    this.draft.set(message ? messageText(message) : '');
+  }
+
+  onSend(payload: AiPromptSubmit): void {
+    const editingId = this.editingMessageId();
+    if (editingId !== null) {
+      this.editingMessageId.set(null);
+      this.edit.emit({ id: editingId, text: payload.text });
+      return;
+    }
+    this.send.emit(payload);
+  }
+
+  onReset(): void {
+    this.editingMessageId.set(null);
+    this.draft.set('');
+    this.reset.emit();
   }
 
   onSelectSuggestion(prompt: string): void {
+    this.editingMessageId.set(null);
     this.selectSuggestion.emit(prompt);
     this.send.emit({ text: prompt, attachments: [] });
   }

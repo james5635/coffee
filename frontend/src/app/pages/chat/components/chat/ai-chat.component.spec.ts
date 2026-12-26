@@ -28,6 +28,26 @@ describe('AiChatComponent', () => {
     expect(fixture.componentInstance.revision()).toBeGreaterThan(0);
   });
 
+  it('prefills the prompt on edit and emits edit with the revised text', async () => {
+    const edit = vi.fn();
+    const send = vi.fn();
+    const { fixture } = await render(AiChatComponent, {
+      inputs: { messages },
+      on: { edit, send },
+    });
+    fireEvent.click(screen.getByLabelText('Edit'));
+    expect(fixture.componentInstance.editingMessageId()).toBe('u1');
+    expect(fixture.componentInstance.draft()).toBe('Add dark mode');
+    await fixture.whenStable();
+    const input = screen.getByLabelText('Message') as HTMLTextAreaElement;
+    expect(input.value).toBe('Add dark mode');
+    input.value = 'Add light mode';
+    fireEvent.input(input);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(edit).toHaveBeenCalledWith({ id: 'u1', text: 'Add light mode' });
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('disables reset while streaming', async () => {
     await render(AiChatComponent, { inputs: { messages, status: 'streaming' } });
     expect((screen.getByLabelText('Reset conversation').closest('button') as HTMLButtonElement).disabled).toBe(true);

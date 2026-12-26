@@ -2,7 +2,7 @@ import { Component } from '@angular/core';
 import { fireEvent, render, screen, within } from '@testing-library/angular';
 import { provideRouter } from '@angular/router';
 import { MessageService } from '@openng/optimus-ui/api';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../services/auth.service';
 import { AuthStateService } from '../services/auth-state.service';
 import { ProfileService } from '../services/profile.service';
@@ -23,6 +23,10 @@ describe('WorkspaceLayoutComponent', () => {
     load: ReturnType<typeof vi.fn>;
     clear: ReturnType<typeof vi.fn>;
   };
+
+  afterEach(() => {
+    localStorage.clear();
+  });
 
   beforeEach(() => {
     localStorage.clear();
