@@ -1,0 +1,34 @@
+<div
+  class="overflow-hidden rounded-lg border border-surface-200 bg-surface-50 dark:border-surface-700 dark:bg-surface-900"
+  [attr.data-destructive]="destructive()"
+>
+  <div class="flex items-center justify-between gap-2 border-b border-surface-200 px-3 py-1.5 dark:border-surface-700">
+    @if (language()) {
+      <p-tag [value]="language()" severity="secondary" />
+    } @else {
+      <span></span>
+    }
+    <p-button
+      [icon]="copyState() === 'copied' ? 'pi pi-check' : 'pi pi-copy'"
+      [label]="copyState() === 'copied' ? 'Copied' : copyState() === 'error' ? 'Copy failed' : 'Copy'"
+      [text]="true"
+      size="small"
+      [ariaLabel]="copyState() === 'copied' ? 'Copied' : 'Copy code'"
+      (onClick)="copy()"
+    />
+  </div>
+  <div class="max-h-64 overflow-auto p-3 font-mono text-xs leading-relaxed text-surface-900 dark:text-surface-0"
+       [class.whitespace-pre-wrap]="wrap()"
+       [class.whitespace-pre]="!wrap()">
+    @if (lineNumbers()) {
+      @for (line of lines(); track $index) {
+        <div class="flex gap-3">
+          <span class="w-6 shrink-0 select-none text-right text-surface-400">{{ $index + 1 }}</span>
+          <span>{{ line || ' ' }}</span>
+        </div>
+      }
+    } @else {
+      <code>{{ code() }}</code>
+    }
+  </div>
+</div>

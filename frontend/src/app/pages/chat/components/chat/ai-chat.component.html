@@ -1,0 +1,74 @@
+<div class="flex min-h-0 w-full flex-col gap-4 bg-surface-0 text-surface-900 dark:bg-surface-950 dark:text-surface-0">
+  <header class="flex items-start justify-between gap-4 px-6 pt-6">
+    <div class="flex flex-col gap-1">
+      <div class="text-base font-semibold">{{ title() }}</div>
+      <div class="text-sm text-surface-500 dark:text-surface-400">{{ subtitle() }}</div>
+    </div>
+    <div class="flex items-center gap-2">
+      @if (usage(); as currentUsage) {
+        <app-ai-context [usage]="currentUsage" />
+      }
+      <p-button
+        icon="pi pi-refresh"
+        severity="secondary"
+        [outlined]="true"
+        size="small"
+        [disabled]="busy()"
+        ariaLabel="Reset conversation"
+        pTooltip="Reset"
+        (onClick)="reset.emit()"
+      />
+    </div>
+  </header>
+
+  <div class="min-h-0 flex-1 px-6">
+    @if (messages().length === 0) {
+      <div class="flex h-full flex-col items-center justify-center gap-2 text-center">
+        <i class="pi pi-comment text-3xl text-surface-400" aria-hidden="true"></i>
+        <div class="text-base font-medium">{{ title() }}</div>
+        <p class="max-w-sm text-sm text-surface-500 dark:text-surface-400">{{ emptyDescription() }}</p>
+      </div>
+    } @else {
+      <app-ai-scroll-container
+        [revision]="revision()"
+        [busy]="busy()"
+        [empty]="messages().length === 0"
+      >
+        <div class="flex flex-col gap-6 py-2">
+          @for (message of messages(); track message.id) {
+            <div [attr.data-scroll-anchor]="message.role === 'user' ? 'true' : null">
+              <app-ai-message
+                [message]="message"
+                [streaming]="busy() && $last"
+                (copy)="copy.emit($event)"
+                (edit)="onEdit(message.id)"
+                (retry)="retry.emit(message.id)"
+                (feedback)="feedback.emit({ id: message.id, feedback: $event })"
+                (approveTool)="approveTool.emit($event)"
+                (denyTool)="denyTool.emit($event)"
+                (checkpointRestore)="checkpointRestore.emit($event)"
+              />
+            </div>
+          }
+        </div>
+      </app-ai-scroll-container>
+    }
+  </div>
+
+  <footer class="flex flex-col gap-2 px-6 pb-6">
+    @if (suggestions().length > 0) {
+      <app-ai-suggestion
+        [suggestions]="suggestions()"
+        [disabled]="busy()"
+        (select)="onSelectSuggestion($event)"
+      />
+    }
+    <app-ai-prompt-input
+      [models]="models()"
+      [efforts]="efforts()"
+      [streaming]="busy()"
+      (send)="send.emit($event)"
+      (stop)="stop.emit()"
+    />
+  </footer>
+</div>

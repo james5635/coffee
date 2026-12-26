@@ -65,6 +65,13 @@ export const routes: Routes = [
     title: 'Coffee Shop — Sign in',
     loadComponent: () => import('./pages/login/login.component').then((m) => m.LoginComponent),
   },
+  // Standalone demo page composing a mock streaming agent conversation.
+  {
+    path: 'chat-demo',
+    title: 'AI Element Patterns — Demo',
+    loadComponent: () =>
+      import('./pages/chat/chat-demo.component').then((m) => m.ChatDemoComponent),
+  },
   // Unknown public URLs land on the menu rather than the protected shell.
   { path: '**', redirectTo: 'menu' },
 ];

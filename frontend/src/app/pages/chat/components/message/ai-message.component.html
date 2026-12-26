@@ -1,0 +1,130 @@
+@if (message().role === 'user') {
+  <div class="flex flex-col items-end gap-1">
+    <app-ai-bubble align="end" variant="muted">{{ text() }}</app-ai-bubble>
+    @if (showActions()) {
+      <div class="flex items-center gap-1">
+        <p-button
+          icon="pi pi-copy"
+          severity="secondary"
+          [text]="true"
+          size="small"
+          ariaLabel="Copy"
+          pTooltip="Copy"
+          (onClick)="copyMessage()"
+        />
+        <p-button
+          icon="pi pi-pencil"
+          severity="secondary"
+          [text]="true"
+          size="small"
+          ariaLabel="Edit"
+          pTooltip="Edit"
+          (onClick)="edit.emit()"
+        />
+      </div>
+    }
+  </div>
+} @else {
+  <div class="flex flex-col gap-3 text-sm text-surface-900 dark:text-surface-0">
+    @if (streaming()) {
+      <span class="sr-only" aria-live="polite">Generating response</span>
+    }
+    @for (part of message().parts; track $index) {
+      @switch (part.type) {
+        @case ('reasoning') {
+          <app-ai-reasoning
+            [text]="part.text"
+            [running]="streaming() && !!part.running"
+            [duration]="part.duration"
+            [defaultOpen]="!streaming()"
+          />
+        }
+        @case ('tool') {
+          @if (part.tool.state === 'approval-requested') {
+            <app-ai-confirmation
+              [title]="'Run ' + (part.tool.input?.command ?? part.tool.label) + '?'"
+              description="The command runs in this project."
+              (approve)="approveTool.emit(part.tool.id)"
+              (deny)="denyTool.emit(part.tool.id)"
+            />
+          } @else {
+            <app-ai-tool [part]="part.tool" [streaming]="streaming()" />
+          }
+        }
+        @case ('subagent') {
+          <app-ai-subagent [run]="part.run" [streaming]="streaming()" />
+        }
+        @case ('plan') {
+          <app-ai-plan [plan]="part.data" [streaming]="streaming()" />
+        }
+        @case ('task') {
+          <app-ai-task [task]="part.data" [streaming]="streaming()" />
+        }
+        @case ('todo') {
+          <app-ai-queue [todos]="part.data" [streaming]="streaming()" />
+        }
+        @case ('checkpoint') {
+          <app-ai-checkpoint
+            [label]="part.data.label"
+            [canRestore]="true"
+            (restore)="checkpointRestore.emit(part.id)"
+          />
+        }
+        @case ('source') {
+          <!-- Sources are rendered once as a deduped group after the parts. -->
+        }
+        @case ('terminal') {
+          <app-ai-terminal [command]="part.id" [output]="part.output" [running]="streaming()" />
+        }
+        @case ('text') {
+          <app-ai-markdown [content]="part.text" />
+        }
+      }
+    }
+    @if (sources().length > 0) {
+      <app-ai-sources [sources]="sources()" />
+    }
+    @if (showActions() && !streaming()) {
+      <div class="flex items-center gap-1">
+        <p-button
+          [icon]="copied() ? 'pi pi-check' : 'pi pi-copy'"
+          severity="secondary"
+          [text]="true"
+          size="small"
+          [ariaLabel]="copied() ? 'Copied' : 'Copy'"
+          [pTooltip]="copied() ? 'Copied' : 'Copy'"
+          (onClick)="copyMessage()"
+        />
+        <p-button
+          [icon]="selectedFeedback() === 'like' ? 'pi pi-thumbs-up-fill' : 'pi pi-thumbs-up'"
+          severity="secondary"
+          [text]="true"
+          size="small"
+          ariaLabel="Good response"
+          pTooltip="Good response"
+          [attr.aria-pressed]="selectedFeedback() === 'like'"
+          (onClick)="toggleFeedback('like')"
+        />
+        <p-button
+          [icon]="selectedFeedback() === 'dislike' ? 'pi pi-thumbs-down-fill' : 'pi pi-thumbs-down'"
+          severity="secondary"
+          [text]="true"
+          size="small"
+          ariaLabel="Bad response"
+          pTooltip="Bad response"
+          [attr.aria-pressed]="selectedFeedback() === 'dislike'"
+          (onClick)="toggleFeedback('dislike')"
+        />
+        <p-button
+          icon="pi pi-refresh"
+          severity="secondary"
+          [text]="true"
+          size="small"
+          ariaLabel="Retry"
+          pTooltip="Retry"
+          (onClick)="retry.emit()"
+        />
+      </div>
+    }
+  </div>
+}

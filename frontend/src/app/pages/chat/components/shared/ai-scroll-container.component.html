@@ -1,0 +1,24 @@
+<div
+  #viewport
+  class="min-h-0 flex-1 overflow-y-auto"
+  role="log"
+  aria-label="Conversation"
+  [attr.aria-busy]="busy()"
+  (scroll)="onScroll()"
+>
+  <ng-content />
+</div>
+@if (!atBottom() && !empty()) {
+  <div class="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center">
+    <p-button
+      icon="pi pi-arrow-down"
+      label="Jump to latest"
+      severity="secondary"
+      size="small"
+      [raised]="true"
+      class="pointer-events-auto"
+      ariaLabel="Jump to latest message"
+      (onClick)="jump()"
+    />
+  </div>
+}

@@ -1,0 +1,49 @@
+<div class="flex flex-col gap-3 text-sm leading-relaxed text-surface-900 dark:text-surface-0">
+  @for (block of blocks(); track $index) {
+    @switch (block.kind) {
+      @case ('paragraph') {
+        <p>
+          @for (token of inline(block.text); track $index) {
+            @switch (token.kind) {
+              @case ('bold') { <strong>{{ token.text }}</strong> }
+              @case ('code') {
+                <code class="rounded bg-surface-100 px-1 py-0.5 font-mono text-xs dark:bg-surface-800">{{ token.text }}</code>
+              }
+              @case ('link') {
+                <a [href]="token.url" target="_blank" rel="noreferrer" class="text-primary underline underline-offset-4">
+                  {{ token.text }}<span class="sr-only"> (opens in a new tab)</span>
+                </a>
+              }
+              @default { {{ token.text }} }
+            }
+          }
+        </p>
+      }
+      @case ('list') {
+        <ul class="list-disc pl-5">
+          @for (item of block.items; track $index) {
+            <li>
+              @for (token of inline(item); track $index) {
+                @switch (token.kind) {
+                  @case ('bold') { <strong>{{ token.text }}</strong> }
+                  @case ('code') {
+                    <code class="rounded bg-surface-100 px-1 py-0.5 font-mono text-xs dark:bg-surface-800">{{ token.text }}</code>
+                  }
+                  @case ('link') {
+                    <a [href]="token.url" target="_blank" rel="noreferrer" class="text-primary underline underline-offset-4">
+                      {{ token.text }}<span class="sr-only"> (opens in a new tab)</span>
+                    </a>
+                  }
+                  @default { {{ token.text }} }
+                }
+              }
+            </li>
+          }
+        </ul>
+      }
+      @case ('code') {
+        <app-ai-code-block [code]="block.code" [language]="block.language" />
+      }
+    }
+  }
+</div>

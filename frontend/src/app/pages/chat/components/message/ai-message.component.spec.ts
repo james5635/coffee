@@ -1,0 +1,46 @@
+import { fireEvent, render, screen } from '@testing-library/angular';
+import { describe, expect, it, vi } from 'vitest';
+import { AiMessageComponent } from './ai-message.component';
+import type { AiMessage } from '../shared/ai-types';
+
+const user: AiMessage = {
+  id: 'u1',
+  role: 'user',
+  parts: [{ type: 'text', text: 'Add dark mode' }],
+};
+
+const assistant: AiMessage = {
+  id: 'a1',
+  role: 'assistant',
+  parts: [
+    { type: 'reasoning', text: 'Check theme setup', duration: '5s' },
+    { type: 'text', text: 'Added **ModeToggle** to the header.' },
+    { type: 'source', url: 'https://example.com/docs', title: 'Docs' },
+  ],
+};
+
+describe('AiMessageComponent', () => {
+  it('renders a user bubble with copy and edit actions', async () => {
+    const edit = vi.fn();
+    await render(AiMessageComponent, { inputs: { message: user }, on: { edit } });
+    expect(screen.getByText('Add dark mode')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Edit'));
+    expect(edit).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders reasoning, markdown and sources for assistant turns', async () => {
+    await render(AiMessageComponent, { inputs: { message: assistant } });
+    expect(screen.getByText('Thought')).toBeTruthy();
+    expect(screen.getByText('ModeToggle')).toBeTruthy();
+    expect(screen.getByText('Used 1 sources')).toBeTruthy();
+  });
+
+  it('toggles feedback and emits the new value', async () => {
+    const feedback = vi.fn();
+    await render(AiMessageComponent, { inputs: { message: assistant }, on: { feedback } });
+    fireEvent.click(screen.getByLabelText('Good response'));
+    expect(feedback).toHaveBeenCalledWith('like');
+    fireEvent.click(screen.getByLabelText('Good response'));
+    expect(feedback).toHaveBeenLastCalledWith(null);
+  });
+});

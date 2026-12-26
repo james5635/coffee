@@ -1,0 +1,120 @@
+<div class="flex h-screen flex-col bg-surface-50 text-surface-900 dark:bg-surface-950 dark:text-surface-0">
+  <nav class="flex items-center justify-between gap-4 border-b border-surface-200 px-6 py-3 dark:border-surface-800">
+    <div class="flex items-center gap-2 font-semibold">
+      <i class="pi pi-sparkles text-primary" aria-hidden="true"></i>
+      <span>AI Element Patterns</span>
+    </div>
+    <div class="flex gap-2">
+      <p-button
+        label="Conversation"
+        [outlined]="view() !== 'conversation'"
+        size="small"
+        (onClick)="view.set('conversation')"
+      />
+      <p-button
+        label="Pattern gallery"
+        [outlined]="view() !== 'gallery'"
+        size="small"
+        (onClick)="view.set('gallery')"
+      />
+    </div>
+  </nav>
+
+  @if (view() === 'conversation') {
+    <div class="mx-auto min-h-0 w-full max-w-3xl flex-1 py-4">
+      <app-ai-chat
+        [messages]="messages()"
+        [status]="status()"
+        [suggestions]="suggestions"
+        [usage]="usage"
+        (send)="onSend($event)"
+        (stop)="onStop()"
+        (reset)="onReset()"
+        (edit)="onEdit($event)"
+      />
+    </div>
+  } @else {
+    <div class="grid min-h-0 flex-1 grid-cols-1 gap-6 overflow-y-auto p-6 md:grid-cols-2">
+      <section class="rounded-lg border border-surface-200 p-4 dark:border-surface-800">
+        <h2 class="mb-2 font-semibold">Message</h2>
+        <app-ai-message-demo />
+      </section>
+      <section class="rounded-lg border border-surface-200 p-4 dark:border-surface-800">
+        <h2 class="mb-2 font-semibold">Prompt Input</h2>
+        <app-ai-prompt-input-demo />
+      </section>
+      <section class="rounded-lg border border-surface-200 p-4 dark:border-surface-800">
+        <h2 class="mb-2 font-semibold">Suggestion</h2>
+        <app-ai-suggestion-demo />
+      </section>
+      <section class="rounded-lg border border-surface-200 p-4 dark:border-surface-800">
+        <h2 class="mb-2 font-semibold">Checkpoint</h2>
+        <app-ai-checkpoint-demo />
+      </section>
+      <section class="rounded-lg border border-surface-200 p-4 dark:border-surface-800">
+        <h2 class="mb-2 font-semibold">Model Selector</h2>
+        <app-ai-model-selector-demo />
+      </section>
+      <section class="rounded-lg border border-surface-200 p-4 dark:border-surface-800">
+        <h2 class="mb-2 font-semibold">Context</h2>
+        <app-ai-context-demo />
+      </section>
+      <section class="rounded-lg border border-surface-200 p-4 dark:border-surface-800">
+        <h2 class="mb-2 font-semibold">Reasoning</h2>
+        <app-ai-reasoning-demo />
+      </section>
+      <section class="rounded-lg border border-surface-200 p-4 dark:border-surface-800">
+        <h2 class="mb-2 font-semibold">Chain of Thought</h2>
+        <app-ai-chain-of-thought-demo />
+      </section>
+      <section class="rounded-lg border border-surface-200 p-4 dark:border-surface-800">
+        <h2 class="mb-2 font-semibold">Plan</h2>
+        <app-ai-plan-demo />
+      </section>
+      <section class="rounded-lg border border-surface-200 p-4 dark:border-surface-800">
+        <h2 class="mb-2 font-semibold">Task</h2>
+        <app-ai-task-demo />
+      </section>
+      <section class="rounded-lg border border-surface-200 p-4 dark:border-surface-800">
+        <h2 class="mb-2 font-semibold">Queue</h2>
+        <app-ai-queue-demo />
+      </section>
+      <section class="rounded-lg border border-surface-200 p-4 dark:border-surface-800">
+        <h2 class="mb-2 font-semibold">Subagent</h2>
+        <app-ai-subagent-demo />
+      </section>
+      <section class="rounded-lg border border-surface-200 p-4 dark:border-surface-800">
+        <h2 class="mb-2 font-semibold">Tool</h2>
+        <app-ai-tool-demo />
+      </section>
+      <section class="rounded-lg border border-surface-200 p-4 dark:border-surface-800">
+        <h2 class="mb-2 font-semibold">Confirmation</h2>
+        <app-ai-confirmation-demo />
+      </section>
+      <section class="rounded-lg border border-surface-200 p-4 dark:border-surface-800">
+        <h2 class="mb-2 font-semibold">Terminal</h2>
+        <app-ai-terminal-demo />
+      </section>
+      <section class="rounded-lg border border-surface-200 p-4 dark:border-surface-800">
+        <h2 class="mb-2 font-semibold">Test Results</h2>
+        <app-ai-test-results-demo />
+      </section>
+      <section class="rounded-lg border border-surface-200 p-4 dark:border-surface-800">
+        <h2 class="mb-2 font-semibold">Stack Trace</h2>
+        <app-ai-stack-trace-demo />
+      </section>
+      <section class="rounded-lg border border-surface-200 p-4 dark:border-surface-800">
+        <h2 class="mb-2 font-semibold">File Tree</h2>
+        <app-ai-file-tree-demo />
+      </section>
+      <section class="rounded-lg border border-surface-200 p-4 dark:border-surface-800">
+        <h2 class="mb-2 font-semibold">Sources</h2>
+        <app-ai-sources-demo />
+      </section>
+      <section class="rounded-lg border border-surface-200 p-4 dark:border-surface-800">
+        <h2 class="mb-2 font-semibold">Inline Citation</h2>
+        <app-ai-inline-citation-demo />
+      </section>
+    </div>
+  }
+</div>

@@ -1,0 +1,23 @@
+<div
+  class="inline-block"
+  (mouseenter)="onEnter($event, pop)"
+  (mouseleave)="onLeave(pop)"
+  (focusin)="onEnter($event, pop)"
+  (focusout)="onLeave(pop)"
+>
+  <p-button
+    #trigger
+    [label]="label()"
+    [outlined]="outlined()"
+    [severity]="severity()"
+    size="small"
+    [ariaLabel]="ariaLabel()"
+  />
+  <p-popover #pop [appendTo]="'body'" styleClass="ai-hover-popover">
+    <ng-template pTemplate="content">
+      <div class="flex w-64 flex-col gap-2 text-sm text-surface-900 dark:text-surface-0">
+        <ng-content />
+      </div>
+    </ng-template>
+  </p-popover>
+</div>

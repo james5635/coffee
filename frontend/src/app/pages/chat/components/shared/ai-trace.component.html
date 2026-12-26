@@ -1,0 +1,39 @@
+@if (collapsible()) {
+  <p-accordion
+    class="ai-trace"
+    [value]="accordionValue()"
+    (valueChange)="onValueChange($event)"
+    styleClass="ai-trace-accordion"
+  >
+    <p-accordion-panel value="trace">
+      <p-accordion-header>
+        <div class="flex items-center gap-2 text-sm">
+          <i [class]="statusIcon()" aria-hidden="true"></i>
+          <span class="font-medium text-surface-900 dark:text-surface-0">{{ title() }}</span>
+          @if (description()) {
+            <span class="text-surface-500 dark:text-surface-400">{{ description() }}</span>
+          }
+          @if (status() === 'running' || status() === 'pending') {
+            <span class="sr-only" aria-live="polite">{{ statusLabel() }}</span>
+          }
+        </div>
+      </p-accordion-header>
+      <p-accordion-content>
+        <div class="pl-6 text-sm text-surface-700 dark:text-surface-300">
+          <ng-content />
+        </div>
+      </p-accordion-content>
+    </p-accordion-panel>
+  </p-accordion>
+} @else {
+  <div class="ai-trace-line flex items-center gap-2 py-1 text-sm" [attr.data-status]="status()">
+    <i [class]="statusIcon()" aria-hidden="true"></i>
+    <span class="font-medium text-surface-900 dark:text-surface-0">{{ title() }}</span>
+    @if (description()) {
+      <span class="text-surface-500 dark:text-surface-400">{{ description() }}</span>
+    }
+    @if (status() === 'running' || status() === 'pending') {
+      <span class="sr-only" aria-live="polite">{{ statusLabel() }}</span>
+    }
+  </div>
+}

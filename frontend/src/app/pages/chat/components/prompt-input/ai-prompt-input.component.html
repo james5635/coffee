@@ -1,0 +1,75 @@
+<form (submit)="$event.preventDefault(); submit()" class="w-full">
+  <input
+    #fileInput
+    type="file"
+    multiple
+    class="hidden"
+    tabindex="-1"
+    aria-label="Attach files"
+    (change)="onFiles($event)"
+  />
+  <p-inputgroup>
+    @if (attachments().length > 0) {
+      <p-inputgroup-addon class="flex flex-wrap gap-1">
+        @for (file of attachments(); track file.id) {
+          <p-chip
+            [label]="file.name"
+            [removable]="true"
+            (onRemove)="removeAttachment(file.id)"
+          />
+        }
+      </p-inputgroup-addon>
+    }
+    <textarea
+      pTextarea
+      rows="2"
+      class="w-full resize-none"
+      [placeholder]="placeholder()"
+      [disabled]="disabled()"
+      aria-label="Message"
+      [ngModel]="value()"
+      [ngModelOptions]="{ standalone: true }"
+      (ngModelChange)="value.set($event)"
+      (keydown)="onEnter($event)"
+    ></textarea>
+    <p-inputgroup-addon class="flex flex-wrap items-center gap-2">
+      <p-button
+        icon="pi pi-plus"
+        severity="secondary"
+        [outlined]="true"
+        [rounded]="true"
+        size="small"
+        [disabled]="disabled()"
+        ariaLabel="Attach files"
+        (onClick)="fileInput.click()"
+      />
+      @if (models().length > 0 || efforts().length > 0) {
+        <app-ai-model-selector
+          [providers]="models()"
+          [efforts]="efforts()"
+          [(model)]="selectedModel"
+          [(effort)]="selectedEffort"
+        />
+      }
+      @if (streaming()) {
+        <p-button
+          icon="pi pi-stop"
+          severity="danger"
+          [rounded]="true"
+          size="small"
+          ariaLabel="Stop generating"
+          (onClick)="stop.emit()"
+        />
+      } @else {
+        <p-button
+          type="submit"
+          icon="pi pi-arrow-up"
+          [rounded]="true"
+          size="small"
+          [disabled]="!canSend()"
+          ariaLabel="Send"
+        />
+      }
+    </p-inputgroup-addon>
+  </p-inputgroup>
+</form>
