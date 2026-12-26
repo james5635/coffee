@@ -27,11 +27,9 @@ const SUGGESTIONS = [
             [status]="aiStatus()"
             [suggestions]="suggestions"
             title=""
-            subtitle=""
             emptyDescription="Ask a question about the counter, orders or prep queue."
             (send)="onSend($event)"
             (stop)="onStop()"
-            (reset)="onReset()"
             (retry)="onRetry($event)"
             (edit)="onEdit($event)"
           />
@@ -68,11 +66,6 @@ export class ChatComponent implements OnDestroy {
 
   onStop(): void {
     void this.chat.stop();
-  }
-
-  onReset(): void {
-    this.chat.messages = [];
-    this.chat.clearError();
   }
 
   onRetry(messageId: string): void {

@@ -59,8 +59,8 @@ describe('AiChatComponent', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it('disables reset while streaming', async () => {
+  it('does not render a reset button', async () => {
     await render(AiChatComponent, { inputs: { messages, status: 'streaming' } });
-    expect((screen.getByLabelText('Reset conversation').closest('button') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByLabelText('Reset conversation')).toBeNull();
   });
 });

@@ -7,14 +7,12 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { ButtonModule } from '@openng/optimus-ui/button';
 import { AiMessageComponent } from '../message/ai-message.component';
 import { AiPromptInputComponent, type AiPromptSubmit } from '../prompt-input/ai-prompt-input.component';
 import { AiSuggestionComponent } from '../suggestion/ai-suggestion.component';
-import { AiContextComponent } from '../context/ai-context.component';
 import { AiScrollContainerComponent } from '../shared/ai-scroll-container.component';
 import { messageText } from '../shared/ai-format';
-import type { AiEffort, AiFeedback, AiMessage, AiOption, AiUsage } from '../shared/ai-types';
+import type { AiEffort, AiFeedback, AiMessage, AiOption } from '../shared/ai-types';
 
 export type AiChatStatus = 'idle' | 'submitted' | 'streaming' | 'error';
 
@@ -23,11 +21,9 @@ export type AiChatStatus = 'idle' | 'submitted' | 'streaming' | 'error';
   selector: 'app-ai-chat',
   standalone: true,
   imports: [
-    ButtonModule,
     AiMessageComponent,
     AiPromptInputComponent,
     AiSuggestionComponent,
-    AiContextComponent,
     AiScrollContainerComponent,
   ],
   templateUrl: './ai-chat.component.html',
@@ -40,15 +36,12 @@ export class AiChatComponent {
   readonly suggestions = input<string[]>([]);
   readonly models = input<AiOption[]>([]);
   readonly efforts = input<AiEffort[]>([]);
-  readonly usage = input<AiUsage | undefined>(undefined);
   readonly title = input('New Thread');
-  readonly subtitle = input('Ask the agent to change your code.');
   readonly emptyDescription = input('The agent can read your code, run commands and make changes.');
 
   readonly copy = output<string>();
   readonly send = output<AiPromptSubmit>();
   readonly stop = output<void>();
-  readonly reset = output<void>();
   readonly retry = output<string>();
   readonly edit = output<{ id: string; text: string }>();
   readonly feedback = output<{ id: string; feedback: AiFeedback }>();
@@ -88,12 +81,6 @@ export class AiChatComponent {
       return;
     }
     this.send.emit(payload);
-  }
-
-  onReset(): void {
-    this.editingMessageId.set(null);
-    this.draft.set('');
-    this.reset.emit();
   }
 
   onSelectSuggestion(prompt: string): void {

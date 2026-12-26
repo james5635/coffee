@@ -124,22 +124,6 @@ describe('ChatComponent', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('clears the conversation on reset', async () => {
-    fetchMock.mockResolvedValue(assistantStream('Ready.'));
-    vi.stubGlobal('fetch', fetchMock);
-    await setup();
-
-    const textarea = screen.getByLabelText('Message') as HTMLTextAreaElement;
-    textarea.value = 'Are you ready?';
-    fireEvent.input(textarea);
-    fireEvent.keyDown(textarea, { key: 'Enter' });
-    await waitFor(() => expect(screen.getByText('Ready.')).toBeTruthy());
-
-    fireEvent.click(screen.getByRole('button', { name: 'Reset conversation' }));
-    await waitFor(() => expect(screen.queryByText('Ready.')).toBeNull());
-    expect(screen.queryByText('Are you ready?')).toBeNull();
-  });
-
   it('regenerates the last assistant response on retry', async () => {
     fetchMock
       .mockResolvedValueOnce(assistantStream('First answer.'))
