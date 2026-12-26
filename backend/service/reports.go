@@ -2,8 +2,10 @@ package service
 
 import (
 	"context"
+	"encoding/csv"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -689,35 +691,83 @@ func (s *reportService) FinancialReport(ctx context.Context, start, end time.Tim
 	}, nil
 }
 
+// csvExporter writes CSV records to a strings.Builder via encoding/csv,
+// so quoting follows CSV rules (doubled quotes; fields with commas,
+// quotes or newlines are quoted) rather than Go string-literal escaping.
+type csvExporter struct {
+	b strings.Builder
+	w *csv.Writer
+}
+
+func newCSVExporter() *csvExporter {
+	e := &csvExporter{}
+	e.w = csv.NewWriter(&e.b)
+	return e
+}
+
+func (e *csvExporter) write(record ...string) error {
+	return e.w.Write(record)
+}
+
+// blankLine separates report sections with an empty line.
+func (e *csvExporter) blankLine() error {
+	e.w.Flush()
+	_, err := e.b.WriteString("\n")
+	return err
+}
+
+func (e *csvExporter) finish() (string, error) {
+	e.w.Flush()
+	return e.b.String(), nil
+}
+
 // ExportSalesReportCSV renders the sales report as CSV (FR-RPT-05).
 func (s *reportService) ExportSalesReportCSV(ctx context.Context, start, end time.Time) (string, error) {
 	report, err := s.SalesReport(ctx, start, end)
 	if err != nil {
 		return "", err
 	}
-	var b strings.Builder
-	b.WriteString("metric,value\n")
-	writeCSVRow(&b, "currency", report.Currency)
-	writeCSVRow(&b, "start", report.Start.Format(time.RFC3339))
-	writeCSVRow(&b, "end", report.End.Format(time.RFC3339))
-	writeCSVRow(&b, "gross_sales", utils.FormatMoney(report.GrossSales))
-	writeCSVRow(&b, "refunds", utils.FormatMoney(report.Refunds))
-	writeCSVRow(&b, "net_sales", utils.FormatMoney(report.NetSales))
-	writeCSVRow(&b, "discounts", utils.FormatMoney(report.Discounts))
-	writeCSVRow(&b, "order_count", fmt.Sprintf("%d", report.OrderCount))
-	b.WriteString("\nday,net_sales,order_count\n")
+	e := newCSVExporter()
+	if err := e.write("metric", "value"); err != nil {
+		return "", err
+	}
+	for _, row := range [][2]string{
+		{"currency", report.Currency},
+		{"start", report.Start.Format(time.RFC3339)},
+		{"end", report.End.Format(time.RFC3339)},
+		{"gross_sales", utils.FormatMoney(report.GrossSales)},
+		{"refunds", utils.FormatMoney(report.Refunds)},
+		{"net_sales", utils.FormatMoney(report.NetSales)},
+		{"discounts", utils.FormatMoney(report.Discounts)},
+		{"order_count", strconv.Itoa(report.OrderCount)},
+	} {
+		if err := e.write(row[0], row[1]); err != nil {
+			return "", err
+		}
+	}
+	if err := e.blankLine(); err != nil {
+		return "", err
+	}
+	if err := e.write("day", "net_sales", "order_count"); err != nil {
+		return "", err
+	}
 	for _, point := range report.Trend {
-		fmt.Fprintf(&b, "%s,%s,%d\n", point.Day, utils.FormatMoney(point.NetSales), point.OrderCount)
+		if err := e.write(point.Day, utils.FormatMoney(point.NetSales), strconv.Itoa(point.OrderCount)); err != nil {
+			return "", err
+		}
 	}
-	b.WriteString("\nproduct,quantity,revenue\n")
+	if err := e.blankLine(); err != nil {
+		return "", err
+	}
+	if err := e.write("product", "quantity", "revenue"); err != nil {
+		return "", err
+	}
 	for _, item := range report.TopItems {
-		fmt.Fprintf(&b, "%q,%d,%s\n", item.ProductName, item.Quantity, utils.FormatMoney(item.Revenue))
+		if err := e.write(item.ProductName, strconv.Itoa(item.Quantity), utils.FormatMoney(item.Revenue)); err != nil {
+			return "", err
+		}
 	}
-	return b.String(), nil
-}
-
-func writeCSVRow(b *strings.Builder, key, value string) {
-	fmt.Fprintf(b, "%s,%q\n", key, value)
+	return e.finish()
 }
 
 // shopDay returns the shop timezone and today's [start, end) bounds.
@@ -782,24 +832,49 @@ func (s *reportService) ExportInventoryReportCSV(ctx context.Context, start, end
 	if err != nil {
 		return "", err
 	}
-	var b strings.Builder
-	b.WriteString("low_stock,name,unit,quantity,threshold\n")
+	e := newCSVExporter()
+	if err := e.write("low_stock", "name", "unit", "quantity", "threshold"); err != nil {
+		return "", err
+	}
 	for _, item := range report.LowStock {
-		fmt.Fprintf(&b, "true,%q,%q,%s,%s\n", item.Name, item.Unit, item.Quantity, item.LowStockThreshold)
+		if err := e.write("true", item.Name, item.Unit, item.Quantity, item.LowStockThreshold); err != nil {
+			return "", err
+		}
 	}
-	b.WriteString("\nstock,name,unit,quantity,threshold\n")
+	if err := e.blankLine(); err != nil {
+		return "", err
+	}
+	if err := e.write("stock", "name", "unit", "quantity", "threshold"); err != nil {
+		return "", err
+	}
 	for _, item := range report.Stock {
-		fmt.Fprintf(&b, "false,%q,%q,%s,%s\n", item.Name, item.Unit, item.Quantity, item.LowStockThreshold)
+		if err := e.write("false", item.Name, item.Unit, item.Quantity, item.LowStockThreshold); err != nil {
+			return "", err
+		}
 	}
-	b.WriteString("\nmovement,item,reason,delta,note,created_at\n")
+	if err := e.blankLine(); err != nil {
+		return "", err
+	}
+	if err := e.write("movement", "item", "reason", "delta", "note", "created_at"); err != nil {
+		return "", err
+	}
 	for _, movement := range report.Movements {
-		fmt.Fprintf(&b, "movement,%d,%q,%q,%q,%s\n", movement.InventoryItemID, movement.Reason, movement.QuantityDelta, movement.Note, movement.CreatedAt.Format(time.RFC3339))
+		if err := e.write("movement", strconv.FormatInt(movement.InventoryItemID, 10), movement.Reason, movement.QuantityDelta, movement.Note, movement.CreatedAt.Format(time.RFC3339)); err != nil {
+			return "", err
+		}
 	}
-	b.WriteString("\nconsumption,product,ingredient,unit,quantity\n")
+	if err := e.blankLine(); err != nil {
+		return "", err
+	}
+	if err := e.write("consumption", "product", "ingredient", "unit", "quantity"); err != nil {
+		return "", err
+	}
 	for _, line := range report.Consumption {
-		fmt.Fprintf(&b, "consumption,%q,%q,%q,%s\n", line.ProductName, line.InventoryItemName, line.Unit, line.Quantity)
+		if err := e.write("consumption", line.ProductName, line.InventoryItemName, line.Unit, line.Quantity); err != nil {
+			return "", err
+		}
 	}
-	return b.String(), nil
+	return e.finish()
 }
 
 // ExportFinancialReportCSV renders the financial report as CSV (FR-RPT-05).
@@ -808,16 +883,24 @@ func (s *reportService) ExportFinancialReportCSV(ctx context.Context, start, end
 	if err != nil {
 		return "", err
 	}
-	var b strings.Builder
-	b.WriteString("metric,value\n")
-	writeCSVRow(&b, "currency", report.Currency)
-	writeCSVRow(&b, "start", report.Start.Format(time.RFC3339))
-	writeCSVRow(&b, "end", report.End.Format(time.RFC3339))
-	writeCSVRow(&b, "revenue", utils.FormatMoney(report.Revenue))
-	writeCSVRow(&b, "refunds", utils.FormatMoney(report.Refunds))
-	writeCSVRow(&b, "net_sales", utils.FormatMoney(report.NetSales))
-	writeCSVRow(&b, "expenses", utils.FormatMoney(report.Expenses))
-	writeCSVRow(&b, "purchase_costs", utils.FormatMoney(report.PurchaseCosts))
-	writeCSVRow(&b, "profit", utils.FormatMoney(report.Profit))
-	return b.String(), nil
+	e := newCSVExporter()
+	if err := e.write("metric", "value"); err != nil {
+		return "", err
+	}
+	for _, row := range [][2]string{
+		{"currency", report.Currency},
+		{"start", report.Start.Format(time.RFC3339)},
+		{"end", report.End.Format(time.RFC3339)},
+		{"revenue", utils.FormatMoney(report.Revenue)},
+		{"refunds", utils.FormatMoney(report.Refunds)},
+		{"net_sales", utils.FormatMoney(report.NetSales)},
+		{"expenses", utils.FormatMoney(report.Expenses)},
+		{"purchase_costs", utils.FormatMoney(report.PurchaseCosts)},
+		{"profit", utils.FormatMoney(report.Profit)},
+	} {
+		if err := e.write(row[0], row[1]); err != nil {
+			return "", err
+		}
+	}
+	return e.finish()
 }

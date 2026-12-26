@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"encoding/csv"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -39,6 +41,7 @@ type fakeReportsRepository struct {
 	expenseTotal                     string
 	purchaseTotal                    string
 	movements                        []db.StockMovement
+	consumptionRows                  []db.ProductConsumptionRow
 }
 
 func newFakeReportsRepository() *fakeReportsRepository {
@@ -552,7 +555,7 @@ func (f *fakeReportsRepository) PurchaseCostTotal(ctx context.Context, start, en
 }
 
 func (f *fakeReportsRepository) ProductConsumption(ctx context.Context, start, end time.Time) ([]db.ProductConsumptionRow, error) {
-	return nil, nil
+	return f.consumptionRows, nil
 }
 
 func (f *fakeReportsRepository) StockMovementsInRange(ctx context.Context, start, end time.Time, limit int32) ([]db.StockMovement, error) {
@@ -637,5 +640,138 @@ func TestInventoryReportReadsStockMovements(t *testing.T) {
 	}
 	if len(report.Movements) != 1 || report.Movements[0].Reason != "sale" {
 		t.Errorf("movements = %+v, want the repository movement", report.Movements)
+	}
+}
+
+// parseCSV parses an export back with encoding/csv; a malformed export
+// (e.g. backslash-escaped quotes) fails to round-trip its fields.
+func parseCSV(t *testing.T, out string) [][]string {
+	t.Helper()
+	// Sections have different column counts, so don't pin FieldsPerRecord.
+	r := csv.NewReader(strings.NewReader(out))
+	r.FieldsPerRecord = -1
+	records, err := r.ReadAll()
+	if err != nil {
+		t.Fatalf("CSV export does not parse: %v\n--- export ---\n%s", err, out)
+	}
+	return records
+}
+
+func containsRecord(records [][]string, want []string) bool {
+	for _, record := range records {
+		if len(record) == len(want) {
+			match := true
+			for i := range want {
+				if record[i] != want[i] {
+					match = false
+					break
+				}
+			}
+			if match {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Covers FR-RPT-05: CSV exports escape quotes by doubling them (CSV rules),
+// not with backslashes as fmt %q does.
+func TestSalesReportCSVDoublesQuotes(t *testing.T) {
+	repo := newFakeReportsRepository()
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	end := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
+	repo.periodTotals[keyFor(start, end)] = PeriodTotals{GrossSales: 10000, Refunds: 1000, OrderCount: 4}
+	repo.topItems = []TopItem{{ProductName: `Mocha "Special", Large`, Quantity: 2, Revenue: Money(1000)}}
+	svc := NewReportService(repo, nil)
+
+	got, err := svc.ExportSalesReportCSV(adminPrincipal(), start, end)
+	if err != nil {
+		t.Fatalf("ExportSalesReportCSV: %v", err)
+	}
+	if strings.Contains(got, `\"`) {
+		t.Errorf("export uses backslash-escaped quotes:\n%s", got)
+	}
+	if !strings.Contains(got, `"Mocha ""Special"", Large"`) {
+		t.Errorf("product name not CSV-escaped with doubled quotes:\n%s", got)
+	}
+	// Plain fields need no quoting.
+	if !strings.Contains(got, "currency,USD\n") {
+		t.Errorf("expected unquoted metric row currency,USD:\n%s", got)
+	}
+	records := parseCSV(t, got)
+	if !containsRecord(records, []string{`Mocha "Special", Large`, "2", "10.00"}) {
+		t.Errorf("parsed records missing product row; got %+v", records)
+	}
+}
+
+// Covers FR-RPT-05: CSV exports escape quotes, commas and newlines in
+// inventory names, movement reasons/notes and consumption lines.
+func TestInventoryReportCSVDoublesQuotes(t *testing.T) {
+	repo := newFakeReportsRepository()
+	invRepo := newFakeInventoryRepository()
+	invRepo.items[1] = db.InventoryItem{
+		ID: 1, Name: `Beans, "Dark" Roast`, Unit: "kg",
+		Quantity: "1.000", LowStockThreshold: "5.000",
+	}
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	end := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
+	repo.movements = []db.StockMovement{{
+		ID: 1, InventoryItemID: 1, QuantityDelta: "-1.000",
+		Reason:    `manual "adjust", restock`,
+		Note:      "first line\nsecond \"quoted\" line",
+		CreatedAt: time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC),
+	}}
+	repo.consumptionRows = []db.ProductConsumptionRow{{
+		ProductName: `Mocha "Special"`, InventoryItemName: `Beans, "Dark" Roast`,
+		Unit: "kg", Quantity: "0.100",
+	}}
+	svc := NewReportService(repo, invRepo)
+
+	got, err := svc.ExportInventoryReportCSV(adminPrincipal(), start, end)
+	if err != nil {
+		t.Fatalf("ExportInventoryReportCSV: %v", err)
+	}
+	if strings.Contains(got, `\"`) {
+		t.Errorf("export uses backslash-escaped quotes:\n%s", got)
+	}
+	if !strings.Contains(got, `"Beans, ""Dark"" Roast"`) {
+		t.Errorf("item name not CSV-escaped with doubled quotes:\n%s", got)
+	}
+	records := parseCSV(t, got)
+	want := [][]string{
+		{"true", `Beans, "Dark" Roast`, "kg", "1.000", "5.000"},
+		{"false", `Beans, "Dark" Roast`, "kg", "1.000", "5.000"},
+		{"movement", "1", `manual "adjust", restock`, "-1.000", "first line\nsecond \"quoted\" line", "2026-12-02T10:00:00Z"},
+		{"consumption", `Mocha "Special"`, `Beans, "Dark" Roast`, "kg", "0.100"},
+	}
+	for _, row := range want {
+		if !containsRecord(records, row) {
+			t.Errorf("parsed records missing %q; got %+v", row, records)
+		}
+	}
+}
+
+// Covers FR-RPT-05: financial CSV exports are plain CSV via a CSV writer.
+func TestFinancialReportCSV(t *testing.T) {
+	repo := newFakeReportsRepository()
+	repo.settings = db.ShopSetting{Name: "Shop", Currency: "USD", Timezone: "UTC", TaxRate: "0.00000"}
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	end := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
+	repo.periodTotals[keyFor(start, end)] = PeriodTotals{GrossSales: 10000, Refunds: 1000, OrderCount: 4}
+	repo.expenseTotal = "20.00"
+	repo.purchaseTotal = "5.00"
+	svc := NewReportService(repo, nil)
+
+	got, err := svc.ExportFinancialReportCSV(adminPrincipal(), start, end)
+	if err != nil {
+		t.Fatalf("ExportFinancialReportCSV: %v", err)
+	}
+	if !strings.Contains(got, "currency,USD\n") {
+		t.Errorf("expected unquoted metric row currency,USD:\n%s", got)
+	}
+	records := parseCSV(t, got)
+	if !containsRecord(records, []string{"profit", "65.00"}) {
+		t.Errorf("parsed records missing profit row; got %+v", records)
 	}
 }
