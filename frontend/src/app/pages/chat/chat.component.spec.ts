@@ -40,6 +40,27 @@ describe('ChatComponent', () => {
     vi.unstubAllGlobals();
   });
 
+  it('bounds the chat surface so the outer content pane never scrolls', async () => {
+    fetchMock.mockResolvedValue(assistantStream('Ready.'));
+    vi.stubGlobal('fetch', fetchMock);
+    const { fixture } = await setup();
+    const root = fixture.nativeElement.firstElementChild as HTMLElement;
+    const card = root.querySelector('.rounded-xl') as HTMLElement;
+    expect(root.classList.contains('h-full')).toBe(true);
+    expect(root.classList.contains('overflow-hidden')).toBe(true);
+    expect(card.classList.contains('min-h-0')).toBe(true);
+    expect(card.classList.contains('overflow-hidden')).toBe(true);
+
+    const textarea = screen.getByLabelText('Message') as HTMLTextAreaElement;
+    textarea.value = 'Hello';
+    fireEvent.input(textarea);
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+    await waitFor(() => expect(screen.getByText('Ready.')).toBeTruthy());
+    expect(
+      screen.getByRole('log', { name: 'Conversation' }).classList.contains('overflow-y-auto'),
+    ).toBe(true);
+  });
+
   it('sends the bearer token and renders the streamed assistant response', async () => {
     fetchMock.mockResolvedValue(assistantStream('Fresh espresso is ready.'));
     vi.stubGlobal('fetch', fetchMock);

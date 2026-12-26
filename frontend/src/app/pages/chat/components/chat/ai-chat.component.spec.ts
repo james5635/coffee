@@ -20,6 +20,15 @@ describe('AiChatComponent', () => {
     expect(send).toHaveBeenCalledWith({ text: 'Fix build', attachments: [] });
   });
 
+  it('keeps the conversation viewport bounded so only the message list scrolls', async () => {
+    const { fixture } = await render(AiChatComponent, { inputs: { messages } });
+    const root = fixture.nativeElement.firstElementChild as HTMLElement;
+    const viewport = screen.getByRole('log', { name: 'Conversation' });
+    expect(root.classList.contains('h-full')).toBe(true);
+    expect(root.classList.contains('overflow-hidden')).toBe(true);
+    expect(viewport.classList.contains('overflow-y-auto')).toBe(true);
+  });
+
   it('renders the thread and marks user messages as scroll anchors', async () => {
     const { fixture } = await render(AiChatComponent, { inputs: { messages } });
     expect(screen.getByText('Add dark mode')).toBeTruthy();
