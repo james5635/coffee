@@ -148,6 +148,14 @@
         <button
           type="button"
           class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-surface-600 hover:bg-surface-100 dark:text-surface-300 dark:hover:bg-surface-800"
+          (click)="openSettingsFromDrawer()"
+        >
+          <i class="pi pi-cog" aria-hidden="true"></i>
+          <span>Settings</span>
+        </button>
+        <button
+          type="button"
+          class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-surface-600 hover:bg-surface-100 dark:text-surface-300 dark:hover:bg-surface-800"
           (click)="logout()"
         >
           <i class="pi pi-sign-out" aria-hidden="true"></i>
@@ -168,6 +176,126 @@
 
   <!-- Account popup menu (desktop) -->
   <p-menu #profileMenuToggle [model]="profileMenu()" [popup]="true" appendTo="body" />
+
+  <!-- Settings dialog -->
+  <p-dialog header="Settings" [(visible)]="settingsVisible" [modal]="true" [style]="{ width: '52rem', maxWidth: '95vw' }">
+    <div class="flex flex-col gap-6 sm:flex-row">
+      <nav aria-label="Settings sections" class="flex shrink-0 flex-row gap-1 overflow-x-auto sm:w-44 sm:flex-col sm:overflow-visible">
+        @for (section of settingsSections; track section.id) {
+          <button
+            type="button"
+            [attr.aria-current]="settingsSection() === section.id ? 'page' : null"
+            class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium whitespace-nowrap transition-colors"
+            [class.bg-primary-50]="settingsSection() === section.id"
+            [class.text-primary]="settingsSection() === section.id"
+            [class.dark:bg-primary-950]="settingsSection() === section.id"
+            [class.text-surface-600]="settingsSection() !== section.id"
+            [class.dark:text-surface-300]="settingsSection() !== section.id"
+            [class.hover:bg-surface-100]="settingsSection() !== section.id"
+            [class.dark:hover:bg-surface-800]="settingsSection() !== section.id"
+            (click)="settingsSection.set(section.id)"
+          >
+            <i [class]="section.icon" aria-hidden="true"></i>
+            <span>{{ section.label }}</span>
+          </button>
+        }
+      </nav>
+
+      <div class="min-w-0 flex-1">
+        @switch (settingsSection()) {
+          @case ('general') {
+            <h3 class="mb-4 text-base font-semibold">General</h3>
+            <div class="flex items-center gap-3">
+              <p-avatar [label]="profileInitial()" shape="circle" size="large" />
+              <div class="min-w-0">
+                <p class="truncate font-medium">{{ profile()?.displayName ?? 'Signed in' }}</p>
+                <p class="truncate text-sm text-surface-500">{{ profile()?.email ?? '—' }}</p>
+              </div>
+            </div>
+            <dl class="mt-6 space-y-4 text-sm">
+              <div>
+                <dt class="text-surface-500">Email</dt>
+                <dd class="font-medium">{{ profile()?.email ?? '—' }}</dd>
+              </div>
+              <div>
+                <dt class="text-surface-500">Phone</dt>
+                <dd class="font-medium">{{ profile()?.phone ?? '—' }}</dd>
+              </div>
+              <div>
+                <dt class="text-surface-500">Roles</dt>
+                <dd class="flex flex-wrap gap-1.5 pt-1">
+                  @for (role of profile()?.roles ?? []; track role) {
+                    <p-tag [value]="role" />
+                  } @empty {
+                    <span class="font-medium">—</span>
+                  }
+                </dd>
+              </div>
+            </dl>
+          }
+          @case ('theme') {
+            <h3 class="mb-1 text-base font-semibold">Theme</h3>
+            <p class="mb-4 text-sm text-surface-500">Choose how Coffee Shop looks on this device.</p>
+            <div class="space-y-2" role="group" aria-label="Theme">
+              @for (option of themeOptions; track option.value) {
+                <button
+                  type="button"
+                  [attr.aria-pressed]="themePreference() === option.value"
+                  class="flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-sm transition-colors"
+                  [class.border-primary]="themePreference() === option.value"
+                  [class.bg-primary-50]="themePreference() === option.value"
+                  [class.dark:bg-primary-950]="themePreference() === option.value"
+                  [class.border-surface-200]="themePreference() !== option.value"
+                  [class.hover:bg-surface-100]="themePreference() !== option.value"
+                  [class.dark:border-surface-700]="themePreference() !== option.value"
+                  [class.dark:hover:bg-surface-800]="themePreference() !== option.value"
+                  (click)="selectTheme(option.value)"
+                >
+                  <i [class]="option.icon" aria-hidden="true"></i>
+                  <span class="min-w-0 flex-1">
+                    <span class="block font-medium">{{ option.label }}</span>
+                    <span class="block text-xs text-surface-500">{{ option.description }}</span>
+                  </span>
+                  @if (themePreference() === option.value) {
+                    <i class="pi pi-check text-primary" aria-hidden="true"></i>
+                  }
+                </button>
+              }
+            </div>
+          }
+          @case ('language') {
+            <h3 class="mb-1 text-base font-semibold">Language</h3>
+            <p class="mb-4 text-sm text-surface-500">Interface language for this device.</p>
+            <div class="space-y-2" role="group" aria-label="Language">
+              @for (option of languageOptions; track option.value) {
+                <button
+                  type="button"
+                  [attr.aria-pressed]="languagePreference() === option.value"
+                  class="flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-sm transition-colors"
+                  [class.border-primary]="languagePreference() === option.value"
+                  [class.bg-primary-50]="languagePreference() === option.value"
+                  [class.dark:bg-primary-950]="languagePreference() === option.value"
+                  [class.border-surface-200]="languagePreference() !== option.value"
+                  [class.hover:bg-surface-100]="languagePreference() !== option.value"
+                  [class.dark:border-surface-700]="languagePreference() !== option.value"
+                  [class.dark:hover:bg-surface-800]="languagePreference() !== option.value"
+                  (click)="selectLanguage(option.value)"
+                >
+                  <span class="min-w-0 flex-1">
+                    <span class="block font-medium">{{ option.label }}</span>
+                    <span class="block text-xs text-surface-500">{{ option.nativeLabel }} · {{ option.description }}</span>
+                  </span>
+                  @if (languagePreference() === option.value) {
+                    <i class="pi pi-check text-primary" aria-hidden="true"></i>
+                  }
+                </button>
+              }
+            </div>
+          }
+        }
+      </div>
+    </div>
+  </p-dialog>
 
   <!-- Routed content -->
   <main class="h-full min-w-0 flex-1 overflow-y-auto overscroll-contain pt-14 md:pt-0">

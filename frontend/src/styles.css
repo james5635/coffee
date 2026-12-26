@@ -3,3 +3,7 @@
 @import 'tailwindcss';
 @import '@openng/optimus-ui-tailwindcss';
 @import '@openng/icons/openng-icons.css';
+
+/* Class-based dark mode: `dark:` utilities follow the `dark` class on
+   <html> (toggled by the Theme setting) instead of the OS media query. */
+@custom-variant dark (&:where(.dark, .dark *));

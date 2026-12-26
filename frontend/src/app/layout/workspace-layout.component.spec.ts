@@ -88,6 +88,76 @@ describe('WorkspaceLayoutComponent', () => {
     expect(within(sidebar).getByRole('link', { name: 'Chat' })).toBeTruthy();
   });
 
+  it('opens the settings dialog from the account menu', async () => {
+    await setup();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+    const settings = await screen.findByRole('menuitem', { name: /Settings/ });
+    // The click handler lives on the inner content div, so click the label.
+    fireEvent.click(within(settings).getByText('Settings'));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Settings' });
+    const nav = within(dialog).getByRole('navigation', { name: 'Settings sections' });
+    for (const label of ['General', 'Theme', 'Language']) {
+      const item = within(nav).getByRole('button', { name: new RegExp(label) });
+      expect(item.querySelector('i.pi')).toBeTruthy();
+    }
+    // General is the default section and shows the signed-in account.
+    expect(within(dialog).getByText('Cass Cashier')).toBeTruthy();
+  });
+
+  it('switches settings sections from the left navigation', async () => {
+    await setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+    const settings = await screen.findByRole('menuitem', { name: /Settings/ });
+    fireEvent.click(within(settings).getByText('Settings'));
+    const dialog = await screen.findByRole('dialog', { name: 'Settings' });
+    const nav = within(dialog).getByRole('navigation', { name: 'Settings sections' });
+
+    fireEvent.click(within(nav).getByRole('button', { name: /Theme/ }));
+    expect(within(dialog).getByRole('button', { name: /Dark/ })).toBeTruthy();
+
+    fireEvent.click(within(nav).getByRole('button', { name: /Language/ }));
+    expect(within(dialog).getByRole('button', { name: /Khmer/ })).toBeTruthy();
+  });
+
+  it('applies and persists the theme preference', async () => {
+    await setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+    const settings = await screen.findByRole('menuitem', { name: /Settings/ });
+    fireEvent.click(within(settings).getByText('Settings'));
+    const dialog = await screen.findByRole('dialog', { name: 'Settings' });
+    fireEvent.click(
+      within(within(dialog).getByRole('navigation', { name: 'Settings sections' })).getByRole('button', {
+        name: /Theme/,
+      }),
+    );
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Dark/ }));
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(localStorage.getItem('koffchak.theme')).toBe('dark');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Light/ }));
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    expect(localStorage.getItem('koffchak.theme')).toBe('light');
+  });
+
+  it('persists the language preference', async () => {
+    await setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+    const settings = await screen.findByRole('menuitem', { name: /Settings/ });
+    fireEvent.click(within(settings).getByText('Settings'));
+    const dialog = await screen.findByRole('dialog', { name: 'Settings' });
+    fireEvent.click(
+      within(within(dialog).getByRole('navigation', { name: 'Settings sections' })).getByRole('button', {
+        name: /Language/,
+      }),
+    );
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Khmer/ }));
+    expect(localStorage.getItem('koffchak.language')).toBe('km');
+  });
+
   it('renders the profile name and role, and signs out from the drawer', async () => {
     await setup();
     expect(screen.getAllByText('Cass Cashier').length).toBeGreaterThan(0);
