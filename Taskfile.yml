@@ -45,11 +45,11 @@ tasks:
     cmds:
       - goose -dir db/migrations postgres "{{.DATABASE_URL | default `postgres://coffee:coffee@localhost:5432/coffee?sslmode=disable`}}" up
 
-  rollback:
-    desc: Roll back the most recently applied database migration
+  db-reset:
+    desc: Roll back all database migrations
     dir: backend
     cmds:
-      - goose -dir db/migrations postgres "{{.DATABASE_URL | default `postgres://coffee:coffee@localhost:5432/coffee?sslmode=disable`}}" down
+      - goose -dir db/migrations postgres "{{.DATABASE_URL | default `postgres://coffee:coffee@localhost:5432/coffee?sslmode=disable`}}" reset
 
   seed:
     desc: Apply migrations, then seed demo data and product images
