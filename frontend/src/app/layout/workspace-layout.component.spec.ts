@@ -25,6 +25,7 @@ describe('WorkspaceLayoutComponent', () => {
   };
 
   beforeEach(() => {
+    localStorage.clear();
     authState = {
       isAuthenticated: vi.fn().mockReturnValue(true),
       hasPermission: vi.fn().mockImplementation((permission: string) => permission === 'payment.accept'),
@@ -70,6 +71,19 @@ describe('WorkspaceLayoutComponent', () => {
     expect(within(sidebar).getByRole('link', { name: 'Reports' })).toBeTruthy();
   });
 
+  it('hides the Chat entry for non-admins', async () => {
+    await setup();
+    const sidebar = screen.getByRole('complementary', { name: 'Workspace' });
+    expect(within(sidebar).queryByRole('link', { name: 'Chat' })).toBeNull();
+  });
+
+  it('shows the Chat entry for admins', async () => {
+    authState.roles.mockReturnValue(['admin']);
+    await setup();
+    const sidebar = screen.getByRole('complementary', { name: 'Workspace' });
+    expect(within(sidebar).getByRole('link', { name: 'Chat' })).toBeTruthy();
+  });
+
   it('renders the profile name and role, and signs out from the drawer', async () => {
     await setup();
     expect(screen.getAllByText('Cass Cashier').length).toBeGreaterThan(0);
@@ -79,5 +93,63 @@ describe('WorkspaceLayoutComponent', () => {
     fireEvent.click(signOut[0]);
 
     expect(auth.logout).toHaveBeenCalled();
+  });
+
+  it('collapses and expands the desktop sidebar', async () => {
+    await setup();
+    const sidebar = screen.getByRole('complementary', { name: 'Workspace' });
+    expect(sidebar.getAttribute('style')).toContain('288px');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
+    expect(sidebar.getAttribute('style')).toContain('76px');
+    expect(screen.queryByRole('separator', { name: 'Resize sidebar' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
+    expect(sidebar.getAttribute('style')).toContain('288px');
+    expect(screen.getByRole('separator', { name: 'Resize sidebar' })).toBeTruthy();
+  });
+
+  it('resizes the sidebar by keyboard within bounds', async () => {
+    await setup();
+    const handle = screen.getByRole('separator', { name: 'Resize sidebar' });
+    fireEvent.keyDown(handle, { key: 'ArrowRight' });
+    expect(handle.getAttribute('aria-valuenow')).toBe('304');
+    fireEvent.keyDown(handle, { key: 'End' });
+    expect(handle.getAttribute('aria-valuenow')).toBe('420');
+    fireEvent.keyDown(handle, { key: 'Home' });
+    expect(handle.getAttribute('aria-valuenow')).toBe('220');
+  });
+
+  it('resizes the sidebar by dragging the separator and persists width', async () => {
+    await setup();
+    const handle = screen.getByRole('separator', { name: 'Resize sidebar' });
+    fireEvent.pointerDown(handle, { clientX: 288 });
+    fireEvent.pointerMove(document, { clientX: 340 });
+    fireEvent.pointerUp(document);
+    expect(handle.getAttribute('aria-valuenow')).toBe('340');
+    expect(localStorage.getItem('koffchak.sidebar.width')).toBe('340');
+  });
+
+  it('keeps the sidebar fixed and scrolls only the content pane', async () => {
+    const { fixture } = await setup();
+    const root = fixture.nativeElement.firstElementChild as HTMLElement;
+    const sidebar = screen.getByRole('complementary', { name: 'Workspace' });
+    const main = fixture.nativeElement.querySelector('main') as HTMLElement;
+
+    expect(root.classList.contains('h-dvh')).toBe(true);
+    expect(root.classList.contains('overflow-hidden')).toBe(true);
+    expect(sidebar.classList.contains('overflow-hidden')).toBe(true);
+    expect(sidebar.classList.contains('overflow-y-auto')).toBe(false);
+    expect(main.classList.contains('overflow-y-auto')).toBe(true);
+  });
+
+  it('restores persisted sidebar width and collapsed state', async () => {
+    localStorage.setItem('koffchak.sidebar.width', '360');
+    localStorage.setItem('koffchak.sidebar.collapsed', 'true');
+    await setup();
+    const sidebar = screen.getByRole('complementary', { name: 'Workspace' });
+    expect(sidebar.getAttribute('style')).toContain('76px');
+    fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
+    expect(sidebar.getAttribute('style')).toContain('360px');
   });
 });

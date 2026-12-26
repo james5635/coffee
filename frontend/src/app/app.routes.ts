@@ -53,6 +53,13 @@ export const routes: Routes = [
           import('./pages/reports/reports.component').then((m) => m.ReportsComponent),
         canActivate: [authGuard],
       },
+      {
+        path: 'chat',
+        title: 'Coffee Shop — Chat',
+        loadComponent: () =>
+          import('./pages/chat/chat.component').then((m) => m.ChatComponent),
+        canActivate: [authGuard],
+      },
       // Signed-in landing page with the workspace cards.
       { path: '', pathMatch: 'full', component: ShellComponent, canActivate: [authGuard] },
     ],
