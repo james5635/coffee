@@ -7,3 +7,9 @@
 /* Class-based dark mode: `dark:` utilities follow the `dark` class on
    <html> (toggled by the Theme setting) instead of the OS media query. */
 @custom-variant dark (&:where(.dark, .dark *));
+
+/* Toast alignment: center the message icon vertically with the full text
+   block (summary + detail) instead of aligning it to the top line. */
+.p-toast-message-content {
+  align-items: center;
+}
