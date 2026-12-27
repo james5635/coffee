@@ -787,6 +787,54 @@ func TestUpdatePasswordRejectsShortPassword(t *testing.T) {
 	}
 }
 
+// Covers the session-revocation rule: changing a password revokes all of the
+// user's existing refresh tokens so a stolen token cannot be rotated back into
+// an active session after the password change.
+func TestUpdatePasswordRevokesRefreshTokens(t *testing.T) {
+	repo := newFakeAuthRepository()
+	svc := newAuthService(t, repo)
+	ctx := utils.WithPrincipal(context.Background(), utils.NewPrincipal(1, []string{"customer"}, nil))
+
+	// Insert two live refresh tokens for user 1.
+	const tokenHash1 = "hash-one"
+	const tokenHash2 = "hash-two"
+	now := time.Now()
+	if _, err := repo.InsertRefreshToken(ctx, tokenHash1, 1, now.Add(30*24*time.Hour)); err != nil {
+		t.Fatalf("InsertRefreshToken 1: %v", err)
+	}
+	if _, err := repo.InsertRefreshToken(ctx, tokenHash2, 1, now.Add(30*24*time.Hour)); err != nil {
+		t.Fatalf("InsertRefreshToken 2: %v", err)
+	}
+	// Insert a token for a different user; it must not be revoked.
+	if _, err := repo.InsertRefreshToken(ctx, "hash-other", 2, now.Add(30*24*time.Hour)); err != nil {
+		t.Fatalf("InsertRefreshToken other: %v", err)
+	}
+
+	const newPassword = "new-password-123"
+	if err := svc.UpdatePassword(ctx, testPassword, newPassword); err != nil {
+		t.Fatalf("UpdatePassword: %v", err)
+	}
+
+	// Both of user 1's tokens are now revoked.
+	for _, h := range []string{tokenHash1, tokenHash2} {
+		token, err := repo.GetRefreshTokenByHash(ctx, h)
+		if err != nil {
+			t.Fatalf("GetRefreshTokenByHash %q: %v", h, err)
+		}
+		if !token.RevokedAt.Valid {
+			t.Errorf("token %q: expected revoked, got active", h)
+		}
+	}
+	// The other user's token is untouched.
+	token, err := repo.GetRefreshTokenByHash(ctx, "hash-other")
+	if err != nil {
+		t.Fatalf("GetRefreshTokenByHash other: %v", err)
+	}
+	if token.RevokedAt.Valid {
+		t.Errorf("token other: expected active, got revoked")
+	}
+}
+
 // --- AuthRepository methods added for user administration ---
 
 func (f *fakeAuthRepository) CountActiveAdmins(ctx context.Context) (int32, error) {

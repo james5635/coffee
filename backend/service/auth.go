@@ -277,6 +277,11 @@ func (s *authService) UpdatePassword(ctx context.Context, currentPassword, newPa
 	}); err != nil {
 		return fmt.Errorf("update password: %w", err)
 	}
+	// Revoke every existing refresh token for the user so a stolen token
+	// cannot be rotated back into an active session after the password change.
+	if err := s.repository.RevokeAllRefreshTokensForUser(ctx, principal.UserID); err != nil {
+		return fmt.Errorf("revoke refresh tokens: %w", err)
+	}
 	return nil
 }
 
