@@ -12,12 +12,13 @@ SELECT c.id, c.user_id, c.display_name, c.email, c.phone, c.created_at
 FROM customers c
 WHERE c.id = $1;
 
--- name: AnonymizeCustomer :exec
+-- name: AnonymizeCustomer :one
 UPDATE customers
 SET display_name = 'deleted customer',
     email = NULL,
     phone = NULL
-WHERE id = $1;
+WHERE id = $1
+RETURNING id, user_id, display_name, email, phone, created_at;
 
 -- name: UpdateCustomerProfile :one
 UPDATE customers

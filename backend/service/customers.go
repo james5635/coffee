@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -68,6 +69,9 @@ func (s *customerService) AnonymizeCustomer(ctx context.Context, id int64) error
 		return fmt.Errorf("%w: customer is required", ErrInvalidInput)
 	}
 	if err := s.repository.AnonymizeCustomer(ctx, id); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return ErrNotFound
+		}
 		return fmt.Errorf("anonymize customer: %w", err)
 	}
 	return nil

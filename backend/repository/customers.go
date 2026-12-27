@@ -36,6 +36,7 @@ func (p *Postgres) GetCustomerByID(ctx context.Context, id int64) (db.Customer, 
 
 // AnonymizeCustomer removes personal data from the customer record and the
 // linked account while keeping orders and payments (BR-CUST-03).
+// It returns ErrNotFound when no customer exists with the given id.
 func (p *Postgres) AnonymizeCustomer(ctx context.Context, id int64) error {
 	tx, err := p.conn.BeginTx(ctx, nil)
 	if err != nil {
@@ -43,8 +44,8 @@ func (p *Postgres) AnonymizeCustomer(ctx context.Context, id int64) error {
 	}
 	defer tx.Rollback()
 	qtx := p.queries.WithTx(tx)
-	if err := qtx.AnonymizeCustomer(ctx, id); err != nil {
-		return err
+	if _, err := qtx.AnonymizeCustomer(ctx, id); err != nil {
+		return mapQueryError(err)
 	}
 	if err := qtx.AnonymizeCustomerUser(ctx, id); err != nil {
 		return err

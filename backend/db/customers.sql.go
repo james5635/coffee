@@ -10,17 +10,27 @@ import (
 	"database/sql"
 )
 
-const anonymizeCustomer = `-- name: AnonymizeCustomer :exec
+const anonymizeCustomer = `-- name: AnonymizeCustomer :one
 UPDATE customers
 SET display_name = 'deleted customer',
     email = NULL,
     phone = NULL
 WHERE id = $1
+RETURNING id, user_id, display_name, email, phone, created_at
 `
 
-func (q *Queries) AnonymizeCustomer(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, anonymizeCustomer, id)
-	return err
+func (q *Queries) AnonymizeCustomer(ctx context.Context, id int64) (Customer, error) {
+	row := q.db.QueryRowContext(ctx, anonymizeCustomer, id)
+	var i Customer
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.DisplayName,
+		&i.Email,
+		&i.Phone,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const anonymizeCustomerUser = `-- name: AnonymizeCustomerUser :exec
