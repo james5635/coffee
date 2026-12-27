@@ -744,7 +744,7 @@ func TestRecipeYieldAndInstructions(t *testing.T) {
 		t.Fatalf("create item: %v", err)
 	}
 
-	if err := svc.CreateRecipe(ctx, 1, item.ID, "18.000"); err != nil {
+	if err := svc.CreateRecipe(ctx, 1, item.ID, "18.000", "1", ""); err != nil {
 		t.Fatalf("create recipe: %v", err)
 	}
 	if err := svc.UpdateRecipe(ctx, 1, item.ID, "18.000", "12", "Grind and brew"); err != nil {
@@ -781,7 +781,7 @@ func TestRecipeVisibility(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create item: %v", err)
 	}
-	if err := svc.CreateRecipe(ctx, 1, item.ID, "18.000"); err != nil {
+	if err := svc.CreateRecipe(ctx, 1, item.ID, "18.000", "1", ""); err != nil {
 		t.Fatalf("create recipe: %v", err)
 	}
 
@@ -1097,10 +1097,10 @@ func TestReceivePurchaseOrderRejectsDuplicateLineReceipt(t *testing.T) {
 func TestRecipeLinesRequireAPositiveQuantity(t *testing.T) {
 	svc := NewInventoryService(newFakeInventoryRepository())
 	ctx := adminPrincipal()
-	if err := svc.CreateRecipe(ctx, 1, 1, "0.000"); !errors.Is(err, ErrInvalidInput) {
+	if err := svc.CreateRecipe(ctx, 1, 1, "0.000", "1", ""); !errors.Is(err, ErrInvalidInput) {
 		t.Errorf("zero quantity: expected ErrInvalidInput, got %v", err)
 	}
-	if err := svc.CreateRecipe(ctx, 1, 1, "5.000"); err != nil {
+	if err := svc.CreateRecipe(ctx, 1, 1, "5.000", "1", ""); err != nil {
 		t.Errorf("valid recipe: %v", err)
 	}
 	if err := svc.UpdateRecipe(ctx, 1, 1, "5.000", "0.500", ""); !errors.Is(err, ErrInvalidInput) {

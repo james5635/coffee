@@ -178,6 +178,31 @@ func (p *Postgres) UpdateModifier(ctx context.Context, params db.UpdateModifierP
 	return row, nil
 }
 
+// UpdateModifierWithAudit updates a modifier and writes its audit entry
+// atomically (BR-AUD-01).
+func (p *Postgres) UpdateModifierWithAudit(ctx context.Context, params db.UpdateModifierParams, audit db.CreateAuditLogParams) (db.Modifier, error) {
+	var modifier db.Modifier
+	err := p.inTx(ctx, func(q *db.Queries) error {
+		var err error
+		modifier, err = q.UpdateModifier(ctx, params)
+		if err != nil {
+			return err
+		}
+		audit.EntityID = sql.NullInt64{Int64: modifier.ID, Valid: true}
+		_, err = q.CreateAuditLog(ctx, audit)
+		return err
+	})
+	return modifier, err
+}
+
+func (p *Postgres) GetModifierByID(ctx context.Context, id int64) (db.Modifier, error) {
+	row, err := p.queries.GetModifierByID(ctx, id)
+	if err != nil {
+		return db.Modifier{}, mapQueryError(err)
+	}
+	return row, nil
+}
+
 func (p *Postgres) DetachModifierGroup(ctx context.Context, params db.DetachModifierGroupParams) error {
 	return p.queries.DetachModifierGroup(ctx, params)
 }

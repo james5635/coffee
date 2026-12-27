@@ -103,19 +103,27 @@ func (q *Queries) CreateInventoryItem(ctx context.Context, arg CreateInventoryIt
 }
 
 const createProductRecipe = `-- name: CreateProductRecipe :exec
-INSERT INTO product_recipes (product_id, inventory_item_id, quantity)
-VALUES ($1, $2, $3)
+INSERT INTO product_recipes (product_id, inventory_item_id, quantity, yield, preparation_instructions)
+VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (product_id, inventory_item_id) DO NOTHING
 `
 
 type CreateProductRecipeParams struct {
-	ProductID       int64
-	InventoryItemID int64
-	Quantity        string
+	ProductID               int64
+	InventoryItemID         int64
+	Quantity                string
+	Yield                   string
+	PreparationInstructions string
 }
 
 func (q *Queries) CreateProductRecipe(ctx context.Context, arg CreateProductRecipeParams) error {
-	_, err := q.db.ExecContext(ctx, createProductRecipe, arg.ProductID, arg.InventoryItemID, arg.Quantity)
+	_, err := q.db.ExecContext(ctx, createProductRecipe,
+		arg.ProductID,
+		arg.InventoryItemID,
+		arg.Quantity,
+		arg.Yield,
+		arg.PreparationInstructions,
+	)
 	return err
 }
 

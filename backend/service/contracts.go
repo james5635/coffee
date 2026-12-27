@@ -68,7 +68,7 @@ type InventoryService interface {
 	CreateItem(ctx context.Context, input CreateInventoryItemInput) (db.InventoryItem, error)
 	ItemByName(ctx context.Context, name string) (db.InventoryItem, error)
 	AddStock(ctx context.Context, itemID int64, quantity, reason, note string) (db.AddStockMovementRow, error)
-	CreateRecipe(ctx context.Context, productID, itemID int64, quantity string) error
+	CreateRecipe(ctx context.Context, productID, itemID int64, quantity, yield_, preparationInstructions string) error
 	StockMovementExists(ctx context.Context, itemID int64, note string) (bool, error)
 	// Ingredient CRUD: update an ingredient (unit is fixed at creation).
 	UpdateItem(ctx context.Context, id int64, name, unitCost string, supplierID *int64, lowStockThreshold *string, isActive *bool) (db.InventoryItem, error)

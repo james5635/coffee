@@ -71,8 +71,8 @@ FROM inventory_items
 WHERE name = $1;
 
 -- name: CreateProductRecipe :exec
-INSERT INTO product_recipes (product_id, inventory_item_id, quantity)
-VALUES ($1, $2, $3)
+INSERT INTO product_recipes (product_id, inventory_item_id, quantity, yield, preparation_instructions)
+VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (product_id, inventory_item_id) DO NOTHING;
 
 -- name: HasStockMovement :one

@@ -274,6 +274,20 @@ func (f *fakeMenuRepository) UpdateModifier(ctx context.Context, params db.Updat
 	return m, nil
 }
 
+func (f *fakeMenuRepository) UpdateModifierWithAudit(ctx context.Context, params db.UpdateModifierParams, audit db.CreateAuditLogParams) (db.Modifier, error) {
+	return f.UpdateModifier(ctx, params)
+}
+
+func (f *fakeMenuRepository) GetModifierByID(ctx context.Context, id int64) (db.Modifier, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	m, ok := f.modifiers[id]
+	if !ok {
+		return db.Modifier{}, repository.ErrNotFound
+	}
+	return m, nil
+}
+
 func (f *fakeMenuRepository) DetachModifierGroup(ctx context.Context, params db.DetachModifierGroupParams) error {
 	return nil
 }

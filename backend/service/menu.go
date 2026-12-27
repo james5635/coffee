@@ -478,7 +478,8 @@ func (s *menuService) UpdateModifierGroup(ctx context.Context, id int64, name st
 }
 
 // UpdateModifier updates a modifier. Its price delta must be a non-negative
-// decimal with at most two places (BR-CAT-01).
+// decimal with at most two places (BR-CAT-01). The change is audited
+// (BR-AUD-01).
 func (s *menuService) UpdateModifier(ctx context.Context, id int64, name, priceDelta string, sortOrder int32, isAvailable bool) (db.Modifier, error) {
 	if err := s.requireManage(ctx); err != nil {
 		return db.Modifier{}, err
@@ -497,8 +498,21 @@ func (s *menuService) UpdateModifier(ctx context.Context, id int64, name, priceD
 	if parsed < 0 {
 		return db.Modifier{}, fmt.Errorf("%w: price delta must be non-negative", ErrInvalidInput)
 	}
-	modifier, err := s.repository.UpdateModifier(ctx, db.UpdateModifierParams{
+	before, err := s.repository.GetModifierByID(ctx, id)
+	if err != nil {
+		return db.Modifier{}, serviceRepositoryError(err)
+	}
+	params := db.UpdateModifierParams{
 		ID: id, Name: name, PriceDelta: utils.FormatMoney(parsed), SortOrder: sortOrder, IsAvailable: isAvailable,
+	}
+	principal, err := principalFor(ctx)
+	if err != nil {
+		return db.Modifier{}, err
+	}
+	modifier, err := s.repository.UpdateModifierWithAudit(ctx, params, db.CreateAuditLogParams{
+		ActorID: auditActorID(principal.UserID), Action: "update", Entity: "modifier",
+		BeforeSummary: fmt.Sprintf("name=%s price_delta=%s sort_order=%d is_available=%v", before.Name, before.PriceDelta, before.SortOrder, before.IsAvailable),
+		AfterSummary:  fmt.Sprintf("name=%s price_delta=%s sort_order=%d is_available=%v", params.Name, params.PriceDelta, params.SortOrder, params.IsAvailable),
 	})
 	if err != nil {
 		return db.Modifier{}, fmt.Errorf("update modifier: %w", serviceRepositoryError(err))

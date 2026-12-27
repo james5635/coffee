@@ -36,6 +36,8 @@ type MenuRepository interface {
 	RestoreProduct(ctx context.Context, productID int64) error
 	UpdateModifierGroup(ctx context.Context, params db.UpdateModifierGroupParams) (db.ModifierGroup, error)
 	UpdateModifier(ctx context.Context, params db.UpdateModifierParams) (db.Modifier, error)
+	UpdateModifierWithAudit(ctx context.Context, params db.UpdateModifierParams, audit db.CreateAuditLogParams) (db.Modifier, error)
+	GetModifierByID(ctx context.Context, id int64) (db.Modifier, error)
 	DetachModifierGroup(ctx context.Context, params db.DetachModifierGroupParams) error
 	// Category lifecycle (FR-CAT-01).
 	ListAllCategories(ctx context.Context) ([]db.Category, error)

@@ -246,6 +246,26 @@ func (q *Queries) GetCategoryByName(ctx context.Context, name string) (Category,
 	return i, err
 }
 
+const getModifierByID = `-- name: GetModifierByID :one
+SELECT id, group_id, name, price_delta, is_available, sort_order
+FROM modifiers
+WHERE id = $1
+`
+
+func (q *Queries) GetModifierByID(ctx context.Context, id int64) (Modifier, error) {
+	row := q.db.QueryRowContext(ctx, getModifierByID, id)
+	var i Modifier
+	err := row.Scan(
+		&i.ID,
+		&i.GroupID,
+		&i.Name,
+		&i.PriceDelta,
+		&i.IsAvailable,
+		&i.SortOrder,
+	)
+	return i, err
+}
+
 const getModifierGroupByName = `-- name: GetModifierGroupByName :one
 SELECT id, name, min_selections, max_selections, is_required, is_active
 FROM modifier_groups

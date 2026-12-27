@@ -200,8 +200,10 @@ func (s *inventoryService) AddStock(ctx context.Context, itemID int64, quantity,
 	return movement, nil
 }
 
-// CreateRecipe links an ingredient quantity to a product.
-func (s *inventoryService) CreateRecipe(ctx context.Context, productID, itemID int64, quantity string) error {
+// CreateRecipe links an ingredient quantity to a product, with yield and
+// optional preparation instructions. All validation happens before the write so
+// an invalid yield or instructions never leaves a partially-written recipe.
+func (s *inventoryService) CreateRecipe(ctx context.Context, productID, itemID int64, quantity, yield_, preparationInstructions string) error {
 	if err := s.requireManage(ctx); err != nil {
 		return err
 	}
@@ -214,8 +216,22 @@ func (s *inventoryService) CreateRecipe(ctx context.Context, productID, itemID i
 	if qty, err := parseQuantity3(quantity); err != nil || qty <= 0 {
 		return fmt.Errorf("%w: recipe quantity must be greater than zero", ErrInvalidInput)
 	}
+	if !validQuantity(yield_) {
+		return fmt.Errorf("%w: invalid recipe yield", ErrInvalidInput)
+	}
+	yieldQty, err := utils.ParseMoney(yield_)
+	if err != nil {
+		return fmt.Errorf("%w: invalid recipe yield", ErrInvalidInput)
+	}
+	if yieldQty < 1 {
+		return fmt.Errorf("%w: recipe yield must be >= 1", ErrInvalidInput)
+	}
 	return s.repository.CreateRecipe(ctx, db.CreateProductRecipeParams{
-		ProductID: productID, InventoryItemID: itemID, Quantity: quantity,
+		ProductID:               productID,
+		InventoryItemID:         itemID,
+		Quantity:                quantity,
+		Yield:                   yield_,
+		PreparationInstructions: preparationInstructions,
 	})
 }
 

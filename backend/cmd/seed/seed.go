@@ -308,7 +308,7 @@ func seedInventory(ctx context.Context, inventoryService service.InventoryServic
 		{"DRINK-TEA", "Black tea leaves", "3.000"},
 		{"FOOD-CRO", "Croissants", "1.000"},
 	} {
-		if err := inventoryService.CreateRecipe(ctx, productIDs[recipe.sku], itemIDs[recipe.ingredient], recipe.quantity); err != nil {
+		if err := inventoryService.CreateRecipe(ctx, productIDs[recipe.sku], itemIDs[recipe.ingredient], recipe.quantity, "1", ""); err != nil {
 			return fmt.Errorf("recipe %q/%q: %w", recipe.sku, recipe.ingredient, err)
 		}
 	}

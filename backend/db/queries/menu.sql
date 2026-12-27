@@ -135,6 +135,11 @@ SET name = $2, price_delta = $3, sort_order = $4, is_available = $5
 WHERE id = $1
 RETURNING id, group_id, name, price_delta, is_available, sort_order;
 
+-- name: GetModifierByID :one
+SELECT id, group_id, name, price_delta, is_available, sort_order
+FROM modifiers
+WHERE id = $1;
+
 -- name: DetachModifierGroup :exec
 DELETE FROM product_modifier_groups
 WHERE product_id = $1 AND group_id = $2;

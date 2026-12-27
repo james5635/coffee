@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/james5635/coffee/backend/db"
 	"github.com/james5635/coffee/backend/graphql/model"
 	"github.com/james5635/coffee/backend/service"
 	"github.com/james5635/coffee/backend/utils"
@@ -112,6 +113,7 @@ func (r *mutationResolver) CreateRecipe(ctx context.Context, input model.CreateR
 	if err != nil {
 		return nil, err
 	}
+	quantity := input.Quantity
 	yield_ := "1"
 	if input.Yield != nil {
 		yield_ = *input.Yield
@@ -120,13 +122,10 @@ func (r *mutationResolver) CreateRecipe(ctx context.Context, input model.CreateR
 	if input.PreparationInstructions != nil {
 		prepInstructions = *input.PreparationInstructions
 	}
-	if err := r.Inventory.CreateRecipe(ctx, productID, itemID, input.Quantity); err != nil {
+	// Validate everything before writing so an invalid yield or instructions
+	// never leaves a partially-written recipe.
+	if err := r.Inventory.CreateRecipe(ctx, productID, itemID, quantity, yield_, prepInstructions); err != nil {
 		return nil, err
-	}
-	if yield_ != "1" || prepInstructions != "" {
-		if err := r.Inventory.UpdateRecipe(ctx, productID, itemID, input.Quantity, yield_, prepInstructions); err != nil {
-			return nil, err
-		}
 	}
 	recipes, err := r.Inventory.ListRecipes(ctx, productID)
 	if err != nil {
@@ -153,22 +152,39 @@ func (r *mutationResolver) UpdateRecipe(ctx context.Context, input model.UpdateR
 	if err != nil {
 		return nil, err
 	}
-	quantity := ""
+	// Load the existing recipe so fields the caller omitted are preserved
+	// instead of being passed as empty strings (the schema makes quantity,
+	// yield, and preparationInstructions optional).
+	recipes, err := r.Inventory.ListRecipes(ctx, productID)
+	if err != nil {
+		return nil, err
+	}
+	var existing *db.ListProductRecipesRow
+	for i := range recipes {
+		if recipes[i].InventoryItemID == itemID {
+			existing = &recipes[i]
+			break
+		}
+	}
+	if existing == nil {
+		return nil, fmt.Errorf("%w: recipe not found", service.ErrNotFound)
+	}
+	quantity := existing.Quantity
 	if input.Quantity != nil {
 		quantity = *input.Quantity
 	}
-	yield_ := ""
+	yield_ := existing.Yield
 	if input.Yield != nil {
 		yield_ = *input.Yield
 	}
-	prepInstructions := ""
+	prepInstructions := existing.PreparationInstructions
 	if input.PreparationInstructions != nil {
 		prepInstructions = *input.PreparationInstructions
 	}
 	if err := r.Inventory.UpdateRecipe(ctx, productID, itemID, quantity, yield_, prepInstructions); err != nil {
 		return nil, err
 	}
-	recipes, err := r.Inventory.ListRecipes(ctx, productID)
+	recipes, err = r.Inventory.ListRecipes(ctx, productID)
 	if err != nil {
 		return nil, err
 	}
