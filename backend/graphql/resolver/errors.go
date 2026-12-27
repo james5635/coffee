@@ -59,6 +59,8 @@ func errorCodeAndMessage(err error) (string, string) {
 		return "INVALID_REFRESH_TOKEN", "The refresh token is invalid."
 	case errors.Is(err, service.ErrLoginThrottled):
 		return "TOO_MANY_REQUESTS", "Too many login attempts. Try again later."
+	case errors.Is(err, service.ErrRegisterThrottled):
+		return "TOO_MANY_REQUESTS", "Too many registration attempts. Try again later."
 	case errors.Is(err, service.ErrForbidden):
 		return "FORBIDDEN", "You are not allowed to perform this operation."
 	case errors.Is(err, service.ErrInsufficient):

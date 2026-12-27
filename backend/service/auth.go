@@ -101,11 +101,12 @@ type UpdateProfileInput struct {
 }
 
 type authService struct {
-	repository repository.AuthRepository
-	secret     string
-	issuer     string
-	audience   string
-	limiter    *loginLimiter
+	repository      repository.AuthRepository
+	secret          string
+	issuer          string
+	audience        string
+	limiter         *loginLimiter
+	registerLimiter *registerLimiter
 }
 
 // NewAuthService constructs an AuthService backed by the given db.
@@ -114,14 +115,34 @@ type authService struct {
 func NewAuthService(repository repository.AuthRepository, secret, issuer, audience string) AuthService {
 	return &authService{
 		repository: repository, secret: secret, issuer: issuer, audience: audience,
-		limiter: newLoginLimiter(),
+		limiter:         newLoginLimiter(),
+		registerLimiter: newRegisterLimiter(),
 	}
 }
 
 // Register creates a customer account (BR-ACC-08: self-registration never
-// creates staff).
+// creates staff). Attempts are throttled by (email, source IP), email and
+// source IP so an unauthenticated signup flood cannot burn CPU on Argon2id or
+// fill the user table.
 func (s *authService) Register(ctx context.Context, input RegisterInput) (db.User, error) {
-	return s.createUser(ctx, input, "customer", nil)
+	account := strings.ToLower(strings.TrimSpace(input.Email))
+	source := utils.SourceIPFromContext(ctx)
+	var reservedAt time.Time
+	if s.registerLimiter != nil {
+		var ok bool
+		reservedAt, ok = s.registerLimiter.Reserve(account, source)
+		if !ok {
+			return db.User{}, ErrRegisterThrottled
+		}
+	}
+	user, err := s.createUser(ctx, input, "customer", nil)
+	if err != nil {
+		return db.User{}, err // the reserved attempt stands; malformed or repeated payloads are charged
+	}
+	if s.registerLimiter != nil {
+		s.registerLimiter.RecordSuccess(account, source, reservedAt)
+	}
+	return user, nil
 }
 
 // CreateStaffUser creates a staff account with the given role. Only an admin

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -189,7 +190,7 @@ func (f *fakeAuthRepository) RotateRefreshToken(ctx context.Context, tokenID int
 
 func newAuthService(t *testing.T, repo repository.AuthRepository) *authService {
 	t.Helper()
-	return &authService{repository: repo, secret: "test-secret", issuer: "coffee-test", audience: "coffee-test", limiter: newLoginLimiter()}
+	return &authService{repository: repo, secret: "test-secret", issuer: "coffee-test", audience: "coffee-test", limiter: newLoginLimiter(), registerLimiter: newRegisterLimiter()}
 }
 
 func TestLoginIssuesPairAndPersistsHashedRefreshToken(t *testing.T) {
@@ -1176,6 +1177,59 @@ func TestEmailUniquenessIsCaseInsensitive(t *testing.T) {
 	}
 	if _, err := svc.Register(context.Background(), RegisterInput{Email: "mixed@example.com", Password: "password123", DisplayName: "B"}); !errors.Is(err, ErrConflict) {
 		t.Errorf("case variant: expected ErrConflict, got %v", err)
+	}
+}
+
+// Covers the registration throttle: repeated failed signups from the same
+// email and source IP are blocked before any password hashing or user write.
+func TestRegisterThrottlesRepeatedFailuresByEmailAndSource(t *testing.T) {
+	repo := newFakeAuthRepository()
+	svc := newAuthService(t, repo)
+	ctx := utils.WithSourceIP(context.Background(), "203.0.113.10")
+	// alice@example.com already exists in the fake repository, so every
+	// attempt fails with ErrConflict but still consumes throttle quota.
+	for i := 0; i < maxRegAccountSourceFailures; i++ {
+		if _, err := svc.Register(ctx, RegisterInput{Email: "alice@example.com", Password: "password123", DisplayName: "A"}); !errors.Is(err, ErrConflict) {
+			t.Fatalf("attempt %d: got %v, want ErrConflict", i+1, err)
+		}
+	}
+	// The next attempt is throttled before hashing or a DB write.
+	if _, err := svc.Register(ctx, RegisterInput{Email: "alice@example.com", Password: "password123", DisplayName: "A"}); !errors.Is(err, ErrRegisterThrottled) {
+		t.Fatalf("throttled register: got %v, want ErrRegisterThrottled", err)
+	}
+	// A different source is not throttled (pair bucket differs; account-wide
+	// count is below the account limit).
+	otherCtx := utils.WithSourceIP(context.Background(), "198.51.100.20")
+	if _, err := svc.Register(otherCtx, RegisterInput{Email: "alice@example.com", Password: "password123", DisplayName: "A"}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("different source: got %v, want ErrConflict", err)
+	}
+}
+
+// Covers the registration throttle: invalid payloads consume quota, so a flood
+// of malformed signup requests cannot bypass the limit.
+func TestRegisterThrottlesInvalidPayloads(t *testing.T) {
+	svc := newAuthService(t, newFakeAuthRepository())
+	ctx := utils.WithSourceIP(context.Background(), "203.0.113.10")
+	for i := 0; i < maxRegAccountSourceFailures; i++ {
+		if _, err := svc.Register(ctx, RegisterInput{Email: "new@example.com", Password: "short", DisplayName: "U"}); !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("attempt %d: got %v, want ErrInvalidInput", i+1, err)
+		}
+	}
+	if _, err := svc.Register(ctx, RegisterInput{Email: "new@example.com", Password: "password123", DisplayName: "U"}); !errors.Is(err, ErrRegisterThrottled) {
+		t.Fatalf("throttled register after invalid payloads: got %v, want ErrRegisterThrottled", err)
+	}
+}
+
+// Covers the registration throttle: legitimate signups are not throttled under
+// normal load.
+func TestRegisterAllowsLegitimateSignups(t *testing.T) {
+	svc := newAuthService(t, newFakeAuthRepository())
+	ctx := utils.WithSourceIP(context.Background(), "203.0.113.10")
+	for i := 0; i < 3; i++ {
+		email := fmt.Sprintf("user%d@example.com", i)
+		if _, err := svc.Register(ctx, RegisterInput{Email: email, Password: "password123", DisplayName: "User"}); err != nil {
+			t.Fatalf("register %d: %v", i, err)
+		}
 	}
 }
 
