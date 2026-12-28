@@ -126,22 +126,32 @@ describe('createMenuCoffeeTool', () => {
     ]);
   });
 
-  it('uses the configured backend URL and forwards the abort signal', async () => {
+  it('uses the configured backend URL and forwards cancellation to fetch', async () => {
     const abortController = new AbortController();
-    const fetchMock = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) =>
-      graphqlResponse(menuResponse),
+    let resolveFetch: ((response: Response) => void) | undefined;
+    const fetchMock = vi.fn(
+      (_input: RequestInfo | URL, _init?: RequestInit) =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        }),
     );
     const tool = createMenuCoffeeTool({
       backendUrl: 'https://coffee.internal:8030/',
       accessToken: 'admin-token',
       fetchFn: fetchMock,
     });
-    await tool.execute?.(
+    const pending = tool.execute?.(
       {},
       { toolCallId: 'call-1', messages: [], context: {}, abortSignal: abortController.signal },
     );
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(fetchMock.mock.calls[0][0]).toBe('https://coffee.internal:8030/query');
-    expect(fetchMock.mock.calls[0][1]?.signal).toBe(abortController.signal);
+    const signal = fetchMock.mock.calls[0][1]?.signal;
+    expect(signal).toBeInstanceOf(AbortSignal);
+    abortController.abort();
+    expect(signal?.aborted).toBe(true);
+    resolveFetch?.(graphqlResponse(menuResponse));
+    await pending;
   });
 
   it('returns an error message when GraphQL rejects the query', async () => {

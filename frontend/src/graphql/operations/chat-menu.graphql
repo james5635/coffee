@@ -1,0 +1,23 @@
+query ChatMenuCoffee($includeUnavailable: Boolean) {
+  categories(includeInactive: true) {
+    id
+    name
+    isActive
+  }
+  products(includeUnavailable: $includeUnavailable) {
+    categoryId
+    name
+    description
+    price
+    sku
+    isAvailable
+    isArchived
+    modifierGroups {
+      name
+      modifiers {
+        name
+        priceDelta
+      }
+    }
+  }
+}

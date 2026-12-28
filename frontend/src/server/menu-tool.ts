@@ -1,33 +1,19 @@
+import {
+  ApolloClient,
+  CombinedGraphQLErrors,
+  HttpLink,
+  InMemoryCache,
+  ServerError,
+  ServerParseError,
+} from '@apollo/client/core';
 import { jsonSchema, tool } from 'ai';
+import {
+  ChatMenuCoffeeDocument,
+  type ChatMenuCoffeeQuery,
+  type ChatMenuCoffeeQueryVariables,
+} from '../graphql/generated/graphql';
 
 export const DEFAULT_BACKEND_URL = 'http://127.0.0.1:8030';
-
-const MENU_COFFEE_QUERY = `
-  query ChatMenuCoffee($includeUnavailable: Boolean) {
-    categories(includeInactive: true) {
-      id
-      name
-      isActive
-    }
-    products(includeUnavailable: $includeUnavailable) {
-      id
-      categoryId
-      name
-      description
-      price
-      sku
-      isAvailable
-      isArchived
-      modifierGroups {
-        name
-        modifiers {
-          name
-          priceDelta
-        }
-      }
-    }
-  }
-`;
 
 interface MenuToolInput {
   category?: string;
@@ -41,31 +27,6 @@ export interface MenuToolConfig {
   accessToken: string;
   /** Override for tests. */
   fetchFn?: typeof globalThis.fetch;
-}
-
-interface CategoryNode {
-  id: string;
-  name: string;
-  isActive: boolean;
-}
-
-interface ProductNode {
-  categoryId: string | null;
-  name: string;
-  description: string;
-  price: string;
-  sku: string | null;
-  isAvailable: boolean;
-  isArchived: boolean;
-  modifierGroups: {
-    name: string;
-    modifiers: { name: string; priceDelta: string }[];
-  }[];
-}
-
-interface GraphQLResponse {
-  data?: { categories?: CategoryNode[]; products?: ProductNode[] };
-  errors?: { message: string }[];
 }
 
 function validateInput(value: unknown) {
@@ -85,7 +46,21 @@ function validateInput(value: unknown) {
   return { success: true as const, value: input as MenuToolInput };
 }
 
-/** Creates the AI SDK tool that queries the live backend menu. */
+/** Describes a failed GraphQL query without leaking internal transport details. */
+function describeQueryError(error: unknown): string {
+  if (CombinedGraphQLErrors.is(error)) {
+    return error.errors.map((item) => item.message).join('; ');
+  }
+  if (ServerError.is(error)) {
+    return `Menu service returned ${error.statusCode}`;
+  }
+  if (ServerParseError.is(error)) {
+    return 'Menu service returned an invalid response';
+  }
+  return 'Menu service is unreachable';
+}
+
+/** Creates the AI SDK tool that queries the live backend menu via Apollo Client. */
 export function createMenuCoffeeTool(config: MenuToolConfig) {
   return tool({
     description:
@@ -108,44 +83,39 @@ export function createMenuCoffeeTool(config: MenuToolConfig) {
     ),
     execute: async (input, options) => {
       const endpoint = `${config.backendUrl.replace(/\/+$/, '')}/query`;
-      const fetchFn = config.fetchFn ?? globalThis.fetch;
+      // Per-request client: bearer auth is caller-specific and menu data must
+      // never be cached across admins.
+      const client = new ApolloClient({
+        link: new HttpLink({
+          uri: endpoint,
+          headers: { authorization: `Bearer ${config.accessToken}` },
+          ...(config.fetchFn ? { fetch: config.fetchFn } : {}),
+        }),
+        cache: new InMemoryCache(),
+        defaultOptions: { query: { fetchPolicy: 'no-cache' } },
+      });
 
-      let response: Response;
+      let data: ChatMenuCoffeeQuery;
       try {
-        response = await fetchFn(endpoint, {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            authorization: `Bearer ${config.accessToken}`,
-          },
-          body: JSON.stringify({
-            query: MENU_COFFEE_QUERY,
-            variables: { includeUnavailable: input.includeUnavailable ?? false },
-          }),
-          signal: options?.abortSignal,
+        const result = await client.query<ChatMenuCoffeeQuery, ChatMenuCoffeeQueryVariables>({
+          query: ChatMenuCoffeeDocument,
+          variables: { includeUnavailable: input.includeUnavailable ?? false },
+          fetchPolicy: 'no-cache',
+          context: { fetchOptions: { signal: options?.abortSignal } },
         });
-      } catch {
-        return { error: 'Menu service is unreachable', products: [] };
+        if (!result.data) {
+          return { error: 'Menu service returned an invalid response', products: [] };
+        }
+        data = result.data;
+      } catch (error) {
+        return { error: describeQueryError(error), products: [] };
       }
 
-      if (!response.ok) {
-        return { error: `Menu service returned ${response.status}`, products: [] };
-      }
-
-      let payload: GraphQLResponse;
-      try {
-        payload = (await response.json()) as GraphQLResponse;
-      } catch {
-        return { error: 'Menu service returned an invalid response', products: [] };
-      }
-      if (payload.errors?.length) {
-        return { error: payload.errors.map((e) => e.message).join('; '), products: [] };
-      }
-
-      const categories = payload.data?.categories ?? [];
-      const categoryNames = new Map(categories.map((category) => [category.id, category.name]));
+      const categoryNames = new Map(
+        data.categories.map((category) => [category.id, category.name]),
+      );
       const categoryFilter = input.category?.trim().toLowerCase();
-      const products = (payload.data?.products ?? [])
+      const products = data.products
         .filter((product) => {
           if (!categoryFilter) {
             return true;
@@ -173,7 +143,7 @@ export function createMenuCoffeeTool(config: MenuToolConfig) {
         }));
 
       return {
-        categories: categories.map((category) => ({
+        categories: data.categories.map((category) => ({
           name: category.name,
           isActive: category.isActive,
         })),
