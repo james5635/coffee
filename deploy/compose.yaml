@@ -83,12 +83,13 @@ services:
     environment:
       # Angular 22 SSR rejects unknown Host headers (SSRF protection).
       NG_ALLOWED_HOSTS: ${NG_ALLOWED_HOSTS:-localhost,127.0.0.1,${SERVER_NAME:-localhost}}
-      # Admin chat API (AI SDK + OpenAI). Also needs JWT_* to verify access tokens.
+      # Admin chat API (AI SDK + OpenAI-compatible model). Also needs JWT_* to verify access tokens.
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
       JWT_ISSUER: ${JWT_ISSUER:?set JWT_ISSUER}
       JWT_AUDIENCE: ${JWT_AUDIENCE:?set JWT_AUDIENCE}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:?set OPENAI_API_KEY}
-      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      MODEL_API_KEY: ${MODEL_API_KEY:?set MODEL_API_KEY}
+      MODEL_URL: ${MODEL_URL:?set MODEL_URL}
+      MODEL_NAME: ${MODEL_NAME:?set MODEL_NAME}
     depends_on:
       backend:
         condition: service_healthy

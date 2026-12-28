@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { Request, Response } from 'express';
-import { createOpenAI } from '@ai-sdk/openai';
+import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import type { LanguageModel } from 'ai';
 import {
   convertToModelMessages,
@@ -10,7 +10,6 @@ import {
   toUIMessageStream,
 } from 'ai';
 
-const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
 const MAX_MESSAGES = 50;
 const MAX_TOTAL_TEXT = 100_000;
 
@@ -25,10 +24,11 @@ export interface ChatApiOptions {
   jwtSecret?: string;
   jwtIssuer?: string;
   jwtAudience?: string;
-  /** Overrides for the OpenAI credentials (default: process.env). */
-  openaiApiKey?: string;
-  openaiModel?: string;
-  /** Model injection seam for tests; production uses `@ai-sdk/openai`. */
+  /** Overrides for the OpenAI-compatible model config (default: process.env). */
+  modelApiKey?: string;
+  modelUrl?: string;
+  modelName?: string;
+  /** Model injection seam for tests; production uses `@ai-sdk/openai-compatible`. */
   model?: LanguageModel;
 }
 
@@ -118,8 +118,9 @@ export function createChatHandler(options: ChatApiOptions = {}) {
     const jwtSecret = options.jwtSecret ?? process.env['JWT_SECRET'];
     const jwtIssuer = options.jwtIssuer ?? process.env['JWT_ISSUER'];
     const jwtAudience = options.jwtAudience ?? process.env['JWT_AUDIENCE'];
-    const openaiApiKey = options.openaiApiKey ?? process.env['OPENAI_API_KEY'];
-    const openaiModel = options.openaiModel ?? process.env['OPENAI_MODEL'] ?? DEFAULT_OPENAI_MODEL;
+    const modelApiKey = options.modelApiKey ?? process.env['MODEL_API_KEY'];
+    const modelUrl = options.modelUrl ?? process.env['MODEL_URL'];
+    const modelName = options.modelName ?? process.env['MODEL_NAME'];
 
     const token = bearerToken(req.header('authorization'));
     if (!token || !jwtSecret || !jwtIssuer || !jwtAudience) {
@@ -135,7 +136,7 @@ export function createChatHandler(options: ChatApiOptions = {}) {
       res.status(403).type('text/plain').send('Admin role required');
       return;
     }
-    if (!openaiApiKey) {
+    if (!modelApiKey || !modelUrl || !modelName) {
       res.status(503).type('text/plain').send('Chat is not configured');
       return;
     }
@@ -151,7 +152,13 @@ export function createChatHandler(options: ChatApiOptions = {}) {
     }
 
     try {
-      const model = options.model ?? createOpenAI({ apiKey: openaiApiKey })(openaiModel);
+      const model =
+        options.model ??
+        createOpenAICompatible({
+          name: 'openai-compatible',
+          apiKey: modelApiKey,
+          baseURL: modelUrl,
+        })(modelName);
       const abortController = new AbortController();
       res.on('close', () => {
         if (!res.writableEnded) {

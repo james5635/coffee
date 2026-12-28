@@ -66,6 +66,9 @@ describe('POST /api/chat', () => {
   let url = '';
 
   async function start(options: ChatApiOptions = {}): Promise<void> {
+    if (server) {
+      await new Promise<void>((resolve) => server?.close(() => resolve()));
+    }
     const app = express();
     app.post('/api/chat', express.json({ limit: '1mb' }), createChatHandler(options));
     await new Promise<void>((resolve) => {
@@ -87,7 +90,9 @@ describe('POST /api/chat', () => {
     jwtSecret: 'test-jwt-secret',
     jwtIssuer: 'coffee',
     jwtAudience: 'coffee-api',
-    openaiApiKey: 'test-openai-key',
+    modelApiKey: 'test-model-key',
+    modelUrl: 'https://model.test/v1',
+    modelName: 'test-model',
     model: mockModel(),
   };
 
@@ -170,15 +175,28 @@ describe('POST /api/chat', () => {
     expect(response.status).toBe(413);
   });
 
-  it('returns 503 when OpenAI is not configured', async () => {
-    await start({ ...baseOptions, openaiApiKey: undefined });
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${adminToken()}` },
-      body: JSON.stringify(body),
-    });
-    expect(response.status).toBe(503);
-    expect(await response.text()).toBe('Chat is not configured');
+  it('returns 503 when any model setting is missing', async () => {
+    vi.stubEnv('MODEL_API_KEY', '');
+    vi.stubEnv('MODEL_URL', '');
+    vi.stubEnv('MODEL_NAME', '');
+    try {
+      for (const options of [
+        { ...baseOptions, modelApiKey: undefined },
+        { ...baseOptions, modelUrl: undefined },
+        { ...baseOptions, modelName: undefined },
+      ]) {
+        await start(options);
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${adminToken()}` },
+          body: JSON.stringify(body),
+        });
+        expect(response.status).toBe(503);
+        expect(await response.text()).toBe('Chat is not configured');
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('streams a UI message stream for an admin', async () => {
@@ -199,7 +217,9 @@ describe('POST /api/chat', () => {
     vi.stubEnv('JWT_SECRET', 'test-jwt-secret');
     vi.stubEnv('JWT_ISSUER', 'coffee');
     vi.stubEnv('JWT_AUDIENCE', 'coffee-api');
-    vi.stubEnv('OPENAI_API_KEY', 'test-openai-key');
+    vi.stubEnv('MODEL_API_KEY', 'test-model-key');
+    vi.stubEnv('MODEL_URL', 'https://model.test/v1');
+    vi.stubEnv('MODEL_NAME', 'test-model');
     try {
       await start({ model: mockModel() });
       const response = await fetch(url, {
@@ -211,6 +231,66 @@ describe('POST /api/chat', () => {
       expect(await response.text()).toContain('Fresh espresso is ready.');
     } finally {
       vi.unstubAllEnvs();
+    }
+  });
+
+  it('sends MODEL_NAME and MODEL_API_KEY to MODEL_URL when using the compatible provider', async () => {
+    const realFetch = globalThis.fetch;
+    let upstream: { url: string; authorization: string | null; model: unknown } | undefined;
+    const upstreamFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = input instanceof Request ? input : new Request(input, init);
+      upstream = {
+        url: request.url,
+        authorization: request.headers.get('authorization'),
+        model: (JSON.parse(await request.text()) as { model?: unknown }).model,
+      };
+      const chunks = [
+        {
+          id: 'cmpl-1',
+          model: 'test-model',
+          choices: [
+            { index: 0, delta: { role: 'assistant', content: 'Fresh espresso is ready.' } },
+          ],
+        },
+        {
+          id: 'cmpl-1',
+          model: 'test-model',
+          choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
+        },
+      ];
+      return new Response(
+        `${chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join('')}data: [DONE]\n\n`,
+        {
+          status: 200,
+          headers: { 'content-type': 'text/event-stream' },
+        },
+      );
+    });
+
+    vi.stubEnv('JWT_SECRET', 'test-jwt-secret');
+    vi.stubEnv('JWT_ISSUER', 'coffee');
+    vi.stubEnv('JWT_AUDIENCE', 'coffee-api');
+    vi.stubEnv('MODEL_API_KEY', 'test-model-key');
+    vi.stubEnv('MODEL_URL', 'https://model.test/v1');
+    vi.stubEnv('MODEL_NAME', 'test-model');
+    vi.stubGlobal('fetch', upstreamFetch);
+    try {
+      await start();
+      const response = await realFetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${adminToken()}` },
+        body: JSON.stringify(body),
+      });
+      expect(response.status).toBe(200);
+      expect(await response.text()).toContain('Fresh espresso is ready.');
+      expect(upstream).toEqual({
+        url: 'https://model.test/v1/chat/completions',
+        authorization: 'Bearer test-model-key',
+        model: 'test-model',
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
     }
   });
 });

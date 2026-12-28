@@ -15,8 +15,8 @@ const angularApp = new AngularNodeAppEngine();
 
 /**
  * Admin chat streaming endpoint (AI SDK UI message stream).
- * Authenticates the in-memory access JWT and forwards to OpenAI; the key
- * never reaches the browser.
+ * Authenticates the in-memory access JWT and forwards to the configured
+ * OpenAI-compatible model; the API key never reaches the browser.
  */
 app.post('/api/chat', express.json({ limit: '1mb' }), createChatHandler());
 

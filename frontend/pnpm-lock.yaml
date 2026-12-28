@@ -11,9 +11,9 @@ importers:
       '@ai-sdk/angular':
         specifier: ^3.0.210
         version: 3.0.210(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))(zod@4.6.7)
-      '@ai-sdk/openai':
-        specifier: ^4.0.144
-        version: 4.0.144(zod@4.6.7)
+      '@ai-sdk/openai-compatible':
+        specifier: ^3.0.112
+        version: 3.0.112(zod@4.6.7)
       '@angular/common':
         specifier: ^22.3.0
         version: 22.3.4(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))(rxjs@7.8.2)
@@ -153,8 +153,8 @@ packages:
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
 
-  '@ai-sdk/openai@4.0.144':
-    resolution: {integrity: sha512-h7jr9xOYoj9Q1BfWyby3m7cxq9Ir/NpwI0fcfIqiGvMhdGXlxvj0e1MqEmX94rSQDYGg7QFuONfUAHMiJW7Sfg==}
+  '@ai-sdk/openai-compatible@3.0.112':
+    resolution: {integrity: sha512-w64DK7qDJYzKd0blOmN3kYW1V0nN39yULNsyC2Cn7FAx4lMlIAZoP27QaME441hQbEP3m6RGPsrWJ4OepGWU1Q==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
@@ -4079,7 +4079,7 @@ snapshots:
       '@vercel/oidc': 6.0.4
       zod: 4.6.7
 
-  '@ai-sdk/openai@4.0.144(zod@4.6.7)':
+  '@ai-sdk/openai-compatible@3.0.112(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.43
       '@ai-sdk/provider-utils': 5.0.99(zod@4.6.7)

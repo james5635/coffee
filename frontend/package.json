@@ -19,7 +19,7 @@
   "private": true,
   "dependencies": {
     "@ai-sdk/angular": "^3.0.210",
-    "@ai-sdk/openai": "^4.0.144",
+    "@ai-sdk/openai-compatible": "^3.0.112",
     "@angular/common": "^22.3.0",
     "@angular/compiler": "^22.3.0",
     "@angular/core": "^22.3.0",

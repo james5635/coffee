@@ -14,7 +14,9 @@ Set these as Jenkins **Secret text** parameters. Examples are placeholders — g
 | `ID_SECRET` | `development-id-secret-do-not-use-in-production` (dev) / `c7d1e4a8f2b60395...` | `deploy/compose.yaml` (backend) | HMAC key for opaque public IDs; no fallback in the API. |
 | `AWS_ACCESS_KEY_ID` | `admin` (dev, matches [`config/s3.json`](../config/s3.json)) | `deploy/compose.yaml`, `deploy:seed` | S3 credentials for SeaweedFS; must match `config/s3.json`. |
 | `AWS_SECRET_ACCESS_KEY` | `secret` (dev, matches `config/s3.json`) | `deploy/compose.yaml`, `deploy:seed` | Same as above. |
-| `OPENAI_API_KEY` | `sk-proj-...` | `deploy/compose.yaml` (frontend) | API key for the admin chat endpoint (`POST /api/chat`); never exposed to the browser. |
+| `MODEL_API_KEY` | `sk-...` | `deploy/compose.yaml` (frontend) | API key for the OpenAI-compatible chat model (`POST /api/chat`); never exposed to the browser. |
+| `MODEL_URL` | `https://api.example.com/v1` | `deploy/compose.yaml` (frontend) | Base URL of the OpenAI-compatible API (without `/chat/completions`). |
+| `MODEL_NAME` | `model-id` | `deploy/compose.yaml` (frontend) | Model identifier sent to the OpenAI-compatible API. |
 
 **Optional**
 
@@ -27,7 +29,6 @@ Set these as Jenkins **Secret text** parameters. Examples are placeholders — g
 | `SERVER_NAME` | `:80` | Domain for Caddy automatic HTTPS on `:443`. |
 | `NG_ALLOWED_HOSTS` | `localhost,127.0.0.1,${SERVER_NAME:-localhost}` | Comma-separated hostnames allowed by Angular 22 SSR's SSRF check; follows `SERVER_NAME` automatically. |
 | `GIN_MODE` | `release` | `release` sets `Secure` on the refresh cookie (requires HTTPS); use `debug` for plain HTTP testing. |
-| `OPENAI_MODEL` | `gpt-4o-mini` | OpenAI model used by the admin chat endpoint. |
 | `SEED_DEMO` | unset (`false`) | Set to `true` to make Jenkins run `task deploy:seed` (demo users with password `password123`, catalog, product images, report orders). |
 
 **Notes**
