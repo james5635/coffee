@@ -30,6 +30,7 @@ Set these as Jenkins **Secret text** parameters. Examples are placeholders — g
 | `SERVER_NAME` | `:80` | Domain for Caddy automatic HTTPS on `:443`. |
 | `NG_ALLOWED_HOSTS` | `localhost,127.0.0.1,${SERVER_NAME:-localhost}` | Comma-separated hostnames allowed by Angular 22 SSR's SSRF check; follows `SERVER_NAME` automatically. |
 | `GIN_MODE` | `release` | `release` sets `Secure` on the refresh cookie (requires HTTPS); use `debug` for plain HTTP testing. |
+| `BACKEND_URL` | `http://backend:8030` (inside Compose) | Backend base URL the frontend uses for the admin chat menu tool (`POST /api/chat`); uses the internal Compose network and requires no manual setting. |
 | `SEED_DEMO` | unset (`false`) | Set to `true` to make Jenkins run `task deploy:seed` (demo users with password `password123`, catalog, product images, report orders). |
 
 **Notes**

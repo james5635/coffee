@@ -298,4 +298,104 @@ describe('POST /api/chat', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('lets the model call listMenuCoffee and answer from live GraphQL menu data', async () => {
+    const realFetch = globalThis.fetch;
+    const token = adminToken();
+    let graphql: { url: string; authorization: string | null; variables: unknown } | undefined;
+    const usage = {
+      inputTokens: { total: 5, noCache: 5, cacheRead: 0, cacheWrite: 0 },
+      outputTokens: { total: 4, text: 4, reasoning: 0 },
+    };
+    let step = 0;
+    const model = new MockLanguageModelV4({
+      provider: 'test',
+      modelId: 'test-model',
+      doStream: async (): Promise<MockStreamResult> => {
+        step++;
+        const chunks: MockStreamPart[] =
+          step === 1
+            ? [
+                { type: 'tool-input-start', id: 'call-1', toolName: 'listMenuCoffee' },
+                { type: 'tool-input-delta', id: 'call-1', delta: '{"category":"Coffee"}' },
+                { type: 'tool-input-end', id: 'call-1' },
+                {
+                  type: 'tool-call',
+                  toolCallId: 'call-1',
+                  toolName: 'listMenuCoffee',
+                  input: '{"category":"Coffee"}',
+                },
+                {
+                  type: 'finish',
+                  finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+                  usage,
+                },
+              ]
+            : [
+                { type: 'text-start', id: 't1' },
+                { type: 'text-delta', id: 't1', delta: 'Espresso is 2.50.' },
+                { type: 'text-end', id: 't1' },
+                { type: 'finish', finishReason: { unified: 'stop', raw: 'stop' }, usage },
+              ];
+        return { stream: simulateReadableStream<MockStreamPart>({ chunks }) };
+      },
+    });
+    const menuFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = input instanceof Request ? input : new Request(input, init);
+      const parsed = JSON.parse(await request.text()) as { variables?: unknown };
+      graphql = {
+        url: request.url,
+        authorization: request.headers.get('authorization'),
+        variables: parsed.variables,
+      };
+      return new Response(
+        JSON.stringify({
+          data: {
+            categories: [{ id: 'c1', name: 'Coffee', isActive: true }],
+            products: [
+              {
+                id: 'p1',
+                categoryId: 'c1',
+                name: 'Espresso',
+                description: 'Double shot of house espresso',
+                price: '2.50',
+                sku: 'DRINK-ESP',
+                isAvailable: true,
+                isArchived: false,
+                modifierGroups: [],
+              },
+            ],
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+
+    vi.stubEnv('BACKEND_URL', 'https://coffee.internal:8030');
+    vi.stubGlobal('fetch', menuFetch);
+    try {
+      await start({ ...baseOptions, model });
+      const response = await realFetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+        body: JSON.stringify(body),
+      });
+      expect(response.status).toBe(200);
+      const text = await response.text();
+      expect(text).toContain('Espresso is 2.50.');
+      expect(text).toContain(
+        '"type":"tool-input-available","toolCallId":"call-1","toolName":"listMenuCoffee"',
+      );
+      expect(text).toContain('"type":"tool-output-available"');
+      expect(step).toBe(2);
+      expect(graphql).toEqual({
+        url: 'https://coffee.internal:8030/query',
+        authorization: `Bearer ${token}`,
+        variables: { includeUnavailable: false },
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
+  });
 });

@@ -91,6 +91,7 @@ services:
       PROVIDER_API_KEY: ${PROVIDER_API_KEY:?set PROVIDER_API_KEY}
       PROVIDER_URL: ${PROVIDER_URL:?set PROVIDER_URL}
       MODEL_NAME: ${MODEL_NAME:?set MODEL_NAME}
+      BACKEND_URL: http://backend:8030
     depends_on:
       backend:
         condition: service_healthy

@@ -4,11 +4,13 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import type { LanguageModel } from 'ai';
 import {
   convertToModelMessages,
+  isStepCount,
   pipeUIMessageStreamToResponse,
   safeValidateUIMessages,
   streamText,
   toUIMessageStream,
 } from 'ai';
+import { createMenuCoffeeTool, DEFAULT_BACKEND_URL } from './menu-tool';
 
 const MAX_MESSAGES = 50;
 const MAX_TOTAL_TEXT = 100_000;
@@ -16,8 +18,9 @@ const MAX_TOTAL_TEXT = 100_000;
 const SYSTEM_INSTRUCTIONS =
   'You are the koffchak coffee shop assistant for shop admins. ' +
   'Answer concisely and helpfully about coffee shop operations, menu, orders, ' +
-  'and staff workflow. Never invent sales figures, prices, or customer data; ' +
-  'say when information is not available.';
+  'and staff workflow. Use the listMenuCoffee tool for questions about the ' +
+  'menu, coffee drinks, prices, or availability. Never invent sales figures, ' +
+  'prices, menu items, or customer data; say when information is not available.';
 
 export interface ChatApiOptions {
   /** Overrides for the JWT verification secrets (default: process.env). */
@@ -29,6 +32,8 @@ export interface ChatApiOptions {
   providerApiKey?: string;
   providerUrl?: string;
   modelName?: string;
+  /** Backend base URL for the chat tools (default: BACKEND_URL env or local dev address). */
+  backendUrl?: string;
   /** Model injection seam for tests; production uses `@ai-sdk/openai-compatible`. */
   model?: LanguageModel;
 }
@@ -123,6 +128,7 @@ export function createChatHandler(options: ChatApiOptions = {}) {
     const providerApiKey = options.providerApiKey ?? process.env['PROVIDER_API_KEY'];
     const providerUrl = options.providerUrl ?? process.env['PROVIDER_URL'];
     const modelName = options.modelName ?? process.env['MODEL_NAME'];
+    const backendUrl = options.backendUrl ?? process.env['BACKEND_URL'] ?? DEFAULT_BACKEND_URL;
 
     const token = bearerToken(req.header('authorization'));
     if (!token || !jwtSecret || !jwtIssuer || !jwtAudience) {
@@ -171,6 +177,13 @@ export function createChatHandler(options: ChatApiOptions = {}) {
         model,
         instructions: SYSTEM_INSTRUCTIONS,
         messages: await convertToModelMessages(validation.data),
+        tools: {
+          listMenuCoffee: createMenuCoffeeTool({
+            backendUrl,
+            accessToken: token,
+          }),
+        },
+        stopWhen: isStepCount(2),
         abortSignal: abortController.signal,
       });
       await pipeUIMessageStreamToResponse({
