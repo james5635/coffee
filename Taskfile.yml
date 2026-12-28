@@ -38,6 +38,7 @@ tasks:
   generate:
     cmds:
       - task: backend:generate
+      - task: frontend:generate
 
   migrate:
     desc: Apply database migrations to the local Compose PostgreSQL database
@@ -114,6 +115,7 @@ tasks:
 
   verify:
     cmds:
+      - task: generate 
       - task: check 
       - task: test 
       - task: build

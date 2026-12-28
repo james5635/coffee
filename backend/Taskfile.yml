@@ -18,9 +18,10 @@ tasks:
     cmds:
       - go mod download
   generate:
-    desc: Generate Go database code from SQL queries and schema
+    desc: Generate Go database/GraphQL code from SQL queries, SQL schema and graphql schema
     cmds:
       - sqlc generate
+      - go tool gqlgen generate
   test:
     desc: Run the backend test suite
     cmds:

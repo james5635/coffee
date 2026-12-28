@@ -21,3 +21,7 @@ tasks:
     desc: Run the frontend type checker
     cmds:
       - pnpm run typecheck
+  generate:
+    desc: Generate typed GraphQL operations, document nodes, and Apollo Angular services
+    cmds:
+      - pnpm run codegen
