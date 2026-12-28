@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MessageService } from '@openng/optimus-ui/api';
+import { provideMarkdown } from 'ngx-markdown';
 import { AuthStateService } from '../../services/auth-state.service';
 import { ChatComponent } from './chat.component';
 
@@ -30,6 +31,7 @@ const messageServiceAdd = vi.fn();
 async function setup() {
   return render(ChatComponent, {
     providers: [
+      ...provideMarkdown(),
       { provide: AuthStateService, useValue: { accessToken: () => 'test-access-token' } },
       { provide: MessageService, useValue: { add: messageServiceAdd } },
     ],

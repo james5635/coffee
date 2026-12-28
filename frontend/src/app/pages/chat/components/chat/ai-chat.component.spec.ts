@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/angular';
+import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
+import { provideMarkdown } from 'ngx-markdown';
 import { describe, expect, it, vi } from 'vitest';
 import { AiChatComponent } from './ai-chat.component';
 import type { AiMessage } from '../shared/ai-types';
@@ -12,6 +13,7 @@ describe('AiChatComponent', () => {
   it('shows the empty state and forwards sent prompts', async () => {
     const send = vi.fn();
     await render(AiChatComponent, {
+      providers: [...provideMarkdown()],
       inputs: { messages: [], suggestions: ['Fix build'] },
       on: { send },
     });
@@ -21,7 +23,10 @@ describe('AiChatComponent', () => {
   });
 
   it('keeps the conversation viewport bounded so only the message list scrolls', async () => {
-    const { fixture } = await render(AiChatComponent, { inputs: { messages } });
+    const { fixture } = await render(AiChatComponent, {
+      providers: [...provideMarkdown()],
+      inputs: { messages },
+    });
     const root = fixture.nativeElement.firstElementChild as HTMLElement;
     const messagesWrapper = root.firstElementChild as HTMLElement;
     const viewport = screen.getByRole('log', { name: 'Conversation' });
@@ -39,9 +44,12 @@ describe('AiChatComponent', () => {
   });
 
   it('renders the thread and marks user messages as scroll anchors', async () => {
-    const { fixture } = await render(AiChatComponent, { inputs: { messages } });
+    const { fixture } = await render(AiChatComponent, {
+      providers: [...provideMarkdown()],
+      inputs: { messages },
+    });
     expect(screen.getByText('Add dark mode')).toBeTruthy();
-    expect(screen.getByText('ModeToggle')).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('ModeToggle')).toBeTruthy());
     expect(fixture.nativeElement.querySelector('[data-scroll-anchor="true"]')).toBeTruthy();
     expect(fixture.componentInstance.revision()).toBeGreaterThan(0);
   });
@@ -50,6 +58,7 @@ describe('AiChatComponent', () => {
     const edit = vi.fn();
     const send = vi.fn();
     const { fixture } = await render(AiChatComponent, {
+      providers: [...provideMarkdown()],
       inputs: { messages },
       on: { edit, send },
     });
@@ -67,7 +76,10 @@ describe('AiChatComponent', () => {
   });
 
   it('does not render a reset button', async () => {
-    await render(AiChatComponent, { inputs: { messages, status: 'streaming' } });
+    await render(AiChatComponent, {
+      providers: [...provideMarkdown()],
+      inputs: { messages, status: 'streaming' },
+    });
     expect(screen.queryByLabelText('Reset conversation')).toBeNull();
   });
 });

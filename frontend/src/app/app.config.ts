@@ -20,6 +20,7 @@ import { AuthStateService } from './services/auth-state.service';
 import { MessageService } from '@openng/optimus-ui/api';
 import { provideOptimus } from '@openng/optimus-ui/config';
 import Aura from '@openng/optimus-ui-themes/aura';
+import { provideMarkdown } from 'ngx-markdown';
 
 /**
  * Apollo Client transport for the backend's single GraphQL endpoint.
@@ -81,6 +82,8 @@ export const appConfig: ApplicationConfig = {
     provideClientHydration(),
     provideHttpClient(),
     provideOptimus({ theme: { preset: Aura } }),
+    // Sanitization defaults to Angular's SecurityContext.HTML for streamed replies.
+    ...provideMarkdown(),
     MessageService,
     provideAppApollo(),
     provideAppInitializer(restoreSessionOnBoot),

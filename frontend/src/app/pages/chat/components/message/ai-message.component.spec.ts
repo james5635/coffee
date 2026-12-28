@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/angular';
+import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
+import { provideMarkdown } from 'ngx-markdown';
 import { describe, expect, it, vi } from 'vitest';
 import { AiMessageComponent } from './ai-message.component';
 import type { AiMessage } from '../shared/ai-types';
@@ -22,22 +23,33 @@ const assistant: AiMessage = {
 describe('AiMessageComponent', () => {
   it('renders a user bubble with copy and edit actions', async () => {
     const edit = vi.fn();
-    await render(AiMessageComponent, { inputs: { message: user }, on: { edit } });
+    await render(AiMessageComponent, {
+      providers: [...provideMarkdown()],
+      inputs: { message: user },
+      on: { edit },
+    });
     expect(screen.getByText('Add dark mode')).toBeTruthy();
     fireEvent.click(screen.getByLabelText('Edit'));
     expect(edit).toHaveBeenCalledTimes(1);
   });
 
   it('renders reasoning, markdown and sources for assistant turns', async () => {
-    await render(AiMessageComponent, { inputs: { message: assistant } });
+    await render(AiMessageComponent, {
+      providers: [...provideMarkdown()],
+      inputs: { message: assistant },
+    });
     expect(screen.getByText('Thought')).toBeTruthy();
-    expect(screen.getByText('ModeToggle')).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('ModeToggle')).toBeTruthy());
     expect(screen.getByText('Used 1 sources')).toBeTruthy();
   });
 
   it('toggles feedback and emits the new value', async () => {
     const feedback = vi.fn();
-    await render(AiMessageComponent, { inputs: { message: assistant }, on: { feedback } });
+    await render(AiMessageComponent, {
+      providers: [...provideMarkdown()],
+      inputs: { message: assistant },
+      on: { feedback },
+    });
     fireEvent.click(screen.getByLabelText('Good response'));
     expect(feedback).toHaveBeenCalledWith('like');
     fireEvent.click(screen.getByLabelText('Good response'));

@@ -18,6 +18,7 @@
           "options": {
             "browser": "src/main.ts",
             "tsConfig": "tsconfig.app.json",
+            "externalDependencies": ["marked-katex-extension"],
             "assets": [
               {
                 "glob": "**/*",

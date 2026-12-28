@@ -38,7 +38,9 @@
     "chart.js": "^4.6.1",
     "express": "^5.1.0",
     "graphql": "^16.14.2",
+    "marked": "^18.4.4",
     "ng2-charts": "^11.0.0",
+    "ngx-markdown": "^22.1.1",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
   },
