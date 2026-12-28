@@ -64,6 +64,17 @@ describe('MenuComponent', () => {
     expect(screen.getByRole('button', { name: 'Coffee' })).toBeTruthy();
   });
 
+  it('shows the category navigation horizontally on all screen sizes', async () => {
+    const { fixture } = await setup();
+    const host = fixture.nativeElement as HTMLElement;
+    const nav = host.querySelector('[aria-label="Categories"] > div') as HTMLElement;
+    const layout = nav.parentElement?.parentElement as HTMLElement;
+    expect(nav.classList.contains('flex')).toBe(true);
+    expect(nav.classList.contains('overflow-x-auto')).toBe(true);
+    expect(nav.classList.contains('md:flex-col')).toBe(false);
+    expect(layout.classList.contains('md:grid-cols-[13rem_1fr]')).toBe(false);
+  });
+
   it('requires the modifier group before adding to the cart', async () => {
     const { cart, navigate } = await setup();
     fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
