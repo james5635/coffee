@@ -169,6 +169,22 @@ describe('WorkspaceLayoutComponent', () => {
     expect(auth.logout).toHaveBeenCalled();
   });
 
+  it('shows the koffchak wordmark when expanded and hides the brand icon when collapsed', async () => {
+    await setup();
+    const sidebar = screen.getByRole('complementary', { name: 'Workspace' });
+    expect(within(sidebar).getByRole('link', { name: 'koffchak home' }).textContent).toContain(
+      'koffchak',
+    );
+    expect(within(sidebar).queryByText('Coffee Shop')).toBeNull();
+    expect(within(sidebar).queryByText('Workspace')).toBeNull();
+    expect(sidebar.querySelector('.pi-box')).toBeTruthy();
+
+    fireEvent.click(within(sidebar).getByRole('button', { name: 'Collapse sidebar' }));
+    expect(sidebar.querySelector('.pi-box')).toBeNull();
+    expect(within(sidebar).queryByRole('link', { name: 'koffchak home' })).toBeNull();
+    expect(within(sidebar).getByRole('button', { name: 'Expand sidebar' })).toBeTruthy();
+  });
+
   it('collapses and expands the desktop sidebar', async () => {
     await setup();
     const sidebar = screen.getByRole('complementary', { name: 'Workspace' });
