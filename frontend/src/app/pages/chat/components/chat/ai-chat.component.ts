@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -21,6 +22,7 @@ export type AiChatStatus = 'idle' | 'submitted' | 'streaming' | 'error';
   selector: 'app-ai-chat',
   standalone: true,
   imports: [
+    NgTemplateOutlet,
     AiMessageComponent,
     AiPromptInputComponent,
     AiSuggestionComponent,

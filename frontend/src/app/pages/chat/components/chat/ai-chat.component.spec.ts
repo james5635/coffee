@@ -12,16 +12,21 @@ const messages: AiMessage[] = [
 
 describe('AiChatComponent', () => {
   beforeEach(stubChatMarkdownGlobals);
-  it('shows the empty state and forwards sent prompts', async () => {
+  it('centers the prompt input in the empty state and forwards sent prompts', async () => {
     const send = vi.fn();
-    await render(AiChatComponent, {
+    const { fixture } = await render(AiChatComponent, {
       providers: [...provideMarkdown()],
       inputs: { messages: [], suggestions: ['Fix build'] },
       on: { send },
     });
+    const host = fixture.nativeElement as HTMLElement;
+    const centered = host.querySelector('.justify-center') as HTMLElement;
     expect(
       screen.getByText('The agent can read your code, run commands and make changes.'),
     ).toBeTruthy();
+    expect(centered).toBeTruthy();
+    expect(centered.querySelector('app-ai-prompt-input')).toBeTruthy();
+    expect(host.querySelector('footer')).toBeNull();
     fireEvent.click(screen.getByText('Fix build'));
     expect(send).toHaveBeenCalledWith({ text: 'Fix build', attachments: [] });
   });
