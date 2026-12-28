@@ -190,6 +190,9 @@ models:
   # integers, or ignore the spec and bind Int to graphql.Int / graphql.Int64
   # (the default behavior of gqlgen). This is fine in simple use cases when you
   # do not need to worry about interoperability and only expect small numbers.
+  JSON:
+    model:
+      - github.com/james5635/coffee/backend/graphql/model.JSON
   Int:
     model:
       - github.com/99designs/gqlgen/graphql.Int32

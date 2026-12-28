@@ -1,0 +1,33 @@
+scalar JSON
+
+type ChatMessage {
+  id: ID!
+  role: String!
+  parts: JSON!
+  createdAt: Time!
+}
+
+type Chat {
+  id: ID!
+  title: String!
+  messages: [ChatMessage!]!
+  createdAt: Time!
+  updatedAt: Time!
+}
+
+input ChatMessageInput {
+  role: String!
+  parts: JSON!
+}
+
+extend type Query {
+  chats(pageSize: Int, pageOffset: Int): [Chat!]!
+  chat(id: ID!): Chat
+}
+
+extend type Mutation {
+  createChat(title: String): Chat!
+  appendChatMessages(chatId: ID!, messages: [ChatMessageInput!]!): Chat!
+  renameChat(id: ID!, title: String!): Chat!
+  deleteChat(id: ID!): Boolean!
+}

@@ -75,6 +75,26 @@ type Category struct {
 	IsArchived  bool   `json:"isArchived"`
 }
 
+type Chat struct {
+	ID        string         `json:"id"`
+	Title     string         `json:"title"`
+	Messages  []*ChatMessage `json:"messages"`
+	CreatedAt time.Time      `json:"createdAt"`
+	UpdatedAt time.Time      `json:"updatedAt"`
+}
+
+type ChatMessage struct {
+	ID        string    `json:"id"`
+	Role      string    `json:"role"`
+	Parts     JSON      `json:"parts"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+type ChatMessageInput struct {
+	Role  string `json:"role"`
+	Parts JSON   `json:"parts"`
+}
+
 type ConsumptionLine struct {
 	ProductName       string `json:"productName"`
 	InventoryItemName string `json:"inventoryItemName"`

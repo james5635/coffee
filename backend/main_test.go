@@ -704,6 +704,14 @@ var businessRuleTests = map[string][]string{
 	"BR-MEDIA-02": {"TestMediaUploadValidatesContent", "TestMediaUploadDerivesTypeFromContentAndGeneratesKey"},
 	"BR-MEDIA-03": {"TestMediaUploadDerivesTypeFromContentAndGeneratesKey"},
 	"BR-MEDIA-04": {"TestImageReplacementDeletesTheOldObjectAfterTheUpdate", "TestFailedImageUpdateKeepsTheOldObject"},
+
+	// Chat storage.
+	"BR-CHAT-01": {"TestChatOperationsRequireAuthentication"},
+	"BR-CHAT-02": {"TestChatsArePrivateToTheirOwner"},
+	"BR-CHAT-03": {"TestChatTitleValidation"},
+	"BR-CHAT-04": {"TestChatMessageValidation", "TestChatPersistenceAndCascadeDelete"},
+	"BR-CHAT-05": {"TestAppendChatMessagesStoreOrderAndTouchUpdatedAt", "TestChatPersistenceAndCascadeDelete"},
+	"BR-CHAT-06": {"TestDeleteChatRemovesMessagesAndIsOwnerOnly", "TestChatPersistenceAndCascadeDelete"},
 }
 
 var ruleIDPattern = regexp.MustCompile(`BR-[A-Z]+-\d+`)

@@ -116,6 +116,7 @@ func runServer(cmd *cobra.Command) error {
 		CustomerService:  service.NewCustomerService(store),
 		Settings:         service.NewSettingsService(store),
 		Audit:            service.NewAuditService(store),
+		ChatService:      service.NewChatService(store),
 	}
 
 	// Public product media is served from object storage through this API so

@@ -16,6 +16,7 @@ export type Scalars = {
   Int: { input: number; output: number; }
   Float: { input: number; output: number; }
   Decimal: { input: string; output: string; }
+  JSON: { input: unknown; output: unknown; }
   Time: { input: string; output: string; }
   Upload: { input: unknown; output: unknown; }
 };
@@ -39,6 +40,11 @@ export type SchemaAttachModifierGroupInput = {
   groupId: Scalars['ID']['input'];
   productId: Scalars['ID']['input'];
   sortOrder?: InputMaybe<Scalars['Int']['input']>;
+};
+
+export type SchemaChatMessageInput = {
+  parts: Scalars['JSON']['input'];
+  role: Scalars['String']['input'];
 };
 
 export type SchemaCreateCategoryInput = {

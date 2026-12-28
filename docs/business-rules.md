@@ -184,7 +184,16 @@
 - **BR-MEDIA-03:** Object keys are server-generated, sanitized paths; clients never choose arbitrary keys and never receive storage credentials. **(MUST)**
 - **BR-MEDIA-04:** Replacing a product image keeps the old object until the product update commits, then deletes it.
 
-## 17. Testability
+## 17. Chat storage (`BR-CHAT`)
+
+- **BR-CHAT-01:** Chat queries and mutations require an authenticated principal; anonymous requests fail closed. **(MUST)**
+- **BR-CHAT-02:** Chats are private to their owner; no user (including another admin) can read, append to, rename, or delete another user's chat. **(MUST)**
+- **BR-CHAT-03:** Chat titles are trimmed and limited to 1–120 characters; an omitted title defaults to `New chat`.
+- **BR-CHAT-04:** Appended messages require a valid role (`user`, `assistant`, `system`, `tool`) and a non-empty JSON array of object parts, at most 50 messages per append, at most 50 messages per chat, and at most 100,000 characters of total text per append. **(MUST)**
+- **BR-CHAT-05:** Appending messages inserts them in order and updates the chat's `updated_at` in the same transaction; chats are listed newest first.
+- **BR-CHAT-06:** Deleting a chat is owner-only and removes its messages with it.
+
+## 18. Testability
 
 - Every `BR-*` rule becomes at least one automated test (unit, integration, or end-to-end) when the corresponding feature is implemented.
 - Tests assert observable behavior (API response, persisted state, emitted error code), not internal implementation details.

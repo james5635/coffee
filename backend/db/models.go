@@ -6,6 +6,7 @@ package db
 
 import (
 	"database/sql"
+	"encoding/json"
 	"time"
 )
 
@@ -28,6 +29,22 @@ type Category struct {
 	IsActive    bool
 	CreatedAt   time.Time
 	IsArchived  bool
+}
+
+type Chat struct {
+	ID        int64
+	UserID    int64
+	Title     string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type ChatMessage struct {
+	ID        int64
+	ChatID    int64
+	Role      string
+	Parts     json.RawMessage
+	CreatedAt time.Time
 }
 
 type Customer struct {

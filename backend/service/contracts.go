@@ -237,3 +237,13 @@ type UpdateCustomerProfileInput struct {
 	DisplayName *string
 	Phone       *string
 }
+
+// ChatService owns private per-user chat storage.
+type ChatService interface {
+	CreateChat(ctx context.Context, title *string) (ChatView, error)
+	ListChats(ctx context.Context, pageSize, pageOffset int32) ([]db.Chat, error)
+	GetChat(ctx context.Context, chatID int64) (ChatView, error)
+	AppendMessages(ctx context.Context, chatID int64, messages []ChatMessageInput) (ChatView, error)
+	RenameChat(ctx context.Context, chatID int64, title string) (db.Chat, error)
+	DeleteChat(ctx context.Context, chatID int64) error
+}

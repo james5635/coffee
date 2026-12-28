@@ -21,4 +21,5 @@ type Resolver struct {
 	Settings         service.SettingsService
 	Media            service.MediaService
 	Audit            service.AuditService
+	ChatService      service.ChatService
 }
