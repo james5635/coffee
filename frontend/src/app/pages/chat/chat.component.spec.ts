@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MessageService } from '@openng/optimus-ui/api';
 import { provideMarkdown } from 'ngx-markdown';
 import { AuthStateService } from '../../services/auth-state.service';
-import { ChatComponent } from './chat.component';
+import { ChatHistoryService, type ChatSummary } from '../../services/chat-history.service';
+import { ChatComponent, deriveChatTitle } from './chat.component';
 import { stubChatMarkdownGlobals } from './components/shared/chat-markdown.testing';
 
 function sseResponse(chunks: object[]): Response {
@@ -17,17 +18,36 @@ function sseResponse(chunks: object[]): Response {
   });
 }
 
+let streamCounter = 0;
+
 function assistantStream(text: string): Response {
+  const messageId = `a${++streamCounter}`;
+  const textId = `t${streamCounter}`;
   return sseResponse([
-    { type: 'start', messageId: 'a1' },
-    { type: 'text-start', id: 't1' },
-    { type: 'text-delta', id: 't1', delta: text },
-    { type: 'text-end', id: 't1' },
+    { type: 'start', messageId },
+    { type: 'text-start', id: textId },
+    { type: 'text-delta', id: textId, delta: text },
+    { type: 'text-end', id: textId },
     { type: 'finish' },
   ]);
 }
 
 const messageServiceAdd = vi.fn();
+const historyService = {
+  list: vi.fn(),
+  get: vi.fn(),
+  create: vi.fn(),
+  append: vi.fn(),
+  rename: vi.fn(),
+  delete: vi.fn(),
+};
+
+const savedChat: ChatSummary = {
+  id: 'chat-1',
+  title: 'Morning shift',
+  createdAt: '2026-12-28T09:00:00Z',
+  updatedAt: '2026-12-28T09:05:00Z',
+};
 
 async function setup() {
   return render(ChatComponent, {
@@ -35,8 +55,16 @@ async function setup() {
       ...provideMarkdown(),
       { provide: AuthStateService, useValue: { accessToken: () => 'test-access-token' } },
       { provide: MessageService, useValue: { add: messageServiceAdd } },
+      { provide: ChatHistoryService, useValue: historyService },
     ],
   });
+}
+
+function submitMessage(text: string): void {
+  const textarea = screen.getByLabelText('Message') as HTMLTextAreaElement;
+  textarea.value = text;
+  fireEvent.input(textarea);
+  fireEvent.keyDown(textarea, { key: 'Enter' });
 }
 
 describe('ChatComponent', () => {
@@ -46,6 +74,9 @@ describe('ChatComponent', () => {
   afterEach(() => {
     fetchMock.mockReset();
     messageServiceAdd.mockReset();
+    for (const mock of Object.values(historyService)) {
+      mock.mockReset();
+    }
     vi.unstubAllGlobals();
   });
 
@@ -54,22 +85,15 @@ describe('ChatComponent', () => {
     vi.stubGlobal('fetch', fetchMock);
     const { fixture } = await setup();
     const root = fixture.nativeElement.firstElementChild as HTMLElement;
-    const container = root.firstElementChild as HTMLElement;
-    const card = container.firstElementChild as HTMLElement;
+    const header = root.querySelector('header') as HTMLElement;
+    const content = root.querySelector('app-ai-chat')?.parentElement as HTMLElement;
     expect(root.classList.contains('h-full')).toBe(true);
     expect(root.classList.contains('overflow-hidden')).toBe(true);
-    expect(root.classList.contains('p-4')).toBe(false);
-    expect(root.classList.contains('md:p-8')).toBe(false);
-    expect(container.classList.contains('max-w-5xl')).toBe(false);
-    expect(card.classList.contains('min-h-0')).toBe(true);
-    expect(card.classList.contains('overflow-hidden')).toBe(true);
-    expect(card.classList.contains('bg-surface-0')).toBe(false);
-    expect(card.classList.contains('dark:bg-surface-900')).toBe(false);
+    expect(header.classList.contains('shrink-0')).toBe(true);
+    expect(content.classList.contains('min-h-0')).toBe(true);
+    expect(content.classList.contains('flex-1')).toBe(true);
 
-    const textarea = screen.getByLabelText('Message') as HTMLTextAreaElement;
-    textarea.value = 'Hello';
-    fireEvent.input(textarea);
-    fireEvent.keyDown(textarea, { key: 'Enter' });
+    submitMessage('Hello');
     await waitFor(() => expect(screen.getByText('Ready.')).toBeTruthy());
     expect(
       screen.getByRole('log', { name: 'Conversation' }).classList.contains('overflow-y-auto'),
@@ -84,10 +108,7 @@ describe('ChatComponent', () => {
     expect(screen.queryByText('Counter Assistant')).toBeNull();
     expect(screen.queryByText('Ask about shop operations, menu and staff workflow.')).toBeNull();
     expect(fixture.nativeElement.querySelector('app-ai-suggestion')).toBeNull();
-    const textarea = screen.getByLabelText('Message') as HTMLTextAreaElement;
-    textarea.value = 'What is fresh?';
-    fireEvent.input(textarea);
-    fireEvent.keyDown(textarea, { key: 'Enter' });
+    submitMessage('What is fresh?');
 
     await waitFor(() => expect(screen.getByText('Fresh espresso is ready.')).toBeTruthy());
     expect(screen.getByText('What is fresh?')).toBeTruthy();
@@ -116,10 +137,7 @@ describe('ChatComponent', () => {
     vi.stubGlobal('fetch', fetchMock);
     await setup();
 
-    const textarea = screen.getByLabelText('Message') as HTMLTextAreaElement;
-    textarea.value = 'Hello';
-    fireEvent.input(textarea);
-    fireEvent.keyDown(textarea, { key: 'Enter' });
+    submitMessage('Hello');
 
     await waitFor(() => expect(messageServiceAdd).toHaveBeenCalledTimes(1));
     expect(messageServiceAdd).toHaveBeenCalledWith({
@@ -136,10 +154,7 @@ describe('ChatComponent', () => {
     vi.stubGlobal('fetch', fetchMock);
     await setup();
 
-    const textarea = screen.getByLabelText('Message') as HTMLTextAreaElement;
-    textarea.value = 'Question';
-    fireEvent.input(textarea);
-    fireEvent.keyDown(textarea, { key: 'Enter' });
+    submitMessage('Question');
     await waitFor(() => expect(screen.getByText('First answer.')).toBeTruthy());
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
@@ -154,10 +169,7 @@ describe('ChatComponent', () => {
     vi.stubGlobal('fetch', fetchMock);
     await setup();
 
-    const textarea = screen.getByLabelText('Message') as HTMLTextAreaElement;
-    textarea.value = 'Original question';
-    fireEvent.input(textarea);
-    fireEvent.keyDown(textarea, { key: 'Enter' });
+    submitMessage('Original question');
     await waitFor(() => expect(screen.getByText('Original answer.')).toBeTruthy());
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
@@ -168,5 +180,92 @@ describe('ChatComponent', () => {
     await waitFor(() => expect(screen.getByText('Edited answer.')).toBeTruthy());
     const lastBody = JSON.parse(fetchMock.mock.calls[1][1].body as string);
     expect(lastBody.messages[0].parts[0].text).toBe('Edited question');
+  });
+
+  it('shows the chat title on the left and a search button on the right of the header', async () => {
+    const { fixture } = await setup();
+    const header = fixture.nativeElement.querySelector('header') as HTMLElement;
+    expect(header.querySelector('h1')?.textContent).toContain('New chat');
+    const buttons = Array.from(header.querySelectorAll('button'));
+    expect(buttons.at(-1)?.getAttribute('aria-label')).toBe('Search chat history');
+  });
+
+  it('lists saved chats in a dialog when search is clicked and loads the selected chat', async () => {
+    historyService.list.mockResolvedValue([savedChat]);
+    historyService.get.mockResolvedValue({
+      ...savedChat,
+      messages: [
+        { id: 'm1', role: 'user', parts: [{ type: 'text', text: 'Shift notes' }], createdAt: '' },
+        {
+          id: 'm2',
+          role: 'assistant',
+          parts: [{ type: 'text', text: 'Notes saved.' }],
+          createdAt: '',
+        },
+      ],
+    });
+    await setup();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Search chat history' }));
+    expect(await screen.findByText('Morning shift')).toBeTruthy();
+    expect(historyService.list).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /Morning shift/ }));
+    await waitFor(() => expect(screen.getByText('Notes saved.')).toBeTruthy());
+    expect(screen.getByRole('heading', { name: 'Morning shift' })).toBeTruthy();
+    expect(historyService.get).toHaveBeenCalledWith('chat-1');
+  });
+
+  it('filters chat history by title', async () => {
+    historyService.list.mockResolvedValue([
+      savedChat,
+      { ...savedChat, id: 'chat-2', title: 'Espresso pricing' },
+    ]);
+    await setup();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Search chat history' }));
+    await screen.findByText('Espresso pricing');
+    const filter = screen.getByLabelText('Search chats') as HTMLInputElement;
+    filter.value = 'espresso';
+    fireEvent.input(filter);
+    expect(screen.queryByText('Morning shift')).toBeNull();
+    expect(screen.getByText('Espresso pricing')).toBeTruthy();
+  });
+
+  it('saves a new chat automatically after a response and appends only new messages afterwards', async () => {
+    fetchMock
+      .mockResolvedValueOnce(assistantStream('First answer.'))
+      .mockResolvedValueOnce(assistantStream('Second answer.'));
+    historyService.create.mockResolvedValue(savedChat);
+    historyService.append.mockResolvedValue(savedChat);
+    vi.stubGlobal('fetch', fetchMock);
+    await setup();
+
+    submitMessage('What is fresh?');
+    await waitFor(() => expect(screen.getByText('First answer.')).toBeTruthy());
+    await waitFor(() => expect(historyService.create).toHaveBeenCalledWith('What is fresh?'));
+    await waitFor(() => expect(historyService.append).toHaveBeenCalledTimes(1));
+    expect(historyService.append.mock.calls[0][0]).toBe('chat-1');
+    expect(historyService.append.mock.calls[0][1]).toHaveLength(2);
+    expect(screen.getByRole('heading', { name: 'Morning shift' })).toBeTruthy();
+
+    submitMessage('And the price?');
+    await waitFor(() => expect(screen.getByText('Second answer.')).toBeTruthy());
+    await waitFor(() => expect(historyService.append).toHaveBeenCalledTimes(2));
+    expect(historyService.append.mock.calls[1][1]).toHaveLength(2);
+    expect(historyService.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('derives a title from the first user text message', () => {
+    expect(
+      deriveChatTitle([
+        {
+          id: 'u1',
+          role: 'user',
+          parts: [{ type: 'text', text: '  How\n are  refunds  recorded? ' }],
+        },
+      ]),
+    ).toBe('How are refunds recorded?');
+    expect(deriveChatTitle([])).toBe('New chat');
   });
 });

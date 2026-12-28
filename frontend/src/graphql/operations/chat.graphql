@@ -1,0 +1,54 @@
+query Chats($pageSize: Int, $pageOffset: Int) {
+  chats(pageSize: $pageSize, pageOffset: $pageOffset) {
+    id
+    title
+    createdAt
+    updatedAt
+  }
+}
+
+query Chat($id: ID!) {
+  chat(id: $id) {
+    id
+    title
+    createdAt
+    updatedAt
+    messages {
+      id
+      role
+      parts
+      createdAt
+    }
+  }
+}
+
+mutation CreateChat($title: String) {
+  createChat(title: $title) {
+    id
+    title
+    createdAt
+    updatedAt
+  }
+}
+
+mutation AppendChatMessages($chatId: ID!, $messages: [ChatMessageInput!]!) {
+  appendChatMessages(chatId: $chatId, messages: $messages) {
+    id
+    title
+    createdAt
+    updatedAt
+  }
+}
+
+mutation RenameChat($id: ID!, $title: String!) {
+  renameChat(id: $id, title: $title) {
+    id
+    title
+    createdAt
+    updatedAt
+  }
+}
+
+mutation DeleteChat($id: ID!) {
+  deleteChat(id: $id)
+}
