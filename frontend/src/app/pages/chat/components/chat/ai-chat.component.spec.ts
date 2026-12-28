@@ -23,12 +23,19 @@ describe('AiChatComponent', () => {
   it('keeps the conversation viewport bounded so only the message list scrolls', async () => {
     const { fixture } = await render(AiChatComponent, { inputs: { messages } });
     const root = fixture.nativeElement.firstElementChild as HTMLElement;
+    const messagesWrapper = root.firstElementChild as HTMLElement;
     const viewport = screen.getByRole('log', { name: 'Conversation' });
+    const footer = root.querySelector('footer') as HTMLElement;
     expect(root.classList.contains('h-full')).toBe(true);
     expect(root.classList.contains('overflow-hidden')).toBe(true);
     expect(root.classList.contains('bg-surface-0')).toBe(false);
     expect(root.classList.contains('dark:bg-surface-950')).toBe(false);
+    expect(messagesWrapper.classList.contains('flex')).toBe(true);
+    expect(messagesWrapper.classList.contains('flex-col')).toBe(true);
+    expect(messagesWrapper.classList.contains('min-h-0')).toBe(true);
+    expect(messagesWrapper.classList.contains('flex-1')).toBe(true);
     expect(viewport.classList.contains('overflow-y-auto')).toBe(true);
+    expect(footer.classList.contains('shrink-0')).toBe(true);
   });
 
   it('renders the thread and marks user messages as scroll anchors', async () => {
