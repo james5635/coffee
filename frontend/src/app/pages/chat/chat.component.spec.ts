@@ -75,10 +75,11 @@ describe('ChatComponent', () => {
   it('sends the bearer token and renders the streamed assistant response', async () => {
     fetchMock.mockResolvedValue(assistantStream('Fresh espresso is ready.'));
     vi.stubGlobal('fetch', fetchMock);
-    await setup();
+    const { fixture } = await setup();
 
     expect(screen.queryByText('Counter Assistant')).toBeNull();
     expect(screen.queryByText('Ask about shop operations, menu and staff workflow.')).toBeNull();
+    expect(fixture.nativeElement.querySelector('app-ai-suggestion')).toBeNull();
     const textarea = screen.getByLabelText('Message') as HTMLTextAreaElement;
     textarea.value = 'What is fresh?';
     fireEvent.input(textarea);

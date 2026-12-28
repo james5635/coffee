@@ -7,12 +7,6 @@ import { AiChatComponent } from './components/chat/ai-chat.component';
 import type { AiPromptSubmit } from './components/prompt-input/ai-prompt-input.component';
 import { toAiChatStatus, toAiMessages } from './chat-adapter';
 
-const SUGGESTIONS = [
-  'How do I close out a shift at the register?',
-  'What should a barista check before opening?',
-  'How are refunds recorded?',
-];
-
 /** Admin chat screen backed by the AI SDK Angular Chat controller. */
 @Component({
   selector: 'app-chat',
@@ -25,7 +19,6 @@ const SUGGESTIONS = [
           <app-ai-chat
             [messages]="aiMessages()"
             [status]="aiStatus()"
-            [suggestions]="suggestions"
             title=""
             emptyDescription="Ask a question about the counter, orders or prep queue."
             (send)="onSend($event)"
@@ -53,7 +46,6 @@ export class ChatComponent implements OnDestroy {
     },
   });
 
-  readonly suggestions = SUGGESTIONS;
   readonly aiMessages = computed(() => toAiMessages(this.chat.messages));
   readonly aiStatus = computed(() => toAiChatStatus(this.chat.status));
 
