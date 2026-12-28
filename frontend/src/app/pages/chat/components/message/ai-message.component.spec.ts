@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
 import { provideMarkdown } from 'ngx-markdown';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AiMessageComponent } from './ai-message.component';
 import type { AiMessage } from '../shared/ai-types';
+import { stubChatMarkdownGlobals } from '../shared/chat-markdown.testing';
 
 const user: AiMessage = {
   id: 'u1',
@@ -21,6 +22,7 @@ const assistant: AiMessage = {
 };
 
 describe('AiMessageComponent', () => {
+  beforeEach(stubChatMarkdownGlobals);
   it('renders a user bubble with copy and edit actions', async () => {
     const edit = vi.fn();
     await render(AiMessageComponent, {

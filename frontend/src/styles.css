@@ -4,12 +4,135 @@
 @import '@openng/optimus-ui-tailwindcss';
 @import '@openng/icons/openng-icons.css';
 
-/* Class-based dark mode: `dark:` utilities follow the `dark` class on
-   <html> (toggled by the Theme setting) instead of the OS media query. */
-@custom-variant dark (&:where(.dark, .dark *));
+/* ngx-markdown clipboard button (shown on code-block hover). */
+.markdown-clipboard-toolbar {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.markdown-clipboard-toolbar.hover,
+.markdown-clipboard-toolbar:focus-within {
+  opacity: 1;
+}
+.markdown-clipboard-button {
+  border: 1px solid #d6d3d1;
+  border-radius: 0.375rem;
+  background: #ffffff;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+  color: #57534e;
+  cursor: pointer;
+}
+.markdown-clipboard-button:hover {
+  background: #fafaf9;
+  color: #1c1917;
+}
+.markdown-clipboard-button.copied {
+  border-color: #a7f3d0;
+  background: #ecfdf5;
+  color: #065f46;
+}
 
-/* Toast alignment: center the message icon vertically with the full text
-   block (summary + detail) instead of aligning it to the top line. */
-.p-toast-message-content {
-  align-items: center;
+/* Prism token colors in the Warm-Neutral / Brewed Honey palette (DESIGN.md). */
+code[class*='language-'],
+pre[class*='language-'] {
+  color: #1c1917;
+  background: transparent;
+  text-shadow: none;
+}
+.token.comment,
+.token.prolog,
+.token.doctype,
+.token.cdata {
+  color: #78716c;
+}
+.token.punctuation {
+  color: #57534e;
+}
+.token.property,
+.token.tag,
+.token.boolean,
+.token.number,
+.token.constant,
+.token.symbol,
+.token.atrule,
+.token.attr-value,
+.token.keyword {
+  color: #b45309;
+}
+.token.keyword {
+  font-weight: 600;
+}
+.token.selector,
+.token.attr-name,
+.token.string,
+.token.char,
+.token.builtin {
+  color: #065f46;
+}
+.token.operator,
+.token.entity,
+.token.url,
+.token.function,
+.token.class-name {
+  color: #92400e;
+}
+.token.regex,
+.token.important,
+.token.variable {
+  color: #b91c1c;
+}
+
+@media (prefers-color-scheme: dark) {
+  .markdown-clipboard-button {
+    border-color: #44403c;
+    background: #1c1917;
+    color: #a8a29e;
+  }
+  .markdown-clipboard-button:hover {
+    background: #292524;
+    color: #f5f5f4;
+  }
+  .markdown-clipboard-button.copied {
+    border-color: #065f46;
+    background: #064e3b;
+    color: #a7f3d0;
+  }
+  code[class*='language-'],
+  pre[class*='language-'] {
+    color: #f5f5f4;
+  }
+  .token.comment,
+  .token.punctuation {
+    color: #a8a29e;
+  }
+  .token.property,
+  .token.tag,
+  .token.boolean,
+  .token.number,
+  .token.constant,
+  .token.symbol,
+  .token.atrule,
+  .token.attr-value,
+  .token.keyword {
+    color: #fbbf24;
+  }
+  .token.selector,
+  .token.attr-name,
+  .token.string,
+  .token.char,
+  .token.builtin {
+    color: #a7f3d0;
+  }
+  .token.operator,
+  .token.entity,
+  .token.url,
+  .token.function,
+  .token.class-name {
+    color: #fcd34d;
+  }
+  .token.regex,
+  .token.important,
+  .token.variable {
+    color: #fecaca;
+  }
 }

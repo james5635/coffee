@@ -1,10 +1,14 @@
 import { render, screen, waitFor } from '@testing-library/angular';
 import { provideMarkdown } from 'ngx-markdown';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AiMarkdownComponent } from './ai-markdown.component';
 import { parseInline, parseMarkdownBlocks } from './ai-format';
+import { stubChatMarkdownGlobals } from './chat-markdown.testing';
 
 describe('AiMarkdownComponent and formatting helpers', () => {
+  beforeEach(stubChatMarkdownGlobals);
+  afterEach(() => vi.unstubAllGlobals());
+
   it('parses paragraphs, lists and fenced code', () => {
     const blocks = parseMarkdownBlocks('Intro\n\n- one\n- two\n\n```ts\nconst a = 1;\n```');
     expect(blocks.map((b) => b.kind)).toEqual(['paragraph', 'list', 'code']);
@@ -47,7 +51,9 @@ describe('AiMarkdownComponent and formatting helpers', () => {
       },
     });
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Menu', level: 2 })).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Menu', level: 2 })).toBeTruthy(),
+    );
     expect(screen.getByText('Espresso').tagName).toBe('STRONG');
     expect(screen.getByText('fresh').tagName).toBe('EM');
     expect(screen.getAllByRole('listitem').map((item) => item.textContent?.trim())).toEqual([
@@ -68,10 +74,26 @@ describe('AiMarkdownComponent and formatting helpers', () => {
 
     await waitFor(() => expect(fixture.nativeElement.querySelector('a')).toBeTruthy());
     // Angular's DomSanitizer neutralizes javascript: URLs with an unsafe: prefix.
-    expect(fixture.nativeElement.querySelector('a').getAttribute('href')?.startsWith('unsafe:')).toBe(
-      true,
-    );
+    expect(
+      fixture.nativeElement.querySelector('a').getAttribute('href')?.startsWith('unsafe:'),
+    ).toBe(true);
     expect(fixture.nativeElement.querySelector('script')).toBeNull();
+  });
+
+  it('adds a clipboard copy button and runs Prism highlighting on fenced code blocks', async () => {
+    const { fixture } = await render(AiMarkdownComponent, {
+      providers: [...provideMarkdown()],
+      inputs: { content: '```ts\nconst price = 450;\n```' },
+    });
+    await waitFor(() =>
+      expect(fixture.nativeElement.querySelector('.markdown-clipboard-button')).toBeTruthy(),
+    );
+    expect(fixture.nativeElement.querySelector('.markdown-clipboard-toolbar')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('code.language-ts')).toBeTruthy();
+    const prism = (
+      globalThis as unknown as { Prism: { highlightAllUnder: ReturnType<typeof vi.fn> } }
+    ).Prism;
+    expect(prism.highlightAllUnder).toHaveBeenCalled();
   });
 
   it('renders streamed partial markdown without throwing', async () => {

@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MessageService } from '@openng/optimus-ui/api';
 import { provideMarkdown } from 'ngx-markdown';
 import { AuthStateService } from '../../services/auth-state.service';
 import { ChatComponent } from './chat.component';
+import { stubChatMarkdownGlobals } from './components/shared/chat-markdown.testing';
 
 function sseResponse(chunks: object[]): Response {
   const body = `${chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join('')}data: [DONE]\n\n`;
@@ -39,6 +40,7 @@ async function setup() {
 }
 
 describe('ChatComponent', () => {
+  beforeEach(stubChatMarkdownGlobals);
   const fetchMock = vi.fn();
 
   afterEach(() => {

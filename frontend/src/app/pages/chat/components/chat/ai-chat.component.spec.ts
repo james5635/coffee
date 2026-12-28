@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
 import { provideMarkdown } from 'ngx-markdown';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AiChatComponent } from './ai-chat.component';
 import type { AiMessage } from '../shared/ai-types';
+import { stubChatMarkdownGlobals } from '../shared/chat-markdown.testing';
 
 const messages: AiMessage[] = [
   { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Add dark mode' }] },
@@ -10,6 +11,7 @@ const messages: AiMessage[] = [
 ];
 
 describe('AiChatComponent', () => {
+  beforeEach(stubChatMarkdownGlobals);
   it('shows the empty state and forwards sent prompts', async () => {
     const send = vi.fn();
     await render(AiChatComponent, {
@@ -17,7 +19,9 @@ describe('AiChatComponent', () => {
       inputs: { messages: [], suggestions: ['Fix build'] },
       on: { send },
     });
-    expect(screen.getByText('The agent can read your code, run commands and make changes.')).toBeTruthy();
+    expect(
+      screen.getByText('The agent can read your code, run commands and make changes.'),
+    ).toBeTruthy();
     fireEvent.click(screen.getByText('Fix build'));
     expect(send).toHaveBeenCalledWith({ text: 'Fix build', attachments: [] });
   });
