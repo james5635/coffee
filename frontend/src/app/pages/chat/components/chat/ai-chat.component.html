@@ -1,5 +1,5 @@
 <div class="flex h-full min-h-0 w-full flex-col gap-4 overflow-hidden text-surface-900 dark:text-surface-0">
-  <div class="flex min-h-0 flex-1 flex-col px-6">
+  <div class="flex min-h-0 flex-1 flex-col">
     @if (messages().length === 0) {
       <div class="flex h-full flex-col items-center justify-center gap-2 text-center">
         <i class="pi pi-comment text-3xl text-surface-400" aria-hidden="true"></i>
@@ -12,7 +12,7 @@
         [busy]="busy()"
         [empty]="messages().length === 0"
       >
-        <div class="flex flex-col gap-6 py-2">
+        <div class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-6 py-2 md:px-10">
           @for (message of messages(); track message.id) {
             <div [attr.data-scroll-anchor]="message.role === 'user' ? 'true' : null">
               <app-ai-message
@@ -33,23 +33,25 @@
     }
   </div>
 
-  <footer class="flex shrink-0 flex-col gap-2 px-6 pb-6">
-    @if (suggestions().length > 0) {
-      <app-ai-suggestion
-        [suggestions]="suggestions()"
-        [disabled]="busy()"
-        (select)="onSelectSuggestion($event)"
+  <footer class="flex shrink-0 flex-col gap-2 pb-6">
+    <div class="mx-auto flex w-full max-w-5xl flex-col gap-2 px-6 md:px-10">
+      @if (suggestions().length > 0) {
+        <app-ai-suggestion
+          [suggestions]="suggestions()"
+          [disabled]="busy()"
+          (select)="onSelectSuggestion($event)"
+        />
+      }
+      <app-ai-prompt-input
+        [value]="draft()"
+        (valueChange)="draft.set($event)"
+        [models]="models()"
+        [efforts]="efforts()"
+        [streaming]="busy()"
+        [placeholder]="editingMessageId() ? 'Edit your message...' : 'Ask the agent...'"
+        (send)="onSend($event)"
+        (stop)="stop.emit()"
       />
-    }
-    <app-ai-prompt-input
-      [value]="draft()"
-      (valueChange)="draft.set($event)"
-      [models]="models()"
-      [efforts]="efforts()"
-      [streaming]="busy()"
-      [placeholder]="editingMessageId() ? 'Edit your message...' : 'Ask the agent...'"
-      (send)="onSend($event)"
-      (stop)="stop.emit()"
-    />
+    </div>
   </footer>
 </div>

@@ -13,9 +13,9 @@ import { toAiChatStatus, toAiMessages } from './chat-adapter';
   standalone: true,
   imports: [AiChatComponent],
   template: `
-    <div class="h-full overflow-hidden p-4 md:p-8">
-      <div class="mx-auto flex h-full min-h-0 max-w-5xl flex-col gap-3">
-        <div class="min-h-0 flex-1 overflow-hidden rounded-xl">
+    <div class="h-full overflow-hidden">
+      <div class="flex h-full min-h-0 flex-col">
+        <div class="min-h-0 flex-1 overflow-hidden">
           <app-ai-chat
             [messages]="aiMessages()"
             [status]="aiStatus()"

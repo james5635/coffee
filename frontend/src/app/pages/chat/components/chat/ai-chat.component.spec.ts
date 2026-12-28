@@ -43,8 +43,16 @@ describe('AiChatComponent', () => {
     expect(messagesWrapper.classList.contains('flex-col')).toBe(true);
     expect(messagesWrapper.classList.contains('min-h-0')).toBe(true);
     expect(messagesWrapper.classList.contains('flex-1')).toBe(true);
+    expect(messagesWrapper.classList.contains('px-6')).toBe(false);
     expect(viewport.classList.contains('overflow-y-auto')).toBe(true);
+    expect(viewport.classList.contains('px-6')).toBe(false);
+    const messageList = viewport.firstElementChild as HTMLElement;
+    expect(messageList.classList.contains('max-w-5xl')).toBe(true);
+    expect(messageList.classList.contains('px-6')).toBe(true);
+    expect(messageList.classList.contains('md:px-10')).toBe(true);
     expect(footer.classList.contains('shrink-0')).toBe(true);
+    expect(footer.classList.contains('px-6')).toBe(false);
+    expect((footer.firstElementChild as HTMLElement).classList.contains('max-w-5xl')).toBe(true);
   });
 
   it('renders the thread and marks user messages as scroll anchors', async () => {

@@ -58,9 +58,9 @@ describe('ChatComponent', () => {
     const card = container.firstElementChild as HTMLElement;
     expect(root.classList.contains('h-full')).toBe(true);
     expect(root.classList.contains('overflow-hidden')).toBe(true);
-    expect(root.classList.contains('p-4')).toBe(true);
-    expect(root.classList.contains('md:p-8')).toBe(true);
-    expect(container.classList.contains('max-w-5xl')).toBe(true);
+    expect(root.classList.contains('p-4')).toBe(false);
+    expect(root.classList.contains('md:p-8')).toBe(false);
+    expect(container.classList.contains('max-w-5xl')).toBe(false);
     expect(card.classList.contains('min-h-0')).toBe(true);
     expect(card.classList.contains('overflow-hidden')).toBe(true);
     expect(card.classList.contains('bg-surface-0')).toBe(false);
