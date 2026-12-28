@@ -90,8 +90,9 @@ describe('POST /api/chat', () => {
     jwtSecret: 'test-jwt-secret',
     jwtIssuer: 'coffee',
     jwtAudience: 'coffee-api',
-    modelApiKey: 'test-model-key',
-    modelUrl: 'https://model.test/v1',
+    providerName: 'test-provider',
+    providerApiKey: 'test-provider-key',
+    providerUrl: 'https://provider.test/v1',
     modelName: 'test-model',
     model: mockModel(),
   };
@@ -175,14 +176,16 @@ describe('POST /api/chat', () => {
     expect(response.status).toBe(413);
   });
 
-  it('returns 503 when any model setting is missing', async () => {
-    vi.stubEnv('MODEL_API_KEY', '');
-    vi.stubEnv('MODEL_URL', '');
+  it('returns 503 when any provider or model setting is missing', async () => {
+    vi.stubEnv('PROVIDER_NAME', '');
+    vi.stubEnv('PROVIDER_API_KEY', '');
+    vi.stubEnv('PROVIDER_URL', '');
     vi.stubEnv('MODEL_NAME', '');
     try {
       for (const options of [
-        { ...baseOptions, modelApiKey: undefined },
-        { ...baseOptions, modelUrl: undefined },
+        { ...baseOptions, providerName: undefined },
+        { ...baseOptions, providerApiKey: undefined },
+        { ...baseOptions, providerUrl: undefined },
         { ...baseOptions, modelName: undefined },
       ]) {
         await start(options);
@@ -217,8 +220,9 @@ describe('POST /api/chat', () => {
     vi.stubEnv('JWT_SECRET', 'test-jwt-secret');
     vi.stubEnv('JWT_ISSUER', 'coffee');
     vi.stubEnv('JWT_AUDIENCE', 'coffee-api');
-    vi.stubEnv('MODEL_API_KEY', 'test-model-key');
-    vi.stubEnv('MODEL_URL', 'https://model.test/v1');
+    vi.stubEnv('PROVIDER_NAME', 'test-provider');
+    vi.stubEnv('PROVIDER_API_KEY', 'test-provider-key');
+    vi.stubEnv('PROVIDER_URL', 'https://provider.test/v1');
     vi.stubEnv('MODEL_NAME', 'test-model');
     try {
       await start({ model: mockModel() });
@@ -234,7 +238,7 @@ describe('POST /api/chat', () => {
     }
   });
 
-  it('sends MODEL_NAME and MODEL_API_KEY to MODEL_URL when using the compatible provider', async () => {
+  it('sends MODEL_NAME and PROVIDER_API_KEY to PROVIDER_URL when using the compatible provider', async () => {
     const realFetch = globalThis.fetch;
     let upstream: { url: string; authorization: string | null; model: unknown } | undefined;
     const upstreamFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -270,8 +274,9 @@ describe('POST /api/chat', () => {
     vi.stubEnv('JWT_SECRET', 'test-jwt-secret');
     vi.stubEnv('JWT_ISSUER', 'coffee');
     vi.stubEnv('JWT_AUDIENCE', 'coffee-api');
-    vi.stubEnv('MODEL_API_KEY', 'test-model-key');
-    vi.stubEnv('MODEL_URL', 'https://model.test/v1');
+    vi.stubEnv('PROVIDER_NAME', 'test-provider');
+    vi.stubEnv('PROVIDER_API_KEY', 'test-provider-key');
+    vi.stubEnv('PROVIDER_URL', 'https://provider.test/v1');
     vi.stubEnv('MODEL_NAME', 'test-model');
     vi.stubGlobal('fetch', upstreamFetch);
     try {
@@ -284,8 +289,8 @@ describe('POST /api/chat', () => {
       expect(response.status).toBe(200);
       expect(await response.text()).toContain('Fresh espresso is ready.');
       expect(upstream).toEqual({
-        url: 'https://model.test/v1/chat/completions',
-        authorization: 'Bearer test-model-key',
+        url: 'https://provider.test/v1/chat/completions',
+        authorization: 'Bearer test-provider-key',
         model: 'test-model',
       });
     } finally {

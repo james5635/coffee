@@ -24,9 +24,10 @@ export interface ChatApiOptions {
   jwtSecret?: string;
   jwtIssuer?: string;
   jwtAudience?: string;
-  /** Overrides for the OpenAI-compatible model config (default: process.env). */
-  modelApiKey?: string;
-  modelUrl?: string;
+  /** Overrides for the OpenAI-compatible provider config (default: process.env). */
+  providerName?: string;
+  providerApiKey?: string;
+  providerUrl?: string;
   modelName?: string;
   /** Model injection seam for tests; production uses `@ai-sdk/openai-compatible`. */
   model?: LanguageModel;
@@ -118,8 +119,9 @@ export function createChatHandler(options: ChatApiOptions = {}) {
     const jwtSecret = options.jwtSecret ?? process.env['JWT_SECRET'];
     const jwtIssuer = options.jwtIssuer ?? process.env['JWT_ISSUER'];
     const jwtAudience = options.jwtAudience ?? process.env['JWT_AUDIENCE'];
-    const modelApiKey = options.modelApiKey ?? process.env['MODEL_API_KEY'];
-    const modelUrl = options.modelUrl ?? process.env['MODEL_URL'];
+    const providerName = options.providerName ?? process.env['PROVIDER_NAME'];
+    const providerApiKey = options.providerApiKey ?? process.env['PROVIDER_API_KEY'];
+    const providerUrl = options.providerUrl ?? process.env['PROVIDER_URL'];
     const modelName = options.modelName ?? process.env['MODEL_NAME'];
 
     const token = bearerToken(req.header('authorization'));
@@ -136,7 +138,7 @@ export function createChatHandler(options: ChatApiOptions = {}) {
       res.status(403).type('text/plain').send('Admin role required');
       return;
     }
-    if (!modelApiKey || !modelUrl || !modelName) {
+    if (!providerName || !providerApiKey || !providerUrl || !modelName) {
       res.status(503).type('text/plain').send('Chat is not configured');
       return;
     }
@@ -155,9 +157,9 @@ export function createChatHandler(options: ChatApiOptions = {}) {
       const model =
         options.model ??
         createOpenAICompatible({
-          name: 'openai-compatible',
-          apiKey: modelApiKey,
-          baseURL: modelUrl,
+          name: providerName,
+          apiKey: providerApiKey,
+          baseURL: providerUrl,
         })(modelName);
       const abortController = new AbortController();
       res.on('close', () => {

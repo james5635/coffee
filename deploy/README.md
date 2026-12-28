@@ -14,8 +14,9 @@ Set these as Jenkins **Secret text** parameters. Examples are placeholders — g
 | `ID_SECRET` | `development-id-secret-do-not-use-in-production` (dev) / `c7d1e4a8f2b60395...` | `deploy/compose.yaml` (backend) | HMAC key for opaque public IDs; no fallback in the API. |
 | `AWS_ACCESS_KEY_ID` | `admin` (dev, matches [`config/s3.json`](../config/s3.json)) | `deploy/compose.yaml`, `deploy:seed` | S3 credentials for SeaweedFS; must match `config/s3.json`. |
 | `AWS_SECRET_ACCESS_KEY` | `secret` (dev, matches `config/s3.json`) | `deploy/compose.yaml`, `deploy:seed` | Same as above. |
-| `MODEL_API_KEY` | `sk-...` | `deploy/compose.yaml` (frontend) | API key for the OpenAI-compatible chat model (`POST /api/chat`); never exposed to the browser. |
-| `MODEL_URL` | `https://api.example.com/v1` | `deploy/compose.yaml` (frontend) | Base URL of the OpenAI-compatible API (without `/chat/completions`). |
+| `PROVIDER_NAME` | `openai-compatible` | `deploy/compose.yaml` (frontend) | Name of the OpenAI-compatible provider used by the admin chat endpoint (`POST /api/chat`). |
+| `PROVIDER_API_KEY` | `sk-...` | `deploy/compose.yaml` (frontend) | API key for the OpenAI-compatible provider; never exposed to the browser. |
+| `PROVIDER_URL` | `https://api.example.com/v1` | `deploy/compose.yaml` (frontend) | Base URL of the OpenAI-compatible API (without `/chat/completions`). |
 | `MODEL_NAME` | `model-id` | `deploy/compose.yaml` (frontend) | Model identifier sent to the OpenAI-compatible API. |
 
 **Optional**
