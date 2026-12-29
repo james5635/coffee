@@ -96,6 +96,9 @@ describe('ChatComponent', () => {
     submitMessage('Hello');
     await waitFor(() => expect(screen.getByText('Ready.')).toBeTruthy());
     expect(
+      screen.getByRole('log', { name: 'Conversation' }).classList.contains('chat-scrollbar'),
+    ).toBe(true);
+    expect(
       screen.getByRole('log', { name: 'Conversation' }).classList.contains('overflow-y-auto'),
     ).toBe(true);
   });

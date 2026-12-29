@@ -4,6 +4,56 @@
 @import '@openng/optimus-ui-tailwindcss';
 @import '@openng/icons/openng-icons.css';
 
+/* Slim scrollbar for chat viewports (WebKit pseudo-elements first; Firefox gets the standard property). */
+.chat-scrollbar::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.chat-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.chat-scrollbar::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background-color: #d6d3d1;
+}
+.chat-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: #a8a29e;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .chat-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: #d6d3d1 transparent;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .chat-scrollbar::-webkit-scrollbar-thumb {
+    background-color: #44403c;
+  }
+  .chat-scrollbar::-webkit-scrollbar-thumb:hover {
+    background-color: #57534e;
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    .chat-scrollbar {
+      scrollbar-color: #44403c transparent;
+    }
+  }
+}
+
+.dark .chat-scrollbar::-webkit-scrollbar-thumb {
+  background-color: #44403c;
+}
+.dark .chat-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: #57534e;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .dark .chat-scrollbar {
+    scrollbar-color: #44403c transparent;
+  }
+}
+
 /* ngx-markdown clipboard button (shown on code-block hover). */
 .markdown-clipboard-toolbar {
   opacity: 0;
