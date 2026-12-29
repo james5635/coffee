@@ -52,6 +52,15 @@ export function centsToDecimalString(cents: number): string {
   return `${sign}${dollars}.${remainder}`;
 }
 
+/**
+ * Converts a currency-mode dollar value (as entered in a `p-inputnumber`
+ * `mode="currency"` field) into integer cents, rounding to the nearest
+ * cent so float noise never leaks into money calculations.
+ */
+export function dollarsToCents(dollars: number): number {
+  return Math.round(dollars * 100);
+}
+
 /** Formats a backend Decimal money string, falling back to the raw value. */
 export function formatMoney(value: string): string {
   const cents = parseDecimalToCents(value);

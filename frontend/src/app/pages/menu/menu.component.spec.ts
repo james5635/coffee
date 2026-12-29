@@ -64,6 +64,17 @@ describe('MenuComponent', () => {
     expect(screen.getByRole('button', { name: 'Coffee' })).toBeTruthy();
   });
 
+  it('clears the previous products when a category load fails', async () => {
+    await setup();
+    expect(await screen.findByText('Cappuccino')).toBeTruthy();
+
+    catalog.products.mockRejectedValue(new Error('products failed'));
+    fireEvent.click(screen.getByRole('button', { name: 'Coffee' }));
+
+    expect(await screen.findByText('Unable to load the menu. Please try again.')).toBeTruthy();
+    expect(screen.queryByText('Cappuccino')).toBeNull();
+  });
+
   it('shows the category navigation horizontally on all screen sizes', async () => {
     const { fixture } = await setup();
     const host = fixture.nativeElement as HTMLElement;

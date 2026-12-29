@@ -201,4 +201,26 @@ describe('OrderComponent', () => {
       ),
     );
   });
+
+  it('pre-fills the payment amount in dollars and submits typed dollars, not cents', async () => {
+    const { cart, fixture } = await setup();
+    cart.add({ product, modifiers: [], quantity: 1, instructions: '' });
+    fixture.detectChanges();
+    fireEvent.click(screen.getByRole('button', { name: /Place order/ }));
+    await screen.findByText('Order #1042');
+
+    const instance = fixture.componentInstance as unknown as {
+      paymentAmount: { set: (value: number | null) => void; (): number | null };
+    };
+    expect(instance.paymentAmount()).toBe(5);
+    instance.paymentAmount.set(2.5);
+    fixture.detectChanges();
+    fireEvent.click(screen.getByRole('button', { name: /Record payment/ }));
+
+    await waitFor(() =>
+      expect(orders['recordPayment']).toHaveBeenCalledWith(
+        expect.objectContaining({ orderId: 'o1', amount: '2.50' }),
+      ),
+    );
+  });
 });

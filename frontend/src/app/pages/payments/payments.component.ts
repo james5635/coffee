@@ -14,7 +14,7 @@ import type { ReceiptQuery } from '../../../graphql/generated/graphql';
 import type { Order } from '../../services/order.service';
 import { AuthStateService } from '../../services/auth-state.service';
 import { OrderError, OrderService } from '../../services/order.service';
-import { centsToDecimalString, formatCents, formatMoney, parseDecimalToCents } from '../../utils/money';
+import { centsToDecimalString, dollarsToCents, formatCents, formatMoney, parseDecimalToCents } from '../../utils/money';
 import { summarizePayments } from '../../utils/payments';
 
 /** Payments & refunds workspace: pick an order, then record or refund money. */
@@ -66,6 +66,13 @@ export class PaymentsComponent implements OnInit {
   protected readonly canAcceptPayment = computed(() => this.authState.hasPermission('payment.accept'));
   protected readonly canRefund = computed(() => this.authState.hasPermission('payment.refund'));
 
+  /** Amounts are held in dollars (currency-mode input); a QR payment also needs a reference. */
+  protected readonly canRecordPayment = computed(
+    () =>
+      (this.paymentAmount() ?? 0) > 0 &&
+      (this.paymentMethod() !== PaymentMethod.Qr || this.paymentReference().trim().length > 0),
+  );
+
   protected readonly totals = computed(() => {
     const order = this.selected();
     if (!order) {
@@ -102,8 +109,9 @@ export class PaymentsComponent implements OnInit {
     this.error.set(null);
     try {
       this.selected.set(await this.orders.getOrder(order.id));
-      this.paymentAmount.set(this.totals().balance > 0 ? this.totals().balance : null);
-      this.refundAmount.set(this.totals().net > 0 ? this.totals().net : null);
+      // Currency-mode inputs work in dollars, so pre-fill dollars, not cents.
+      this.paymentAmount.set(this.totals().balance > 0 ? this.totals().balance / 100 : null);
+      this.refundAmount.set(this.totals().net > 0 ? this.totals().net / 100 : null);
     } catch {
       this.error.set('Unable to load the order.');
     }
@@ -112,7 +120,7 @@ export class PaymentsComponent implements OnInit {
   protected async pay(): Promise<void> {
     const order = this.selected();
     const amount = this.paymentAmount();
-    if (!order || !amount || amount < 1 || this.busy()) {
+    if (!order || !amount || amount <= 0 || this.busy() || !this.canRecordPayment()) {
       return;
     }
     this.busy.set(true);
@@ -121,7 +129,7 @@ export class PaymentsComponent implements OnInit {
       await this.orders.recordPayment({
         orderId: order.id,
         method: this.paymentMethod(),
-        amount: centsToDecimalString(amount),
+        amount: centsToDecimalString(dollarsToCents(amount)),
         externalReference:
           this.paymentMethod() === PaymentMethod.Qr ? this.paymentReference().trim() || null : null,
       });
@@ -137,7 +145,7 @@ export class PaymentsComponent implements OnInit {
   protected async refund(): Promise<void> {
     const order = this.selected();
     const amount = this.refundAmount();
-    if (!order || !amount || amount < 1 || this.busy()) {
+    if (!order || !amount || amount <= 0 || this.busy()) {
       return;
     }
     this.busy.set(true);
@@ -146,7 +154,7 @@ export class PaymentsComponent implements OnInit {
       await this.orders.issueRefund({
         orderId: order.id,
         method: this.refundMethod(),
-        amount: centsToDecimalString(amount),
+        amount: centsToDecimalString(dollarsToCents(amount)),
         externalReference: null,
       });
       await this.select(order);

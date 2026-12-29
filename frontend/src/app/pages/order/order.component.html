@@ -86,7 +86,7 @@
                 <label class="text-sm font-medium" for="payRef">QR reference</label>
                 <input pInputText id="payRef" [ngModel]="paymentReference()" (ngModelChange)="paymentReference.set($event)" />
               }
-              <p-button label="Record payment" icon="pi pi-wallet" [loading]="paying()" (onClick)="pay()" />
+              <p-button label="Record payment" icon="pi pi-wallet" [disabled]="!canRecordPayment()" [loading]="paying()" (onClick)="pay()" />
             </div>
           </p-card>
         }

@@ -82,6 +82,9 @@ export class MenuComponent implements OnInit {
   protected async load(): Promise<void> {
     this.loading.set(true);
     this.error.set(null);
+    // Drop the previous category's products up front so a failed load
+    // cannot leave them on screen under the newly selected category.
+    this.products.set([]);
     try {
       const [categories, products] = await Promise.all([
         this.catalog.categories(),

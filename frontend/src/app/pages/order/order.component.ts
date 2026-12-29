@@ -16,7 +16,7 @@ import type { Order } from '../../services/order.service';
 import { AuthStateService } from '../../services/auth-state.service';
 import { CartService } from '../../services/cart.service';
 import { OrderError, OrderService } from '../../services/order.service';
-import { centsToDecimalString, formatCents, formatMoney, parseDecimalToCents } from '../../utils/money';
+import { centsToDecimalString, dollarsToCents, formatCents, formatMoney, parseDecimalToCents } from '../../utils/money';
 import { summarizePayments } from '../../utils/payments';
 
 /** One customer option for attaching to a counter order. */
@@ -128,6 +128,13 @@ export class OrderComponent implements OnInit {
 
   protected readonly canAcceptPayment = computed(() =>
     this.authState.hasPermission('payment.accept'),
+  );
+
+  /** Amounts are held in dollars (currency-mode input); a QR payment also needs a reference. */
+  protected readonly canRecordPayment = computed(
+    () =>
+      (this.paymentAmount() ?? 0) > 0 &&
+      (this.paymentMethod() !== PaymentMethod.Qr || this.paymentReference().trim().length > 0),
   );
 
   protected readonly canApplyPromotion = computed(() =>
@@ -248,7 +255,7 @@ export class OrderComponent implements OnInit {
       this.promotionCode.set('');
       this.notes.set('');
       if (this.balanceCents() > 0) {
-        this.paymentAmount.set(this.balanceCents());
+        this.paymentAmount.set(this.balanceCents() / 100);
       }
     } catch (error) {
       this.error.set(this.describe(error));
@@ -260,7 +267,7 @@ export class OrderComponent implements OnInit {
   protected async pay(): Promise<void> {
     const order = this.placed();
     const amount = this.paymentAmount();
-    if (!order || !amount || amount < 1 || this.paying()) {
+    if (!order || !amount || amount <= 0 || this.paying() || !this.canRecordPayment()) {
       return;
     }
     this.paying.set(true);
@@ -269,13 +276,13 @@ export class OrderComponent implements OnInit {
       await this.orders.recordPayment({
         orderId: order.id,
         method: this.paymentMethod(),
-        amount: centsToDecimalString(amount),
+        amount: centsToDecimalString(dollarsToCents(amount)),
         externalReference:
           this.paymentMethod() === PaymentMethod.Qr ? this.paymentReference().trim() || null : null,
       });
       await this.reload();
       this.paymentReference.set('');
-      this.paymentAmount.set(this.balanceCents() > 0 ? this.balanceCents() : null);
+      this.paymentAmount.set(this.balanceCents() > 0 ? this.balanceCents() / 100 : null);
       await this.loadReceipt(order.id);
     } catch (error) {
       this.paymentError.set(this.describe(error));
@@ -301,14 +308,14 @@ export class OrderComponent implements OnInit {
   protected async applyDiscount(): Promise<void> {
     const order = this.placed();
     const amount = this.discountAmount();
-    if (!order || !amount || amount < 1) {
+    if (!order || !amount || amount <= 0) {
       return;
     }
     try {
       this.placed.set(
         await this.orders.applyManualDiscount(
           order.id,
-          centsToDecimalString(amount),
+          centsToDecimalString(dollarsToCents(amount)),
           this.discountReason().trim() || 'manual discount',
         ),
       );
@@ -348,7 +355,7 @@ export class OrderComponent implements OnInit {
     try {
       const order = await this.orders.getOrder(orderId);
       this.placed.set(order);
-      this.paymentAmount.set(this.balanceCents() > 0 ? this.balanceCents() : null);
+      this.paymentAmount.set(this.balanceCents() > 0 ? this.balanceCents() / 100 : null);
     } catch (error) {
       this.error.set(this.describe(error));
     }

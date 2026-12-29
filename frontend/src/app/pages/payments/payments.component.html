@@ -80,7 +80,7 @@
               @if (paymentMethod() === PaymentMethod.Qr) {
                 <input pInputText placeholder="QR reference" [ngModel]="paymentReference()" (ngModelChange)="paymentReference.set($event)" />
               }
-              <p-button label="Record" icon="pi pi-wallet" [loading]="busy()" (onClick)="pay()" />
+              <p-button label="Record" icon="pi pi-wallet" [disabled]="!canRecordPayment()" [loading]="busy()" (onClick)="pay()" />
             </div>
           }
 
@@ -89,7 +89,7 @@
             <div class="flex flex-wrap items-end gap-2">
               <p-select [options]="methodOptions" optionLabel="label" optionValue="value" [ngModel]="refundMethod()" (ngModelChange)="refundMethod.set($event)" ariaLabel="Refund method" />
               <p-inputnumber mode="currency" currency="USD" [min]="0" [max]="totals().net / 100" [ngModel]="refundAmount()" (ngModelChange)="refundAmount.set($event)" placeholder="Amount" />
-              <p-button label="Refund" icon="pi pi-undo" severity="danger" [outlined]="true" [loading]="busy()" (onClick)="refund()" />
+              <p-button label="Refund" icon="pi pi-undo" severity="danger" [outlined]="true" [disabled]="!refundAmount() || refundAmount()! <= 0" [loading]="busy()" (onClick)="refund()" />
             </div>
           }
 
