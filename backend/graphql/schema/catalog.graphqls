@@ -44,9 +44,9 @@ type CreateCategoryPayload {
 }
 
 input CreateCategoryInput {
-  name: String!
+  name: String! @goTag(key: "validate", value: "required")
   description: String
-  sortOrder: Int
+  sortOrder: Int @goTag(key: "validate", value: "omitempty,gte=0")
 }
 
 type UpdateCategoryPayload {
@@ -54,10 +54,10 @@ type UpdateCategoryPayload {
 }
 
 input UpdateCategoryInput {
-  id: ID!
-  name: String!
+  id: ID! @goTag(key: "validate", value: "required")
+  name: String! @goTag(key: "validate", value: "required")
   description: String!
-  sortOrder: Int!
+  sortOrder: Int! @goTag(key: "validate", value: "gte=0")
   isActive: Boolean!
 }
 
@@ -67,9 +67,9 @@ type CreateProductPayload {
 
 input CreateProductInput {
   categoryId: ID
-  name: String!
+  name: String! @goTag(key: "validate", value: "required")
   description: String
-  price: Decimal!
+  price: Decimal! @goTag(key: "validate", value: "required")
   sku: String
   isAvailable: Boolean
 }
@@ -79,17 +79,17 @@ type UpdateProductPayload {
 }
 
 input UpdateProductInput {
-  id: ID!
+  id: ID! @goTag(key: "validate", value: "required")
   categoryId: ID
-  name: String!
+  name: String! @goTag(key: "validate", value: "required")
   description: String!
-  price: Decimal!
+  price: Decimal! @goTag(key: "validate", value: "required")
   sku: String!
   isAvailable: Boolean!
 }
 
 input ArchiveProductInput {
-  id: ID!
+  id: ID! @goTag(key: "validate", value: "required")
 }
 
 type ArchiveProductPayload {
@@ -97,7 +97,7 @@ type ArchiveProductPayload {
 }
 
 input RestoreProductInput {
-  id: ID!
+  id: ID! @goTag(key: "validate", value: "required")
 }
 
 type RestoreProductPayload {
@@ -109,9 +109,9 @@ type CreateModifierGroupPayload {
 }
 
 input CreateModifierGroupInput {
-  name: String!
-  minSelections: Int
-  maxSelections: Int
+  name: String! @goTag(key: "validate", value: "required")
+  minSelections: Int @goTag(key: "validate", value: "omitempty,gte=0")
+  maxSelections: Int @goTag(key: "validate", value: "omitempty,gte=0")
   isRequired: Boolean
 }
 
@@ -120,10 +120,10 @@ type UpdateModifierGroupPayload {
 }
 
 input UpdateModifierGroupInput {
-  id: ID!
-  name: String!
-  minSelections: Int!
-  maxSelections: Int!
+  id: ID! @goTag(key: "validate", value: "required")
+  name: String! @goTag(key: "validate", value: "required")
+  minSelections: Int! @goTag(key: "validate", value: "gte=0")
+  maxSelections: Int! @goTag(key: "validate", value: "gte=0")
   isRequired: Boolean!
 }
 
@@ -132,10 +132,10 @@ type CreateModifierPayload {
 }
 
 input CreateModifierInput {
-  groupId: ID!
-  name: String!
-  priceDelta: Decimal!
-  sortOrder: Int
+  groupId: ID! @goTag(key: "validate", value: "required")
+  name: String! @goTag(key: "validate", value: "required")
+  priceDelta: Decimal! @goTag(key: "validate", value: "required")
+  sortOrder: Int @goTag(key: "validate", value: "omitempty,gte=0")
 }
 
 type UpdateModifierPayload {
@@ -143,10 +143,10 @@ type UpdateModifierPayload {
 }
 
 input UpdateModifierInput {
-  id: ID!
-  name: String!
-  priceDelta: Decimal!
-  sortOrder: Int!
+  id: ID! @goTag(key: "validate", value: "required")
+  name: String! @goTag(key: "validate", value: "required")
+  priceDelta: Decimal! @goTag(key: "validate", value: "required")
+  sortOrder: Int! @goTag(key: "validate", value: "gte=0")
 }
 
 type AttachModifierGroupPayload {
@@ -154,9 +154,9 @@ type AttachModifierGroupPayload {
 }
 
 input AttachModifierGroupInput {
-  productId: ID!
-  groupId: ID!
-  sortOrder: Int
+  productId: ID! @goTag(key: "validate", value: "required")
+  groupId: ID! @goTag(key: "validate", value: "required")
+  sortOrder: Int @goTag(key: "validate", value: "omitempty,gte=0")
 }
 
 type DetachModifierGroupPayload {
@@ -164,8 +164,8 @@ type DetachModifierGroupPayload {
 }
 
 input DetachModifierGroupInput {
-  productId: ID!
-  groupId: ID!
+  productId: ID! @goTag(key: "validate", value: "required")
+  groupId: ID! @goTag(key: "validate", value: "required")
 }
 
 type SetProductImagePayload {
@@ -173,8 +173,8 @@ type SetProductImagePayload {
 }
 
 input SetProductImageInput {
-  productId: ID!
-  imageUrl: String!
+  productId: ID! @goTag(key: "validate", value: "required")
+  imageUrl: String! @goTag(key: "validate", value: "required")
 }
 
 type ArchiveCategoryPayload {
@@ -182,7 +182,7 @@ type ArchiveCategoryPayload {
 }
 
 input ArchiveCategoryInput {
-  id: ID!
+  id: ID! @goTag(key: "validate", value: "required")
 }
 
 type RestoreCategoryPayload {
@@ -190,7 +190,7 @@ type RestoreCategoryPayload {
 }
 
 input RestoreCategoryInput {
-  id: ID!
+  id: ID! @goTag(key: "validate", value: "required")
 }
 
 extend type Query {

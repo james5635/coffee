@@ -63,18 +63,18 @@ type OrderItemModifier {
 }
 
 input PlaceOrderInput {
-  orderType: OrderType!
+  orderType: OrderType! @goTag(key: "validate", value: "required")
   customerId: ID
   customerName: String
-  customerEmail: String
+  customerEmail: String @goTag(key: "validate", value: "omitempty,email")
   notes: String
   promotionCode: String
-  items: [PlaceOrderItemInput!]!
+  items: [PlaceOrderItemInput!]! @goTag(key: "validate", value: "required,min=1,dive")
 }
 
 input PlaceOrderItemInput {
-  productId: ID!
-  quantity: Int!
+  productId: ID! @goTag(key: "validate", value: "required")
+  quantity: Int! @goTag(key: "validate", value: "required,gt=0")
   modifierIds: [ID!]
   specialInstructions: String
 }

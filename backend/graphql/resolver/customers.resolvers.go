@@ -14,6 +14,12 @@ import (
 
 // UpdateCustomer is the resolver for the updateCustomer field.
 func (r *mutationResolver) UpdateCustomer(ctx context.Context, id string, displayName *string, phone *string) (*model.Customer, error) {
+	if err := validateInput(struct {
+		ID string `validate:"required"`
+	}{ID: id}); err != nil {
+		return nil, err
+	}
+
 	customerID, err := parseGraphID(id)
 	if err != nil {
 		return nil, err
@@ -29,6 +35,12 @@ func (r *mutationResolver) UpdateCustomer(ctx context.Context, id string, displa
 
 // AnonymizeCustomer is the resolver for the anonymizeCustomer field.
 func (r *mutationResolver) AnonymizeCustomer(ctx context.Context, id string) (bool, error) {
+	if err := validateInput(struct {
+		ID string `validate:"required"`
+	}{ID: id}); err != nil {
+		return false, err
+	}
+
 	customerID, err := parseGraphID(id)
 	if err != nil {
 		return false, err
@@ -41,6 +53,13 @@ func (r *mutationResolver) AnonymizeCustomer(ctx context.Context, id string) (bo
 
 // Customers is the resolver for the customers field.
 func (r *queryResolver) Customers(ctx context.Context, q *string, pageSize *int32, pageOffset *int32) ([]*model.Customer, error) {
+	if err := validateInput(struct {
+		PageSize   *int32 `validate:"omitempty,gte=0"`
+		PageOffset *int32 `validate:"omitempty,gte=0"`
+	}{PageSize: pageSize, PageOffset: pageOffset}); err != nil {
+		return nil, err
+	}
+
 	customers, err := r.CustomerService.ListCustomers(ctx, derefString(q), derefInt32(pageSize), derefInt32(pageOffset))
 	if err != nil {
 		return nil, err
@@ -54,6 +73,12 @@ func (r *queryResolver) Customers(ctx context.Context, q *string, pageSize *int3
 
 // Customer is the resolver for the customer field.
 func (r *queryResolver) Customer(ctx context.Context, id string) (*model.Customer, error) {
+	if err := validateInput(struct {
+		ID string `validate:"required"`
+	}{ID: id}); err != nil {
+		return nil, err
+	}
+
 	customerID, err := parseGraphID(id)
 	if err != nil {
 		return nil, err
@@ -67,6 +92,14 @@ func (r *queryResolver) Customer(ctx context.Context, id string) (*model.Custome
 
 // CustomerOrders is the resolver for the customerOrders field.
 func (r *queryResolver) CustomerOrders(ctx context.Context, customerID string, pageSize *int32, pageOffset *int32) ([]*model.Order, error) {
+	if err := validateInput(struct {
+		CustomerID string `validate:"required"`
+		PageSize   *int32 `validate:"omitempty,gte=0"`
+		PageOffset *int32 `validate:"omitempty,gte=0"`
+	}{CustomerID: customerID, PageSize: pageSize, PageOffset: pageOffset}); err != nil {
+		return nil, err
+	}
+
 	id, err := parseGraphID(customerID)
 	if err != nil {
 		return nil, err

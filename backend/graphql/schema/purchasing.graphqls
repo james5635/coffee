@@ -32,7 +32,7 @@ type PurchaseOrderLine {
 }
 
 input CreatePurchaseOrderInput {
-  supplierId: ID!
+  supplierId: ID! @goTag(key: "validate", value: "required")
   notes: String
 }
 
@@ -41,7 +41,7 @@ type CreatePurchaseOrderPayload {
 }
 
 input UpdatePurchaseOrderInput {
-  id: ID!
+  id: ID! @goTag(key: "validate", value: "required")
   supplierId: ID
   notes: String
 }
@@ -51,10 +51,10 @@ type UpdatePurchaseOrderPayload {
 }
 
 input CreatePurchaseOrderLineInput {
-  purchaseOrderId: ID!
-  inventoryItemId: ID!
-  quantity: Decimal!
-  unitCost: Decimal!
+  purchaseOrderId: ID! @goTag(key: "validate", value: "required")
+  inventoryItemId: ID! @goTag(key: "validate", value: "required")
+  quantity: Decimal! @goTag(key: "validate", value: "required")
+  unitCost: Decimal! @goTag(key: "validate", value: "required")
 }
 
 type CreatePurchaseOrderLinePayload {
@@ -62,8 +62,8 @@ type CreatePurchaseOrderLinePayload {
 }
 
 input UpdatePurchaseOrderLineInput {
-  id: ID!
-  purchaseOrderId: ID!
+  id: ID! @goTag(key: "validate", value: "required")
+  purchaseOrderId: ID! @goTag(key: "validate", value: "required")
   quantity: Decimal
   unitCost: Decimal
 }
@@ -73,8 +73,8 @@ type UpdatePurchaseOrderLinePayload {
 }
 
 input DeletePurchaseOrderLineInput {
-  id: ID!
-  purchaseOrderId: ID!
+  id: ID! @goTag(key: "validate", value: "required")
+  purchaseOrderId: ID! @goTag(key: "validate", value: "required")
 }
 
 type DeletePurchaseOrderLinePayload {
@@ -83,13 +83,13 @@ type DeletePurchaseOrderLinePayload {
 }
 
 input PurchaseOrderLineReceiptInput {
-  lineId: ID!
-  receivedQuantity: Decimal!
+  lineId: ID! @goTag(key: "validate", value: "required")
+  receivedQuantity: Decimal! @goTag(key: "validate", value: "required")
 }
 
 input ReceivePurchaseOrderInput {
-  id: ID!
-  lineReceipts: [PurchaseOrderLineReceiptInput!]!
+  id: ID! @goTag(key: "validate", value: "required")
+  lineReceipts: [PurchaseOrderLineReceiptInput!]! @goTag(key: "validate", value: "required,min=1,dive")
 }
 
 type ReceivePurchaseOrderPayload {

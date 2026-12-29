@@ -16,8 +16,8 @@ type Chat {
 }
 
 input ChatMessageInput {
-  role: String!
-  parts: JSON!
+  role: String! @goTag(key: "validate", value: "required,oneof=user assistant system")
+  parts: JSON! @goTag(key: "validate", value: "required")
 }
 
 extend type Query {

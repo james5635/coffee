@@ -15,6 +15,10 @@ import (
 
 // CreatePromotion is the resolver for the createPromotion field.
 func (r *mutationResolver) CreatePromotion(ctx context.Context, input model.CreatePromotionInput) (*model.CreatePromotionPayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	active := true
 	if input.IsActive != nil {
 		active = *input.IsActive
@@ -34,6 +38,10 @@ func (r *mutationResolver) CreatePromotion(ctx context.Context, input model.Crea
 
 // UpdatePromotion is the resolver for the updatePromotion field.
 func (r *mutationResolver) UpdatePromotion(ctx context.Context, id string, input model.UpdatePromotionInput) (*model.Promotion, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	promotionID, err := parseGraphID(id)
 	if err != nil {
 		return nil, err
@@ -58,6 +66,12 @@ func (r *mutationResolver) UpdatePromotion(ctx context.Context, id string, input
 
 // DeactivatePromotion is the resolver for the deactivatePromotion field.
 func (r *mutationResolver) DeactivatePromotion(ctx context.Context, id string) (bool, error) {
+	if err := validateInput(struct {
+		ID string `validate:"required"`
+	}{ID: id}); err != nil {
+		return false, err
+	}
+
 	promotionID, err := parseGraphID(id)
 	if err != nil {
 		return false, err
@@ -70,6 +84,13 @@ func (r *mutationResolver) DeactivatePromotion(ctx context.Context, id string) (
 
 // Promotions is the resolver for the promotions field.
 func (r *queryResolver) Promotions(ctx context.Context, isActive *bool, pageSize *int32, pageOffset *int32) ([]*model.Promotion, error) {
+	if err := validateInput(struct {
+		PageSize   *int32 `validate:"omitempty,gte=0"`
+		PageOffset *int32 `validate:"omitempty,gte=0"`
+	}{PageSize: pageSize, PageOffset: pageOffset}); err != nil {
+		return nil, err
+	}
+
 	rows, err := r.PromotionService.ListPromotions(ctx, isActive, derefInt32(pageSize), derefInt32(pageOffset))
 	if err != nil {
 		return nil, err
@@ -83,6 +104,12 @@ func (r *queryResolver) Promotions(ctx context.Context, isActive *bool, pageSize
 
 // Promotion is the resolver for the promotion field.
 func (r *queryResolver) Promotion(ctx context.Context, id string) (*model.Promotion, error) {
+	if err := validateInput(struct {
+		ID string `validate:"required"`
+	}{ID: id}); err != nil {
+		return nil, err
+	}
+
 	promotionID, err := parseGraphID(id)
 	if err != nil {
 		return nil, err

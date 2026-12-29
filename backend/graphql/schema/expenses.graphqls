@@ -12,14 +12,14 @@ type Expense {
 }
 
 input CreateExpenseInput {
-  date: String!
-  category: String!
-  amount: Decimal!
-  description: String!
+  date: String! @goTag(key: "validate", value: "required,datetime=2006-01-02")
+  category: String! @goTag(key: "validate", value: "required")
+  amount: Decimal! @goTag(key: "validate", value: "required")
+  description: String! @goTag(key: "validate", value: "required")
 }
 
 input UpdateExpenseInput {
-  date: String
+  date: String @goTag(key: "validate", value: "omitempty,datetime=2006-01-02")
   category: String
   amount: Decimal
   description: String

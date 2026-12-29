@@ -15,6 +15,10 @@ import (
 
 // CreatePurchaseOrder is the resolver for the createPurchaseOrder field.
 func (r *mutationResolver) CreatePurchaseOrder(ctx context.Context, input model.CreatePurchaseOrderInput) (*model.CreatePurchaseOrderPayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	if err := requireAdminGraphQL(ctx); err != nil {
 		return nil, err
 	}
@@ -36,6 +40,10 @@ func (r *mutationResolver) CreatePurchaseOrder(ctx context.Context, input model.
 
 // UpdatePurchaseOrder is the resolver for the updatePurchaseOrder field.
 func (r *mutationResolver) UpdatePurchaseOrder(ctx context.Context, input model.UpdatePurchaseOrderInput) (*model.UpdatePurchaseOrderPayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	if err := requireAdminGraphQL(ctx); err != nil {
 		return nil, err
 	}
@@ -63,6 +71,12 @@ func (r *mutationResolver) UpdatePurchaseOrder(ctx context.Context, input model.
 
 // OrderPurchaseOrder is the resolver for the orderPurchaseOrder field.
 func (r *mutationResolver) OrderPurchaseOrder(ctx context.Context, id string) (*model.PurchaseOrder, error) {
+	if err := validateInput(struct {
+		ID string `validate:"required"`
+	}{ID: id}); err != nil {
+		return nil, err
+	}
+
 	if err := requireAdminGraphQL(ctx); err != nil {
 		return nil, err
 	}
@@ -78,6 +92,12 @@ func (r *mutationResolver) OrderPurchaseOrder(ctx context.Context, id string) (*
 
 // CancelPurchaseOrder is the resolver for the cancelPurchaseOrder field.
 func (r *mutationResolver) CancelPurchaseOrder(ctx context.Context, id string) (*model.PurchaseOrder, error) {
+	if err := validateInput(struct {
+		ID string `validate:"required"`
+	}{ID: id}); err != nil {
+		return nil, err
+	}
+
 	if err := requireAdminGraphQL(ctx); err != nil {
 		return nil, err
 	}
@@ -93,6 +113,10 @@ func (r *mutationResolver) CancelPurchaseOrder(ctx context.Context, id string) (
 
 // CreatePurchaseOrderLine is the resolver for the createPurchaseOrderLine field.
 func (r *mutationResolver) CreatePurchaseOrderLine(ctx context.Context, input model.CreatePurchaseOrderLineInput) (*model.CreatePurchaseOrderLinePayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	if err := requireAdminGraphQL(ctx); err != nil {
 		return nil, err
 	}
@@ -113,6 +137,10 @@ func (r *mutationResolver) CreatePurchaseOrderLine(ctx context.Context, input mo
 
 // UpdatePurchaseOrderLine is the resolver for the updatePurchaseOrderLine field.
 func (r *mutationResolver) UpdatePurchaseOrderLine(ctx context.Context, input model.UpdatePurchaseOrderLineInput) (*model.UpdatePurchaseOrderLinePayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	if err := requireAdminGraphQL(ctx); err != nil {
 		return nil, err
 	}
@@ -136,6 +164,10 @@ func (r *mutationResolver) UpdatePurchaseOrderLine(ctx context.Context, input mo
 
 // DeletePurchaseOrderLine is the resolver for the deletePurchaseOrderLine field.
 func (r *mutationResolver) DeletePurchaseOrderLine(ctx context.Context, input model.DeletePurchaseOrderLineInput) (*model.DeletePurchaseOrderLinePayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	if err := requireAdminGraphQL(ctx); err != nil {
 		return nil, err
 	}
@@ -155,6 +187,10 @@ func (r *mutationResolver) DeletePurchaseOrderLine(ctx context.Context, input mo
 
 // ReceivePurchaseOrder is the resolver for the receivePurchaseOrder field.
 func (r *mutationResolver) ReceivePurchaseOrder(ctx context.Context, input model.ReceivePurchaseOrderInput) (*model.ReceivePurchaseOrderPayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	if err := requireAdminGraphQL(ctx); err != nil {
 		return nil, err
 	}
@@ -182,6 +218,13 @@ func (r *mutationResolver) ReceivePurchaseOrder(ctx context.Context, input model
 
 // PurchaseOrders is the resolver for the purchaseOrders field.
 func (r *queryResolver) PurchaseOrders(ctx context.Context, pageSize *int32, pageOffset *int32) ([]*model.PurchaseOrder, error) {
+	if err := validateInput(struct {
+		PageSize   *int32 `validate:"omitempty,gte=0"`
+		PageOffset *int32 `validate:"omitempty,gte=0"`
+	}{PageSize: pageSize, PageOffset: pageOffset}); err != nil {
+		return nil, err
+	}
+
 	if err := requireAdminGraphQL(ctx); err != nil {
 		return nil, err
 	}
@@ -202,6 +245,12 @@ func (r *queryResolver) PurchaseOrders(ctx context.Context, pageSize *int32, pag
 
 // PurchaseOrder is the resolver for the purchaseOrder field.
 func (r *queryResolver) PurchaseOrder(ctx context.Context, id string) (*model.PurchaseOrder, error) {
+	if err := validateInput(struct {
+		ID string `validate:"required"`
+	}{ID: id}); err != nil {
+		return nil, err
+	}
+
 	if err := requireAdminGraphQL(ctx); err != nil {
 		return nil, err
 	}

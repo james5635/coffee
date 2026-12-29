@@ -24,6 +24,10 @@ func (r *mutationResolver) CreateChat(ctx context.Context, title *string) (*mode
 
 // AppendChatMessages is the resolver for the appendChatMessages field.
 func (r *mutationResolver) AppendChatMessages(ctx context.Context, chatID string, messages []*model.ChatMessageInput) (*model.Chat, error) {
+	if err := validateInput(messages); err != nil {
+		return nil, err
+	}
+
 	id, err := parseGraphID(chatID)
 	if err != nil {
 		return nil, err
@@ -47,6 +51,13 @@ func (r *mutationResolver) AppendChatMessages(ctx context.Context, chatID string
 
 // RenameChat is the resolver for the renameChat field.
 func (r *mutationResolver) RenameChat(ctx context.Context, id string, title string) (*model.Chat, error) {
+	if err := validateInput(struct {
+		ID    string `validate:"required"`
+		Title string `validate:"required"`
+	}{ID: id, Title: title}); err != nil {
+		return nil, err
+	}
+
 	chatID, err := parseGraphID(id)
 	if err != nil {
 		return nil, err
@@ -60,6 +71,12 @@ func (r *mutationResolver) RenameChat(ctx context.Context, id string, title stri
 
 // DeleteChat is the resolver for the deleteChat field.
 func (r *mutationResolver) DeleteChat(ctx context.Context, id string) (bool, error) {
+	if err := validateInput(struct {
+		ID string `validate:"required"`
+	}{ID: id}); err != nil {
+		return false, err
+	}
+
 	chatID, err := parseGraphID(id)
 	if err != nil {
 		return false, err
@@ -72,6 +89,13 @@ func (r *mutationResolver) DeleteChat(ctx context.Context, id string) (bool, err
 
 // Chats is the resolver for the chats field.
 func (r *queryResolver) Chats(ctx context.Context, pageSize *int32, pageOffset *int32) ([]*model.Chat, error) {
+	if err := validateInput(struct {
+		PageSize   *int32 `validate:"omitempty,gte=0"`
+		PageOffset *int32 `validate:"omitempty,gte=0"`
+	}{PageSize: pageSize, PageOffset: pageOffset}); err != nil {
+		return nil, err
+	}
+
 	rows, err := r.ChatService.ListChats(ctx, derefInt32(pageSize), derefInt32(pageOffset))
 	if err != nil {
 		return nil, err
@@ -89,6 +113,12 @@ func (r *queryResolver) Chats(ctx context.Context, pageSize *int32, pageOffset *
 
 // Chat is the resolver for the chat field.
 func (r *queryResolver) Chat(ctx context.Context, id string) (*model.Chat, error) {
+	if err := validateInput(struct {
+		ID string `validate:"required"`
+	}{ID: id}); err != nil {
+		return nil, err
+	}
+
 	chatID, err := parseGraphID(id)
 	if err != nil {
 		return nil, err

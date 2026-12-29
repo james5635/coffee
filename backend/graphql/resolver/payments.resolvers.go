@@ -15,6 +15,10 @@ import (
 
 // RecordPayment is the resolver for the recordPayment field.
 func (r *mutationResolver) RecordPayment(ctx context.Context, input model.RecordPaymentInput) (*model.Payment, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	orderID, err := parseGraphID(input.OrderID)
 	if err != nil {
 		return nil, err
@@ -35,6 +39,10 @@ func (r *mutationResolver) RecordPayment(ctx context.Context, input model.Record
 
 // IssueRefund is the resolver for the issueRefund field.
 func (r *mutationResolver) IssueRefund(ctx context.Context, input model.IssueRefundInput) (*model.Payment, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	orderID, err := parseGraphID(input.OrderID)
 	if err != nil {
 		return nil, err

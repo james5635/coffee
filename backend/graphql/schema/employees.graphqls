@@ -13,20 +13,20 @@ type Employee {
 }
 
 input CreateEmployeeInput {
-  email: String!
-  password: String!
+  email: String! @goTag(key: "validate", value: "required,email")
+  password: String! @goTag(key: "validate", value: "required,min=8")
   displayName: String!
   phone: String
   position: String
-  hireDate: String
-  role: String!
+  hireDate: String @goTag(key: "validate", value: "omitempty,datetime=2006-01-02")
+  role: String! @goTag(key: "validate", value: "required,oneof=admin cashier barista")
 }
 
 input UpdateEmployeeInput {
   displayName: String
   phone: String
   position: String
-  hireDate: String
+  hireDate: String @goTag(key: "validate", value: "omitempty,datetime=2006-01-02")
   isActive: Boolean
 }
 

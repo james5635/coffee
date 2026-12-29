@@ -15,6 +15,13 @@ import (
 
 // Login is the resolver for the login field.
 func (r *mutationResolver) Login(ctx context.Context, email string, password string) (*model.AuthPayload, error) {
+	if err := validateInput(struct {
+		Email    string `validate:"required,email"`
+		Password string `validate:"required"`
+	}{Email: email, Password: password}); err != nil {
+		return nil, err
+	}
+
 	pair, err := r.Auth.Login(ctx, email, password)
 	if err != nil {
 		return nil, err
@@ -47,6 +54,10 @@ func (r *mutationResolver) Logout(ctx context.Context) (bool, error) {
 
 // RegisterCustomer is the resolver for the registerCustomer field.
 func (r *mutationResolver) RegisterCustomer(ctx context.Context, input model.RegisterCustomerInput) (*model.Viewer, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	user, err := r.Auth.Register(ctx, service.RegisterInput{
 		Email: input.Email, Password: input.Password, DisplayName: input.DisplayName,
 	})
@@ -61,6 +72,10 @@ func (r *mutationResolver) RegisterCustomer(ctx context.Context, input model.Reg
 
 // UpdateProfile is the resolver for the updateProfile field.
 func (r *mutationResolver) UpdateProfile(ctx context.Context, input model.UpdateProfileInput) (*model.Viewer, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	profile, err := r.Auth.UpdateProfile(ctx, service.UpdateProfileInput{
 		DisplayName: input.DisplayName, Phone: input.Phone,
 	})
@@ -72,6 +87,13 @@ func (r *mutationResolver) UpdateProfile(ctx context.Context, input model.Update
 
 // UpdatePassword is the resolver for the updatePassword field.
 func (r *mutationResolver) UpdatePassword(ctx context.Context, currentPassword string, newPassword string) (bool, error) {
+	if err := validateInput(struct {
+		CurrentPassword string `validate:"required"`
+		NewPassword     string `validate:"required,min=8"`
+	}{CurrentPassword: currentPassword, NewPassword: newPassword}); err != nil {
+		return false, err
+	}
+
 	if err := r.Auth.UpdatePassword(ctx, currentPassword, newPassword); err != nil {
 		return false, err
 	}
@@ -80,6 +102,10 @@ func (r *mutationResolver) UpdatePassword(ctx context.Context, currentPassword s
 
 // CreateStaffUser is the resolver for the createStaffUser field.
 func (r *mutationResolver) CreateStaffUser(ctx context.Context, input model.CreateStaffUserInput) (*model.Viewer, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	user, err := r.Auth.CreateStaffUser(ctx, service.CreateStaffInput{
 		RegisterInput: service.RegisterInput{
 			Email: input.Email, Password: input.Password, DisplayName: input.DisplayName,
@@ -97,6 +123,13 @@ func (r *mutationResolver) CreateStaffUser(ctx context.Context, input model.Crea
 
 // SetUserRole is the resolver for the setUserRole field.
 func (r *mutationResolver) SetUserRole(ctx context.Context, userID string, role string) (*model.User, error) {
+	if err := validateInput(struct {
+		UserID string `validate:"required"`
+		Role   string `validate:"required,oneof=admin cashier barista customer"`
+	}{UserID: userID, Role: role}); err != nil {
+		return nil, err
+	}
+
 	id, err := parseGraphID(userID)
 	if err != nil {
 		return nil, err
@@ -110,6 +143,12 @@ func (r *mutationResolver) SetUserRole(ctx context.Context, userID string, role 
 
 // SetUserActive is the resolver for the setUserActive field.
 func (r *mutationResolver) SetUserActive(ctx context.Context, userID string, isActive bool) (*model.User, error) {
+	if err := validateInput(struct {
+		UserID string `validate:"required"`
+	}{UserID: userID}); err != nil {
+		return nil, err
+	}
+
 	id, err := parseGraphID(userID)
 	if err != nil {
 		return nil, err
@@ -123,6 +162,10 @@ func (r *mutationResolver) SetUserActive(ctx context.Context, userID string, isA
 
 // UpdateUser is the resolver for the updateUser field.
 func (r *mutationResolver) UpdateUser(ctx context.Context, userID string, input model.UpdateUserInput) (*model.User, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	id, err := parseGraphID(userID)
 	if err != nil {
 		return nil, err
@@ -147,6 +190,13 @@ func (r *queryResolver) Me(ctx context.Context) (*model.Viewer, error) {
 
 // Users is the resolver for the users field.
 func (r *queryResolver) Users(ctx context.Context, q *string, pageSize *int32, pageOffset *int32) ([]*model.User, error) {
+	if err := validateInput(struct {
+		PageSize   *int32 `validate:"omitempty,gte=0"`
+		PageOffset *int32 `validate:"omitempty,gte=0"`
+	}{PageSize: pageSize, PageOffset: pageOffset}); err != nil {
+		return nil, err
+	}
+
 	users, err := r.Auth.ListUsers(ctx, derefString(q), derefInt32(pageSize), derefInt32(pageOffset))
 	if err != nil {
 		return nil, err

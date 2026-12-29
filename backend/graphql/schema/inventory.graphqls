@@ -59,9 +59,9 @@ type CreateInventoryItemPayload {
 }
 
 input CreateInventoryItemInput {
-  name: String!
-  unit: String!
-  lowStockThreshold: Decimal!
+  name: String! @goTag(key: "validate", value: "required")
+  unit: String! @goTag(key: "validate", value: "required")
+  lowStockThreshold: Decimal! @goTag(key: "validate", value: "required")
   unitCost: Decimal
   supplierId: ID
 }
@@ -71,7 +71,7 @@ type UpdateInventoryItemPayload {
 }
 
 input UpdateInventoryItemInput {
-  id: ID!
+  id: ID! @goTag(key: "validate", value: "required")
   name: String
   unit: String
   lowStockThreshold: Decimal
@@ -86,10 +86,10 @@ type AdjustStockPayload {
 }
 
 input AdjustStockInput {
-  inventoryItemId: ID!
-  quantity: Decimal!
-  reason: String!
-  note: String!
+  inventoryItemId: ID! @goTag(key: "validate", value: "required")
+  quantity: Decimal! @goTag(key: "validate", value: "required")
+  reason: String! @goTag(key: "validate", value: "required,oneof=sale purchase adjustment waste return")
+  note: String! @goTag(key: "validate", value: "required")
 }
 
 type CreateRecipePayload {
@@ -97,9 +97,9 @@ type CreateRecipePayload {
 }
 
 input CreateRecipeInput {
-  productId: ID!
-  inventoryItemId: ID!
-  quantity: Decimal!
+  productId: ID! @goTag(key: "validate", value: "required")
+  inventoryItemId: ID! @goTag(key: "validate", value: "required")
+  quantity: Decimal! @goTag(key: "validate", value: "required")
   yield: Decimal
   preparationInstructions: String
 }
@@ -109,8 +109,8 @@ type UpdateRecipePayload {
 }
 
 input UpdateRecipeInput {
-  productId: ID!
-  inventoryItemId: ID!
+  productId: ID! @goTag(key: "validate", value: "required")
+  inventoryItemId: ID! @goTag(key: "validate", value: "required")
   quantity: Decimal
   yield: Decimal
   preparationInstructions: String
@@ -122,8 +122,8 @@ type DeleteRecipePayload {
 }
 
 input DeleteRecipeInput {
-  productId: ID!
-  inventoryItemId: ID!
+  productId: ID! @goTag(key: "validate", value: "required")
+  inventoryItemId: ID! @goTag(key: "validate", value: "required")
 }
 
 type CreateSupplierPayload {
@@ -131,9 +131,9 @@ type CreateSupplierPayload {
 }
 
 input CreateSupplierInput {
-  name: String!
+  name: String! @goTag(key: "validate", value: "required")
   contactName: String
-  email: String
+  email: String @goTag(key: "validate", value: "omitempty,email")
   phone: String
   notes: String
 }
@@ -143,10 +143,10 @@ type UpdateSupplierPayload {
 }
 
 input UpdateSupplierInput {
-  id: ID!
+  id: ID! @goTag(key: "validate", value: "required")
   name: String
   contactName: String
-  email: String
+  email: String @goTag(key: "validate", value: "omitempty,email")
   phone: String
   notes: String
   isActive: Boolean

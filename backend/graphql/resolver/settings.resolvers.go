@@ -14,6 +14,10 @@ import (
 
 // UpdateShopSettings is the resolver for the updateShopSettings field.
 func (r *mutationResolver) UpdateShopSettings(ctx context.Context, input model.UpdateShopSettingsInput) (*model.ShopSettings, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	current, err := r.Settings.Get(ctx)
 	if err != nil {
 		return nil, err

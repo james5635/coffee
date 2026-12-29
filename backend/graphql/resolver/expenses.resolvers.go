@@ -14,6 +14,10 @@ import (
 
 // CreateExpense is the resolver for the createExpense field.
 func (r *mutationResolver) CreateExpense(ctx context.Context, input model.CreateExpenseInput) (*model.Expense, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	expense, err := r.ExpenseService.CreateExpense(ctx, service.CreateExpenseInput{
 		Date: input.Date, Category: input.Category, Amount: input.Amount, Description: input.Description,
 	})
@@ -25,6 +29,10 @@ func (r *mutationResolver) CreateExpense(ctx context.Context, input model.Create
 
 // UpdateExpense is the resolver for the updateExpense field.
 func (r *mutationResolver) UpdateExpense(ctx context.Context, id string, input model.UpdateExpenseInput) (*model.Expense, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	expenseID, err := parseGraphID(id)
 	if err != nil {
 		return nil, err
@@ -40,6 +48,12 @@ func (r *mutationResolver) UpdateExpense(ctx context.Context, id string, input m
 
 // DeleteExpense is the resolver for the deleteExpense field.
 func (r *mutationResolver) DeleteExpense(ctx context.Context, id string) (bool, error) {
+	if err := validateInput(struct {
+		ID string `validate:"required"`
+	}{ID: id}); err != nil {
+		return false, err
+	}
+
 	expenseID, err := parseGraphID(id)
 	if err != nil {
 		return false, err
@@ -52,6 +66,13 @@ func (r *mutationResolver) DeleteExpense(ctx context.Context, id string) (bool, 
 
 // Expenses is the resolver for the expenses field.
 func (r *queryResolver) Expenses(ctx context.Context, category *string, startDate *string, endDate *string, pageSize *int32, pageOffset *int32) ([]*model.Expense, error) {
+	if err := validateInput(struct {
+		PageSize   *int32 `validate:"omitempty,gte=0"`
+		PageOffset *int32 `validate:"omitempty,gte=0"`
+	}{PageSize: pageSize, PageOffset: pageOffset}); err != nil {
+		return nil, err
+	}
+
 	rows, err := r.ExpenseService.ListExpenses(ctx, derefString(category), derefString(startDate), derefString(endDate), derefInt32(pageSize), derefInt32(pageOffset))
 	if err != nil {
 		return nil, err
@@ -65,6 +86,12 @@ func (r *queryResolver) Expenses(ctx context.Context, category *string, startDat
 
 // Expense is the resolver for the expense field.
 func (r *queryResolver) Expense(ctx context.Context, id string) (*model.Expense, error) {
+	if err := validateInput(struct {
+		ID string `validate:"required"`
+	}{ID: id}); err != nil {
+		return nil, err
+	}
+
 	expenseID, err := parseGraphID(id)
 	if err != nil {
 		return nil, err

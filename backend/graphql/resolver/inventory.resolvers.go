@@ -17,6 +17,10 @@ import (
 
 // CreateInventoryItem is the resolver for the createInventoryItem field.
 func (r *mutationResolver) CreateInventoryItem(ctx context.Context, input model.CreateInventoryItemInput) (*model.CreateInventoryItemPayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	if err := requireAdminGraphQL(ctx); err != nil {
 		return nil, err
 	}
@@ -43,6 +47,10 @@ func (r *mutationResolver) CreateInventoryItem(ctx context.Context, input model.
 
 // UpdateInventoryItem is the resolver for the updateInventoryItem field.
 func (r *mutationResolver) UpdateInventoryItem(ctx context.Context, input model.UpdateInventoryItemInput) (*model.UpdateInventoryItemPayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	if err := requireAdminGraphQL(ctx); err != nil {
 		return nil, err
 	}
@@ -79,6 +87,10 @@ func (r *mutationResolver) UpdateInventoryItem(ctx context.Context, input model.
 
 // AdjustStock is the resolver for the adjustStock field.
 func (r *mutationResolver) AdjustStock(ctx context.Context, input model.AdjustStockInput) (*model.AdjustStockPayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	if err := requireAdminGraphQL(ctx); err != nil {
 		return nil, err
 	}
@@ -102,6 +114,10 @@ func (r *mutationResolver) AdjustStock(ctx context.Context, input model.AdjustSt
 
 // CreateRecipe is the resolver for the createRecipe field.
 func (r *mutationResolver) CreateRecipe(ctx context.Context, input model.CreateRecipeInput) (*model.CreateRecipePayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	if err := requireAdminGraphQL(ctx); err != nil {
 		return nil, err
 	}
@@ -141,6 +157,10 @@ func (r *mutationResolver) CreateRecipe(ctx context.Context, input model.CreateR
 
 // UpdateRecipe is the resolver for the updateRecipe field.
 func (r *mutationResolver) UpdateRecipe(ctx context.Context, input model.UpdateRecipeInput) (*model.UpdateRecipePayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	if err := requireAdminGraphQL(ctx); err != nil {
 		return nil, err
 	}
@@ -198,6 +218,10 @@ func (r *mutationResolver) UpdateRecipe(ctx context.Context, input model.UpdateR
 
 // DeleteRecipe is the resolver for the deleteRecipe field.
 func (r *mutationResolver) DeleteRecipe(ctx context.Context, input model.DeleteRecipeInput) (*model.DeleteRecipePayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	if err := requireAdminGraphQL(ctx); err != nil {
 		return nil, err
 	}
@@ -217,6 +241,10 @@ func (r *mutationResolver) DeleteRecipe(ctx context.Context, input model.DeleteR
 
 // CreateSupplier is the resolver for the createSupplier field.
 func (r *mutationResolver) CreateSupplier(ctx context.Context, input model.CreateSupplierInput) (*model.CreateSupplierPayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	if err := requireAdminGraphQL(ctx); err != nil {
 		return nil, err
 	}
@@ -233,6 +261,10 @@ func (r *mutationResolver) CreateSupplier(ctx context.Context, input model.Creat
 
 // UpdateSupplier is the resolver for the updateSupplier field.
 func (r *mutationResolver) UpdateSupplier(ctx context.Context, input model.UpdateSupplierInput) (*model.UpdateSupplierPayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	if err := requireAdminGraphQL(ctx); err != nil {
 		return nil, err
 	}
@@ -265,6 +297,12 @@ func (r *queryResolver) InventoryItems(ctx context.Context) ([]*model.InventoryI
 
 // InventoryItem is the resolver for the inventoryItem field.
 func (r *queryResolver) InventoryItem(ctx context.Context, id string) (*model.InventoryItem, error) {
+	if err := validateInput(struct {
+		ID string `validate:"required"`
+	}{ID: id}); err != nil {
+		return nil, err
+	}
+
 	if err := requireAdminGraphQL(ctx); err != nil {
 		return nil, err
 	}
@@ -297,6 +335,12 @@ func (r *queryResolver) LowStockInventory(ctx context.Context) ([]*model.Invento
 
 // StockMovements is the resolver for the stockMovements field.
 func (r *queryResolver) StockMovements(ctx context.Context, inventoryItemID string, limit *int32) ([]*model.StockMovement, error) {
+	if err := validateInput(struct {
+		Limit *int32 `validate:"omitempty,gte=0"`
+	}{Limit: limit}); err != nil {
+		return nil, err
+	}
+
 	if err := requireAdminGraphQL(ctx); err != nil {
 		return nil, err
 	}
@@ -337,6 +381,12 @@ func (r *queryResolver) Suppliers(ctx context.Context) ([]*model.Supplier, error
 
 // Supplier is the resolver for the supplier field.
 func (r *queryResolver) Supplier(ctx context.Context, id string) (*model.Supplier, error) {
+	if err := validateInput(struct {
+		ID string `validate:"required"`
+	}{ID: id}); err != nil {
+		return nil, err
+	}
+
 	if err := requireAdminGraphQL(ctx); err != nil {
 		return nil, err
 	}
@@ -353,6 +403,12 @@ func (r *queryResolver) Supplier(ctx context.Context, id string) (*model.Supplie
 
 // Recipes is the resolver for the recipes field.
 func (r *queryResolver) Recipes(ctx context.Context, productID string) ([]*model.RecipeLine, error) {
+	if err := validateInput(struct {
+		ProductID string `validate:"required"`
+	}{ProductID: productID}); err != nil {
+		return nil, err
+	}
+
 	principal, ok := utils.PrincipalFromContext(ctx)
 	if !ok {
 		return nil, service.ErrUnauthenticated

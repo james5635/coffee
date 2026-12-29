@@ -4214,8 +4214,8 @@ type Role {
 }
 
 input RegisterCustomerInput {
-  email: String!
-  password: String!
+  email: String! @goTag(key: "validate", value: "required,email")
+  password: String! @goTag(key: "validate", value: "required,min=8")
   displayName: String!
 }
 
@@ -4230,10 +4230,10 @@ input UpdateUserInput {
 }
 
 input CreateStaffUserInput {
-  email: String!
-  password: String!
+  email: String! @goTag(key: "validate", value: "required,email")
+  password: String! @goTag(key: "validate", value: "required,min=8")
   displayName: String!
-  role: String!
+  role: String! @goTag(key: "validate", value: "required,oneof=admin cashier barista")
 }
 
 extend type Query {
@@ -4258,6 +4258,12 @@ extend type Mutation {
 	{Name: "../schema/base.graphqls", Input: `scalar Decimal
 scalar Time
 scalar Upload
+
+# gqlgen built-in directive used to generate struct tags (e.g. go-playground/validator).
+directive @goTag(
+  key: String!
+  value: String
+) repeatable on INPUT_FIELD_DEFINITION | FIELD_DEFINITION
 
 # Root operation types are extended by the domain schema files.
 type Query
@@ -4310,9 +4316,9 @@ type CreateCategoryPayload {
 }
 
 input CreateCategoryInput {
-  name: String!
+  name: String! @goTag(key: "validate", value: "required")
   description: String
-  sortOrder: Int
+  sortOrder: Int @goTag(key: "validate", value: "omitempty,gte=0")
 }
 
 type UpdateCategoryPayload {
@@ -4320,10 +4326,10 @@ type UpdateCategoryPayload {
 }
 
 input UpdateCategoryInput {
-  id: ID!
-  name: String!
+  id: ID! @goTag(key: "validate", value: "required")
+  name: String! @goTag(key: "validate", value: "required")
   description: String!
-  sortOrder: Int!
+  sortOrder: Int! @goTag(key: "validate", value: "gte=0")
   isActive: Boolean!
 }
 
@@ -4333,9 +4339,9 @@ type CreateProductPayload {
 
 input CreateProductInput {
   categoryId: ID
-  name: String!
+  name: String! @goTag(key: "validate", value: "required")
   description: String
-  price: Decimal!
+  price: Decimal! @goTag(key: "validate", value: "required")
   sku: String
   isAvailable: Boolean
 }
@@ -4345,17 +4351,17 @@ type UpdateProductPayload {
 }
 
 input UpdateProductInput {
-  id: ID!
+  id: ID! @goTag(key: "validate", value: "required")
   categoryId: ID
-  name: String!
+  name: String! @goTag(key: "validate", value: "required")
   description: String!
-  price: Decimal!
+  price: Decimal! @goTag(key: "validate", value: "required")
   sku: String!
   isAvailable: Boolean!
 }
 
 input ArchiveProductInput {
-  id: ID!
+  id: ID! @goTag(key: "validate", value: "required")
 }
 
 type ArchiveProductPayload {
@@ -4363,7 +4369,7 @@ type ArchiveProductPayload {
 }
 
 input RestoreProductInput {
-  id: ID!
+  id: ID! @goTag(key: "validate", value: "required")
 }
 
 type RestoreProductPayload {
@@ -4375,9 +4381,9 @@ type CreateModifierGroupPayload {
 }
 
 input CreateModifierGroupInput {
-  name: String!
-  minSelections: Int
-  maxSelections: Int
+  name: String! @goTag(key: "validate", value: "required")
+  minSelections: Int @goTag(key: "validate", value: "omitempty,gte=0")
+  maxSelections: Int @goTag(key: "validate", value: "omitempty,gte=0")
   isRequired: Boolean
 }
 
@@ -4386,10 +4392,10 @@ type UpdateModifierGroupPayload {
 }
 
 input UpdateModifierGroupInput {
-  id: ID!
-  name: String!
-  minSelections: Int!
-  maxSelections: Int!
+  id: ID! @goTag(key: "validate", value: "required")
+  name: String! @goTag(key: "validate", value: "required")
+  minSelections: Int! @goTag(key: "validate", value: "gte=0")
+  maxSelections: Int! @goTag(key: "validate", value: "gte=0")
   isRequired: Boolean!
 }
 
@@ -4398,10 +4404,10 @@ type CreateModifierPayload {
 }
 
 input CreateModifierInput {
-  groupId: ID!
-  name: String!
-  priceDelta: Decimal!
-  sortOrder: Int
+  groupId: ID! @goTag(key: "validate", value: "required")
+  name: String! @goTag(key: "validate", value: "required")
+  priceDelta: Decimal! @goTag(key: "validate", value: "required")
+  sortOrder: Int @goTag(key: "validate", value: "omitempty,gte=0")
 }
 
 type UpdateModifierPayload {
@@ -4409,10 +4415,10 @@ type UpdateModifierPayload {
 }
 
 input UpdateModifierInput {
-  id: ID!
-  name: String!
-  priceDelta: Decimal!
-  sortOrder: Int!
+  id: ID! @goTag(key: "validate", value: "required")
+  name: String! @goTag(key: "validate", value: "required")
+  priceDelta: Decimal! @goTag(key: "validate", value: "required")
+  sortOrder: Int! @goTag(key: "validate", value: "gte=0")
 }
 
 type AttachModifierGroupPayload {
@@ -4420,9 +4426,9 @@ type AttachModifierGroupPayload {
 }
 
 input AttachModifierGroupInput {
-  productId: ID!
-  groupId: ID!
-  sortOrder: Int
+  productId: ID! @goTag(key: "validate", value: "required")
+  groupId: ID! @goTag(key: "validate", value: "required")
+  sortOrder: Int @goTag(key: "validate", value: "omitempty,gte=0")
 }
 
 type DetachModifierGroupPayload {
@@ -4430,8 +4436,8 @@ type DetachModifierGroupPayload {
 }
 
 input DetachModifierGroupInput {
-  productId: ID!
-  groupId: ID!
+  productId: ID! @goTag(key: "validate", value: "required")
+  groupId: ID! @goTag(key: "validate", value: "required")
 }
 
 type SetProductImagePayload {
@@ -4439,8 +4445,8 @@ type SetProductImagePayload {
 }
 
 input SetProductImageInput {
-  productId: ID!
-  imageUrl: String!
+  productId: ID! @goTag(key: "validate", value: "required")
+  imageUrl: String! @goTag(key: "validate", value: "required")
 }
 
 type ArchiveCategoryPayload {
@@ -4448,7 +4454,7 @@ type ArchiveCategoryPayload {
 }
 
 input ArchiveCategoryInput {
-  id: ID!
+  id: ID! @goTag(key: "validate", value: "required")
 }
 
 type RestoreCategoryPayload {
@@ -4456,7 +4462,7 @@ type RestoreCategoryPayload {
 }
 
 input RestoreCategoryInput {
-  id: ID!
+  id: ID! @goTag(key: "validate", value: "required")
 }
 
 extend type Query {
@@ -4501,8 +4507,8 @@ type Chat {
 }
 
 input ChatMessageInput {
-  role: String!
-  parts: JSON!
+  role: String! @goTag(key: "validate", value: "required,oneof=user assistant system")
+  parts: JSON! @goTag(key: "validate", value: "required")
 }
 
 extend type Query {
@@ -4553,20 +4559,20 @@ type Employee {
 }
 
 input CreateEmployeeInput {
-  email: String!
-  password: String!
+  email: String! @goTag(key: "validate", value: "required,email")
+  password: String! @goTag(key: "validate", value: "required,min=8")
   displayName: String!
   phone: String
   position: String
-  hireDate: String
-  role: String!
+  hireDate: String @goTag(key: "validate", value: "omitempty,datetime=2006-01-02")
+  role: String! @goTag(key: "validate", value: "required,oneof=admin cashier barista")
 }
 
 input UpdateEmployeeInput {
   displayName: String
   phone: String
   position: String
-  hireDate: String
+  hireDate: String @goTag(key: "validate", value: "omitempty,datetime=2006-01-02")
   isActive: Boolean
 }
 
@@ -4596,14 +4602,14 @@ type Expense {
 }
 
 input CreateExpenseInput {
-  date: String!
-  category: String!
-  amount: Decimal!
-  description: String!
+  date: String! @goTag(key: "validate", value: "required,datetime=2006-01-02")
+  category: String! @goTag(key: "validate", value: "required")
+  amount: Decimal! @goTag(key: "validate", value: "required")
+  description: String! @goTag(key: "validate", value: "required")
 }
 
 input UpdateExpenseInput {
-  date: String
+  date: String @goTag(key: "validate", value: "omitempty,datetime=2006-01-02")
   category: String
   amount: Decimal
   description: String
@@ -4681,9 +4687,9 @@ type CreateInventoryItemPayload {
 }
 
 input CreateInventoryItemInput {
-  name: String!
-  unit: String!
-  lowStockThreshold: Decimal!
+  name: String! @goTag(key: "validate", value: "required")
+  unit: String! @goTag(key: "validate", value: "required")
+  lowStockThreshold: Decimal! @goTag(key: "validate", value: "required")
   unitCost: Decimal
   supplierId: ID
 }
@@ -4693,7 +4699,7 @@ type UpdateInventoryItemPayload {
 }
 
 input UpdateInventoryItemInput {
-  id: ID!
+  id: ID! @goTag(key: "validate", value: "required")
   name: String
   unit: String
   lowStockThreshold: Decimal
@@ -4708,10 +4714,10 @@ type AdjustStockPayload {
 }
 
 input AdjustStockInput {
-  inventoryItemId: ID!
-  quantity: Decimal!
-  reason: String!
-  note: String!
+  inventoryItemId: ID! @goTag(key: "validate", value: "required")
+  quantity: Decimal! @goTag(key: "validate", value: "required")
+  reason: String! @goTag(key: "validate", value: "required,oneof=sale purchase adjustment waste return")
+  note: String! @goTag(key: "validate", value: "required")
 }
 
 type CreateRecipePayload {
@@ -4719,9 +4725,9 @@ type CreateRecipePayload {
 }
 
 input CreateRecipeInput {
-  productId: ID!
-  inventoryItemId: ID!
-  quantity: Decimal!
+  productId: ID! @goTag(key: "validate", value: "required")
+  inventoryItemId: ID! @goTag(key: "validate", value: "required")
+  quantity: Decimal! @goTag(key: "validate", value: "required")
   yield: Decimal
   preparationInstructions: String
 }
@@ -4731,8 +4737,8 @@ type UpdateRecipePayload {
 }
 
 input UpdateRecipeInput {
-  productId: ID!
-  inventoryItemId: ID!
+  productId: ID! @goTag(key: "validate", value: "required")
+  inventoryItemId: ID! @goTag(key: "validate", value: "required")
   quantity: Decimal
   yield: Decimal
   preparationInstructions: String
@@ -4744,8 +4750,8 @@ type DeleteRecipePayload {
 }
 
 input DeleteRecipeInput {
-  productId: ID!
-  inventoryItemId: ID!
+  productId: ID! @goTag(key: "validate", value: "required")
+  inventoryItemId: ID! @goTag(key: "validate", value: "required")
 }
 
 type CreateSupplierPayload {
@@ -4753,9 +4759,9 @@ type CreateSupplierPayload {
 }
 
 input CreateSupplierInput {
-  name: String!
+  name: String! @goTag(key: "validate", value: "required")
   contactName: String
-  email: String
+  email: String @goTag(key: "validate", value: "omitempty,email")
   phone: String
   notes: String
 }
@@ -4765,10 +4771,10 @@ type UpdateSupplierPayload {
 }
 
 input UpdateSupplierInput {
-  id: ID!
+  id: ID! @goTag(key: "validate", value: "required")
   name: String
   contactName: String
-  email: String
+  email: String @goTag(key: "validate", value: "omitempty,email")
   phone: String
   notes: String
   isActive: Boolean
@@ -4860,18 +4866,18 @@ type OrderItemModifier {
 }
 
 input PlaceOrderInput {
-  orderType: OrderType!
+  orderType: OrderType! @goTag(key: "validate", value: "required")
   customerId: ID
   customerName: String
-  customerEmail: String
+  customerEmail: String @goTag(key: "validate", value: "omitempty,email")
   notes: String
   promotionCode: String
-  items: [PlaceOrderItemInput!]!
+  items: [PlaceOrderItemInput!]! @goTag(key: "validate", value: "required,min=1,dive")
 }
 
 input PlaceOrderItemInput {
-  productId: ID!
-  quantity: Int!
+  productId: ID! @goTag(key: "validate", value: "required")
+  quantity: Int! @goTag(key: "validate", value: "required,gt=0")
   modifierIds: [ID!]
   specialInstructions: String
 }
@@ -4948,16 +4954,16 @@ type Payment {
 }
 
 input RecordPaymentInput {
-  orderId: ID!
-  method: PaymentMethod!
-  amount: Decimal!
+  orderId: ID! @goTag(key: "validate", value: "required")
+  method: PaymentMethod! @goTag(key: "validate", value: "required")
+  amount: Decimal! @goTag(key: "validate", value: "required")
   externalReference: String
 }
 
 input IssueRefundInput {
-  orderId: ID!
-  method: PaymentMethod!
-  amount: Decimal!
+  orderId: ID! @goTag(key: "validate", value: "required")
+  method: PaymentMethod! @goTag(key: "validate", value: "required")
+  amount: Decimal! @goTag(key: "validate", value: "required")
   externalReference: String
 }
 
@@ -4993,17 +4999,17 @@ type Promotion {
 }
 
 input CreatePromotionInput {
-  code: String!
-  name: String!
+  code: String! @goTag(key: "validate", value: "required")
+  name: String! @goTag(key: "validate", value: "required")
   description: String
-  type: PromotionType!
-  value: Decimal!
+  type: PromotionType! @goTag(key: "validate", value: "required")
+  value: Decimal! @goTag(key: "validate", value: "required")
   minSubtotal: Decimal
   maxDiscount: Decimal
-  totalUses: Int
-  usesPerCustomer: Int
+  totalUses: Int @goTag(key: "validate", value: "omitempty,gt=0")
+  usesPerCustomer: Int @goTag(key: "validate", value: "omitempty,gt=0")
   isActive: Boolean
-  startsAt: Time!
+  startsAt: Time! @goTag(key: "validate", value: "required")
   endsAt: Time
 }
 
@@ -5015,8 +5021,8 @@ input UpdatePromotionInput {
   value: Decimal
   minSubtotal: Decimal
   maxDiscount: Decimal
-  totalUses: Int
-  usesPerCustomer: Int
+  totalUses: Int @goTag(key: "validate", value: "omitempty,gt=0")
+  usesPerCustomer: Int @goTag(key: "validate", value: "omitempty,gt=0")
   isActive: Boolean
   startsAt: Time
   endsAt: Time
@@ -5072,7 +5078,7 @@ type PurchaseOrderLine {
 }
 
 input CreatePurchaseOrderInput {
-  supplierId: ID!
+  supplierId: ID! @goTag(key: "validate", value: "required")
   notes: String
 }
 
@@ -5081,7 +5087,7 @@ type CreatePurchaseOrderPayload {
 }
 
 input UpdatePurchaseOrderInput {
-  id: ID!
+  id: ID! @goTag(key: "validate", value: "required")
   supplierId: ID
   notes: String
 }
@@ -5091,10 +5097,10 @@ type UpdatePurchaseOrderPayload {
 }
 
 input CreatePurchaseOrderLineInput {
-  purchaseOrderId: ID!
-  inventoryItemId: ID!
-  quantity: Decimal!
-  unitCost: Decimal!
+  purchaseOrderId: ID! @goTag(key: "validate", value: "required")
+  inventoryItemId: ID! @goTag(key: "validate", value: "required")
+  quantity: Decimal! @goTag(key: "validate", value: "required")
+  unitCost: Decimal! @goTag(key: "validate", value: "required")
 }
 
 type CreatePurchaseOrderLinePayload {
@@ -5102,8 +5108,8 @@ type CreatePurchaseOrderLinePayload {
 }
 
 input UpdatePurchaseOrderLineInput {
-  id: ID!
-  purchaseOrderId: ID!
+  id: ID! @goTag(key: "validate", value: "required")
+  purchaseOrderId: ID! @goTag(key: "validate", value: "required")
   quantity: Decimal
   unitCost: Decimal
 }
@@ -5113,8 +5119,8 @@ type UpdatePurchaseOrderLinePayload {
 }
 
 input DeletePurchaseOrderLineInput {
-  id: ID!
-  purchaseOrderId: ID!
+  id: ID! @goTag(key: "validate", value: "required")
+  purchaseOrderId: ID! @goTag(key: "validate", value: "required")
 }
 
 type DeletePurchaseOrderLinePayload {
@@ -5123,13 +5129,13 @@ type DeletePurchaseOrderLinePayload {
 }
 
 input PurchaseOrderLineReceiptInput {
-  lineId: ID!
-  receivedQuantity: Decimal!
+  lineId: ID! @goTag(key: "validate", value: "required")
+  receivedQuantity: Decimal! @goTag(key: "validate", value: "required")
 }
 
 input ReceivePurchaseOrderInput {
-  id: ID!
-  lineReceipts: [PurchaseOrderLineReceiptInput!]!
+  id: ID! @goTag(key: "validate", value: "required")
+  lineReceipts: [PurchaseOrderLineReceiptInput!]! @goTag(key: "validate", value: "required,min=1,dive")
 }
 
 type ReceivePurchaseOrderPayload {
@@ -5295,11 +5301,11 @@ type ShopSettings {
 
 input UpdateShopSettingsInput {
   name: String
-  currency: String
-  timezone: String
+  currency: String @goTag(key: "validate", value: "omitempty,len=3,alpha")
+  timezone: String @goTag(key: "validate", value: "omitempty,timezone")
   taxRate: Decimal
   receiptFooter: String
-  paymentMethods: [String!]
+  paymentMethods: [String!] @goTag(key: "validate", value: "omitempty,dive,oneof=cash qr")
 }
 
 extend type Query {

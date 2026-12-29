@@ -2,6 +2,12 @@ scalar Decimal
 scalar Time
 scalar Upload
 
+# gqlgen built-in directive used to generate struct tags (e.g. go-playground/validator).
+directive @goTag(
+  key: String!
+  value: String
+) repeatable on INPUT_FIELD_DEFINITION | FIELD_DEFINITION
+
 # Root operation types are extended by the domain schema files.
 type Query
 

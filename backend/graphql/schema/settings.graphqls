@@ -11,11 +11,11 @@ type ShopSettings {
 
 input UpdateShopSettingsInput {
   name: String
-  currency: String
-  timezone: String
+  currency: String @goTag(key: "validate", value: "omitempty,len=3,alpha")
+  timezone: String @goTag(key: "validate", value: "omitempty,timezone")
   taxRate: Decimal
   receiptFooter: String
-  paymentMethods: [String!]
+  paymentMethods: [String!] @goTag(key: "validate", value: "omitempty,dive,oneof=cash qr")
 }
 
 extend type Query {

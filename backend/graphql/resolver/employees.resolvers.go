@@ -15,6 +15,10 @@ import (
 
 // CreateEmployee is the resolver for the createEmployee field.
 func (r *mutationResolver) CreateEmployee(ctx context.Context, input model.CreateEmployeeInput) (*model.Employee, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	employee, err := r.EmployeeService.CreateEmployee(ctx, service.CreateEmployeeInput{
 		Email: input.Email, Password: input.Password, DisplayName: input.DisplayName,
 		Phone: derefString(input.Phone), Position: derefString(input.Position),
@@ -28,6 +32,10 @@ func (r *mutationResolver) CreateEmployee(ctx context.Context, input model.Creat
 
 // UpdateEmployee is the resolver for the updateEmployee field.
 func (r *mutationResolver) UpdateEmployee(ctx context.Context, id string, input model.UpdateEmployeeInput) (*model.Employee, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	employeeID, err := parseGraphID(id)
 	if err != nil {
 		return nil, err
@@ -44,6 +52,13 @@ func (r *mutationResolver) UpdateEmployee(ctx context.Context, id string, input 
 
 // UpdateEmployeeRole is the resolver for the updateEmployeeRole field.
 func (r *mutationResolver) UpdateEmployeeRole(ctx context.Context, id string, role string) (*model.Employee, error) {
+	if err := validateInput(struct {
+		ID   string `validate:"required"`
+		Role string `validate:"required,oneof=admin cashier barista customer"`
+	}{ID: id, Role: role}); err != nil {
+		return nil, err
+	}
+
 	employeeID, err := parseGraphID(id)
 	if err != nil {
 		return nil, err
@@ -57,6 +72,12 @@ func (r *mutationResolver) UpdateEmployeeRole(ctx context.Context, id string, ro
 
 // DeactivateEmployee is the resolver for the deactivateEmployee field.
 func (r *mutationResolver) DeactivateEmployee(ctx context.Context, id string) (bool, error) {
+	if err := validateInput(struct {
+		ID string `validate:"required"`
+	}{ID: id}); err != nil {
+		return false, err
+	}
+
 	employeeID, err := parseGraphID(id)
 	if err != nil {
 		return false, err
@@ -86,6 +107,12 @@ func (r *queryResolver) Employees(ctx context.Context) ([]*model.Employee, error
 
 // Employee is the resolver for the employee field.
 func (r *queryResolver) Employee(ctx context.Context, id string) (*model.Employee, error) {
+	if err := validateInput(struct {
+		ID string `validate:"required"`
+	}{ID: id}); err != nil {
+		return nil, err
+	}
+
 	employeeID, err := parseGraphID(id)
 	if err != nil {
 		return nil, err

@@ -34,8 +34,8 @@ type Role {
 }
 
 input RegisterCustomerInput {
-  email: String!
-  password: String!
+  email: String! @goTag(key: "validate", value: "required,email")
+  password: String! @goTag(key: "validate", value: "required,min=8")
   displayName: String!
 }
 
@@ -50,10 +50,10 @@ input UpdateUserInput {
 }
 
 input CreateStaffUserInput {
-  email: String!
-  password: String!
+  email: String! @goTag(key: "validate", value: "required,email")
+  password: String! @goTag(key: "validate", value: "required,min=8")
   displayName: String!
-  role: String!
+  role: String! @goTag(key: "validate", value: "required,oneof=admin cashier barista")
 }
 
 extend type Query {

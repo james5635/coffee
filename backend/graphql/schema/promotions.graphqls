@@ -25,17 +25,17 @@ type Promotion {
 }
 
 input CreatePromotionInput {
-  code: String!
-  name: String!
+  code: String! @goTag(key: "validate", value: "required")
+  name: String! @goTag(key: "validate", value: "required")
   description: String
-  type: PromotionType!
-  value: Decimal!
+  type: PromotionType! @goTag(key: "validate", value: "required")
+  value: Decimal! @goTag(key: "validate", value: "required")
   minSubtotal: Decimal
   maxDiscount: Decimal
-  totalUses: Int
-  usesPerCustomer: Int
+  totalUses: Int @goTag(key: "validate", value: "omitempty,gt=0")
+  usesPerCustomer: Int @goTag(key: "validate", value: "omitempty,gt=0")
   isActive: Boolean
-  startsAt: Time!
+  startsAt: Time! @goTag(key: "validate", value: "required")
   endsAt: Time
 }
 
@@ -47,8 +47,8 @@ input UpdatePromotionInput {
   value: Decimal
   minSubtotal: Decimal
   maxDiscount: Decimal
-  totalUses: Int
-  usesPerCustomer: Int
+  totalUses: Int @goTag(key: "validate", value: "omitempty,gt=0")
+  usesPerCustomer: Int @goTag(key: "validate", value: "omitempty,gt=0")
   isActive: Boolean
   startsAt: Time
   endsAt: Time

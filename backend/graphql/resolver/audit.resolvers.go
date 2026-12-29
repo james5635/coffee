@@ -15,6 +15,13 @@ import (
 
 // AuditLogs is the resolver for the auditLogs field.
 func (r *queryResolver) AuditLogs(ctx context.Context, entity *string, actorID *string, from *time.Time, to *time.Time, pageSize *int32, pageOffset *int32) ([]*model.AuditLog, error) {
+	if err := validateInput(struct {
+		PageSize   *int32 `validate:"omitempty,gte=0"`
+		PageOffset *int32 `validate:"omitempty,gte=0"`
+	}{PageSize: pageSize, PageOffset: pageOffset}); err != nil {
+		return nil, err
+	}
+
 	filter := repository.AuditFilter{
 		PageSize: derefInt32(pageSize), PageOffset: derefInt32(pageOffset),
 		From: from, To: to,

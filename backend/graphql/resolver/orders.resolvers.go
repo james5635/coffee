@@ -15,6 +15,10 @@ import (
 
 // PlaceOrder is the resolver for the placeOrder field.
 func (r *mutationResolver) PlaceOrder(ctx context.Context, input model.PlaceOrderInput) (*model.Order, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	items := make([]service.PlaceOrderItemInput, 0, len(input.Items))
 	for _, item := range input.Items {
 		if item == nil {
@@ -71,6 +75,13 @@ func (r *mutationResolver) PlaceOrder(ctx context.Context, input model.PlaceOrde
 
 // AdvanceOrderStatus is the resolver for the advanceOrderStatus field.
 func (r *mutationResolver) AdvanceOrderStatus(ctx context.Context, orderID string, status model.OrderStatus) (*model.Order, error) {
+	if err := validateInput(struct {
+		OrderID string            `validate:"required"`
+		Status  model.OrderStatus `validate:"required"`
+	}{OrderID: orderID, Status: status}); err != nil {
+		return nil, err
+	}
+
 	id, err := parseGraphID(orderID)
 	if err != nil {
 		return nil, err
@@ -84,6 +95,13 @@ func (r *mutationResolver) AdvanceOrderStatus(ctx context.Context, orderID strin
 
 // ApplyOrderPromotion is the resolver for the applyOrderPromotion field.
 func (r *mutationResolver) ApplyOrderPromotion(ctx context.Context, orderID string, code string) (*model.Order, error) {
+	if err := validateInput(struct {
+		OrderID string `validate:"required"`
+		Code    string `validate:"required"`
+	}{OrderID: orderID, Code: code}); err != nil {
+		return nil, err
+	}
+
 	id, err := parseGraphID(orderID)
 	if err != nil {
 		return nil, err
@@ -97,6 +115,14 @@ func (r *mutationResolver) ApplyOrderPromotion(ctx context.Context, orderID stri
 
 // ApplyManualDiscount is the resolver for the applyManualDiscount field.
 func (r *mutationResolver) ApplyManualDiscount(ctx context.Context, orderID string, amount string, reason string) (*model.Order, error) {
+	if err := validateInput(struct {
+		OrderID string `validate:"required"`
+		Amount  string `validate:"required"`
+		Reason  string `validate:"required"`
+	}{OrderID: orderID, Amount: amount, Reason: reason}); err != nil {
+		return nil, err
+	}
+
 	id, err := parseGraphID(orderID)
 	if err != nil {
 		return nil, err
@@ -110,6 +136,12 @@ func (r *mutationResolver) ApplyManualDiscount(ctx context.Context, orderID stri
 
 // CompleteOrder is the resolver for the completeOrder field.
 func (r *mutationResolver) CompleteOrder(ctx context.Context, orderID string, forceReason *string) (*model.Order, error) {
+	if err := validateInput(struct {
+		OrderID string `validate:"required"`
+	}{OrderID: orderID}); err != nil {
+		return nil, err
+	}
+
 	id, err := parseGraphID(orderID)
 	if err != nil {
 		return nil, err
@@ -123,6 +155,12 @@ func (r *mutationResolver) CompleteOrder(ctx context.Context, orderID string, fo
 
 // Order is the resolver for the order field.
 func (r *queryResolver) Order(ctx context.Context, id string) (*model.Order, error) {
+	if err := validateInput(struct {
+		ID string `validate:"required"`
+	}{ID: id}); err != nil {
+		return nil, err
+	}
+
 	orderID, err := parseGraphID(id)
 	if err != nil {
 		return nil, err
@@ -136,6 +174,13 @@ func (r *queryResolver) Order(ctx context.Context, id string) (*model.Order, err
 
 // Orders is the resolver for the orders field.
 func (r *queryResolver) Orders(ctx context.Context, status *model.OrderStatus, pageSize *int32, pageOffset *int32) ([]*model.Order, error) {
+	if err := validateInput(struct {
+		PageSize   *int32 `validate:"omitempty,gte=0"`
+		PageOffset *int32 `validate:"omitempty,gte=0"`
+	}{PageSize: pageSize, PageOffset: pageOffset}); err != nil {
+		return nil, err
+	}
+
 	statusValue := ""
 	if status != nil {
 		statusValue = strings.ToLower(string(*status))
@@ -149,6 +194,13 @@ func (r *queryResolver) Orders(ctx context.Context, status *model.OrderStatus, p
 
 // MyOrders is the resolver for the myOrders field.
 func (r *queryResolver) MyOrders(ctx context.Context, pageSize *int32, pageOffset *int32) ([]*model.Order, error) {
+	if err := validateInput(struct {
+		PageSize   *int32 `validate:"omitempty,gte=0"`
+		PageOffset *int32 `validate:"omitempty,gte=0"`
+	}{PageSize: pageSize, PageOffset: pageOffset}); err != nil {
+		return nil, err
+	}
+
 	orders, err := r.Ordering.MyOrders(ctx, derefInt32(pageSize), derefInt32(pageOffset))
 	if err != nil {
 		return nil, err
@@ -171,6 +223,12 @@ func (r *queryResolver) PreparationQueue(ctx context.Context) ([]*model.Order, e
 
 // Receipt is the resolver for the receipt field.
 func (r *queryResolver) Receipt(ctx context.Context, orderID string) (*model.Receipt, error) {
+	if err := validateInput(struct {
+		OrderID string `validate:"required"`
+	}{OrderID: orderID}); err != nil {
+		return nil, err
+	}
+
 	id, err := parseGraphID(orderID)
 	if err != nil {
 		return nil, err

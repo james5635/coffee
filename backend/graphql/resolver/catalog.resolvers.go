@@ -18,6 +18,10 @@ import (
 
 // CreateCategory is the resolver for the createCategory field.
 func (r *mutationResolver) CreateCategory(ctx context.Context, input model.CreateCategoryInput) (*model.CreateCategoryPayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	var sortOrder int32
 	if input.SortOrder != nil {
 		sortOrder = *input.SortOrder
@@ -35,6 +39,10 @@ func (r *mutationResolver) CreateCategory(ctx context.Context, input model.Creat
 
 // UpdateCategory is the resolver for the updateCategory field.
 func (r *mutationResolver) UpdateCategory(ctx context.Context, input model.UpdateCategoryInput) (*model.UpdateCategoryPayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	id, err := parseGraphID(input.ID)
 	if err != nil {
 		return nil, err
@@ -48,6 +56,10 @@ func (r *mutationResolver) UpdateCategory(ctx context.Context, input model.Updat
 
 // CreateProduct is the resolver for the createProduct field.
 func (r *mutationResolver) CreateProduct(ctx context.Context, input model.CreateProductInput) (*model.CreateProductPayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	var categoryID *int64
 	if input.CategoryID != nil {
 		parsed, err := parseGraphID(*input.CategoryID)
@@ -87,6 +99,10 @@ func (r *mutationResolver) CreateProduct(ctx context.Context, input model.Create
 
 // UpdateProduct is the resolver for the updateProduct field.
 func (r *mutationResolver) UpdateProduct(ctx context.Context, input model.UpdateProductInput) (*model.UpdateProductPayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	id, err := parseGraphID(input.ID)
 	if err != nil {
 		return nil, err
@@ -123,6 +139,10 @@ func (r *mutationResolver) UpdateProduct(ctx context.Context, input model.Update
 
 // ArchiveProduct is the resolver for the archiveProduct field.
 func (r *mutationResolver) ArchiveProduct(ctx context.Context, input model.ArchiveProductInput) (*model.ArchiveProductPayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	id, err := parseGraphID(input.ID)
 	if err != nil {
 		return nil, err
@@ -136,6 +156,10 @@ func (r *mutationResolver) ArchiveProduct(ctx context.Context, input model.Archi
 
 // RestoreProduct is the resolver for the restoreProduct field.
 func (r *mutationResolver) RestoreProduct(ctx context.Context, input model.RestoreProductInput) (*model.RestoreProductPayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	id, err := parseGraphID(input.ID)
 	if err != nil {
 		return nil, err
@@ -149,6 +173,10 @@ func (r *mutationResolver) RestoreProduct(ctx context.Context, input model.Resto
 
 // CreateModifierGroup is the resolver for the createModifierGroup field.
 func (r *mutationResolver) CreateModifierGroup(ctx context.Context, input model.CreateModifierGroupInput) (*model.CreateModifierGroupPayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	var minSelections, maxSelections int32
 	if input.MinSelections != nil {
 		minSelections = *input.MinSelections
@@ -169,6 +197,10 @@ func (r *mutationResolver) CreateModifierGroup(ctx context.Context, input model.
 
 // UpdateModifierGroup is the resolver for the updateModifierGroup field.
 func (r *mutationResolver) UpdateModifierGroup(ctx context.Context, input model.UpdateModifierGroupInput) (*model.UpdateModifierGroupPayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	id, err := parseGraphID(input.ID)
 	if err != nil {
 		return nil, err
@@ -182,6 +214,10 @@ func (r *mutationResolver) UpdateModifierGroup(ctx context.Context, input model.
 
 // CreateModifier is the resolver for the createModifier field.
 func (r *mutationResolver) CreateModifier(ctx context.Context, input model.CreateModifierInput) (*model.CreateModifierPayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	groupID, err := parseGraphID(input.GroupID)
 	if err != nil {
 		return nil, err
@@ -199,6 +235,10 @@ func (r *mutationResolver) CreateModifier(ctx context.Context, input model.Creat
 
 // UpdateModifier is the resolver for the updateModifier field.
 func (r *mutationResolver) UpdateModifier(ctx context.Context, input model.UpdateModifierInput) (*model.UpdateModifierPayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	id, err := parseGraphID(input.ID)
 	if err != nil {
 		return nil, err
@@ -212,6 +252,10 @@ func (r *mutationResolver) UpdateModifier(ctx context.Context, input model.Updat
 
 // AttachModifierGroup is the resolver for the attachModifierGroup field.
 func (r *mutationResolver) AttachModifierGroup(ctx context.Context, input model.AttachModifierGroupInput) (*model.AttachModifierGroupPayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	productID, err := parseGraphID(input.ProductID)
 	if err != nil {
 		return nil, err
@@ -232,6 +276,10 @@ func (r *mutationResolver) AttachModifierGroup(ctx context.Context, input model.
 
 // DetachModifierGroup is the resolver for the detachModifierGroup field.
 func (r *mutationResolver) DetachModifierGroup(ctx context.Context, input model.DetachModifierGroupInput) (*model.DetachModifierGroupPayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	productID, err := parseGraphID(input.ProductID)
 	if err != nil {
 		return nil, err
@@ -248,6 +296,10 @@ func (r *mutationResolver) DetachModifierGroup(ctx context.Context, input model.
 
 // SetProductImage is the resolver for the setProductImage field.
 func (r *mutationResolver) SetProductImage(ctx context.Context, input model.SetProductImageInput) (*model.SetProductImagePayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	productID, err := parseGraphID(input.ProductID)
 	if err != nil {
 		return nil, err
@@ -260,6 +312,10 @@ func (r *mutationResolver) SetProductImage(ctx context.Context, input model.SetP
 
 // ArchiveCategory is the resolver for the archiveCategory field.
 func (r *mutationResolver) ArchiveCategory(ctx context.Context, input model.ArchiveCategoryInput) (*model.ArchiveCategoryPayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	id, err := parseGraphID(input.ID)
 	if err != nil {
 		return nil, err
@@ -273,6 +329,10 @@ func (r *mutationResolver) ArchiveCategory(ctx context.Context, input model.Arch
 
 // RestoreCategory is the resolver for the restoreCategory field.
 func (r *mutationResolver) RestoreCategory(ctx context.Context, input model.RestoreCategoryInput) (*model.RestoreCategoryPayload, error) {
+	if err := validateInput(input); err != nil {
+		return nil, err
+	}
+
 	id, err := parseGraphID(input.ID)
 	if err != nil {
 		return nil, err
@@ -286,6 +346,13 @@ func (r *mutationResolver) RestoreCategory(ctx context.Context, input model.Rest
 
 // UploadProductImage is the resolver for the uploadProductImage field.
 func (r *mutationResolver) UploadProductImage(ctx context.Context, productID string, file graphql.Upload) (*model.Product, error) {
+	if err := validateInput(struct {
+		ProductID string         `validate:"required"`
+		File      graphql.Upload `validate:"required"`
+	}{ProductID: productID, File: file}); err != nil {
+		return nil, err
+	}
+
 	id, err := parseGraphID(productID)
 	if err != nil {
 		return nil, err
@@ -318,6 +385,13 @@ func (r *mutationResolver) UploadProductImage(ctx context.Context, productID str
 
 // Categories is the resolver for the categories field.
 func (r *queryResolver) Categories(ctx context.Context, includeInactive *bool, pageSize *int32, pageOffset *int32) ([]*model.Category, error) {
+	if err := validateInput(struct {
+		PageSize   *int32 `validate:"omitempty,gte=0"`
+		PageOffset *int32 `validate:"omitempty,gte=0"`
+	}{PageSize: pageSize, PageOffset: pageOffset}); err != nil {
+		return nil, err
+	}
+
 	categories, err := r.Menu.Categories(ctx, derefBool(includeInactive), derefInt32(pageSize), derefInt32(pageOffset))
 	if err != nil {
 		return nil, err
@@ -331,6 +405,13 @@ func (r *queryResolver) Categories(ctx context.Context, includeInactive *bool, p
 
 // Products is the resolver for the products field.
 func (r *queryResolver) Products(ctx context.Context, categoryID *string, includeUnavailable *bool, pageSize *int32, pageOffset *int32) ([]*model.Product, error) {
+	if err := validateInput(struct {
+		PageSize   *int32 `validate:"omitempty,gte=0"`
+		PageOffset *int32 `validate:"omitempty,gte=0"`
+	}{PageSize: pageSize, PageOffset: pageOffset}); err != nil {
+		return nil, err
+	}
+
 	var id *int64
 	if categoryID != nil {
 		parsed, err := parseGraphID(*categoryID)

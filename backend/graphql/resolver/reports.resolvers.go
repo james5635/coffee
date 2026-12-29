@@ -32,6 +32,13 @@ func (r *queryResolver) Dashboard(ctx context.Context) (*model.Dashboard, error)
 
 // SalesReport is the resolver for the salesReport field.
 func (r *queryResolver) SalesReport(ctx context.Context, start time.Time, end time.Time) (*model.SalesReport, error) {
+	if err := validateInput(struct {
+		Start time.Time
+		End   time.Time `validate:"gtcsfield=Start"`
+	}{Start: start, End: end}); err != nil {
+		return nil, err
+	}
+
 	report, err := r.Reports.SalesReport(ctx, start, end)
 	if err != nil {
 		return nil, err
@@ -41,6 +48,13 @@ func (r *queryResolver) SalesReport(ctx context.Context, start time.Time, end ti
 
 // InventoryReport is the resolver for the inventoryReport field.
 func (r *queryResolver) InventoryReport(ctx context.Context, start time.Time, end time.Time) (*model.InventoryReport, error) {
+	if err := validateInput(struct {
+		Start time.Time
+		End   time.Time `validate:"gtcsfield=Start"`
+	}{Start: start, End: end}); err != nil {
+		return nil, err
+	}
+
 	report, err := r.Reports.InventoryReport(ctx, start, end)
 	if err != nil {
 		return nil, err
@@ -50,6 +64,13 @@ func (r *queryResolver) InventoryReport(ctx context.Context, start time.Time, en
 
 // FinancialReport is the resolver for the financialReport field.
 func (r *queryResolver) FinancialReport(ctx context.Context, start time.Time, end time.Time) (*model.FinancialReport, error) {
+	if err := validateInput(struct {
+		Start time.Time
+		End   time.Time `validate:"gtcsfield=Start"`
+	}{Start: start, End: end}); err != nil {
+		return nil, err
+	}
+
 	report, err := r.Reports.FinancialReport(ctx, start, end)
 	if err != nil {
 		return nil, err
@@ -59,15 +80,36 @@ func (r *queryResolver) FinancialReport(ctx context.Context, start time.Time, en
 
 // ExportSalesReport is the resolver for the exportSalesReport field.
 func (r *queryResolver) ExportSalesReport(ctx context.Context, start time.Time, end time.Time) (string, error) {
+	if err := validateInput(struct {
+		Start time.Time
+		End   time.Time `validate:"gtcsfield=Start"`
+	}{Start: start, End: end}); err != nil {
+		return "", err
+	}
+
 	return r.Reports.ExportSalesReportCSV(ctx, start, end)
 }
 
 // ExportInventoryReport is the resolver for the exportInventoryReport field.
 func (r *queryResolver) ExportInventoryReport(ctx context.Context, start time.Time, end time.Time) (string, error) {
+	if err := validateInput(struct {
+		Start time.Time
+		End   time.Time `validate:"gtcsfield=Start"`
+	}{Start: start, End: end}); err != nil {
+		return "", err
+	}
+
 	return r.Reports.ExportInventoryReportCSV(ctx, start, end)
 }
 
 // ExportFinancialReport is the resolver for the exportFinancialReport field.
 func (r *queryResolver) ExportFinancialReport(ctx context.Context, start time.Time, end time.Time) (string, error) {
+	if err := validateInput(struct {
+		Start time.Time
+		End   time.Time `validate:"gtcsfield=Start"`
+	}{Start: start, End: end}); err != nil {
+		return "", err
+	}
+
 	return r.Reports.ExportFinancialReportCSV(ctx, start, end)
 }

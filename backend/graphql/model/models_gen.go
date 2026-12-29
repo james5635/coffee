@@ -11,10 +11,10 @@ import (
 )
 
 type AdjustStockInput struct {
-	InventoryItemID string `json:"inventoryItemId"`
-	Quantity        string `json:"quantity"`
-	Reason          string `json:"reason"`
-	Note            string `json:"note"`
+	InventoryItemID string `json:"inventoryItemId" validate:"required"`
+	Quantity        string `json:"quantity" validate:"required"`
+	Reason          string `json:"reason" validate:"required,oneof=sale purchase adjustment waste return"`
+	Note            string `json:"note" validate:"required"`
 }
 
 type AdjustStockPayload struct {
@@ -23,7 +23,7 @@ type AdjustStockPayload struct {
 }
 
 type ArchiveCategoryInput struct {
-	ID string `json:"id"`
+	ID string `json:"id" validate:"required"`
 }
 
 type ArchiveCategoryPayload struct {
@@ -31,7 +31,7 @@ type ArchiveCategoryPayload struct {
 }
 
 type ArchiveProductInput struct {
-	ID string `json:"id"`
+	ID string `json:"id" validate:"required"`
 }
 
 type ArchiveProductPayload struct {
@@ -39,9 +39,9 @@ type ArchiveProductPayload struct {
 }
 
 type AttachModifierGroupInput struct {
-	ProductID string `json:"productId"`
-	GroupID   string `json:"groupId"`
-	SortOrder *int32 `json:"sortOrder,omitempty"`
+	ProductID string `json:"productId" validate:"required"`
+	GroupID   string `json:"groupId" validate:"required"`
+	SortOrder *int32 `json:"sortOrder,omitempty" validate:"omitempty,gte=0"`
 }
 
 type AttachModifierGroupPayload struct {
@@ -91,8 +91,8 @@ type ChatMessage struct {
 }
 
 type ChatMessageInput struct {
-	Role  string `json:"role"`
-	Parts JSON   `json:"parts"`
+	Role  string `json:"role" validate:"required,oneof=user assistant system"`
+	Parts JSON   `json:"parts" validate:"required"`
 }
 
 type ConsumptionLine struct {
@@ -103,9 +103,9 @@ type ConsumptionLine struct {
 }
 
 type CreateCategoryInput struct {
-	Name        string  `json:"name"`
+	Name        string  `json:"name" validate:"required"`
 	Description *string `json:"description,omitempty"`
-	SortOrder   *int32  `json:"sortOrder,omitempty"`
+	SortOrder   *int32  `json:"sortOrder,omitempty" validate:"omitempty,gte=0"`
 }
 
 type CreateCategoryPayload struct {
@@ -113,26 +113,26 @@ type CreateCategoryPayload struct {
 }
 
 type CreateEmployeeInput struct {
-	Email       string  `json:"email"`
-	Password    string  `json:"password"`
+	Email       string  `json:"email" validate:"required,email"`
+	Password    string  `json:"password" validate:"required,min=8"`
 	DisplayName string  `json:"displayName"`
 	Phone       *string `json:"phone,omitempty"`
 	Position    *string `json:"position,omitempty"`
-	HireDate    *string `json:"hireDate,omitempty"`
-	Role        string  `json:"role"`
+	HireDate    *string `json:"hireDate,omitempty" validate:"omitempty,datetime=2006-01-02"`
+	Role        string  `json:"role" validate:"required,oneof=admin cashier barista"`
 }
 
 type CreateExpenseInput struct {
-	Date        string `json:"date"`
-	Category    string `json:"category"`
-	Amount      string `json:"amount"`
-	Description string `json:"description"`
+	Date        string `json:"date" validate:"required,datetime=2006-01-02"`
+	Category    string `json:"category" validate:"required"`
+	Amount      string `json:"amount" validate:"required"`
+	Description string `json:"description" validate:"required"`
 }
 
 type CreateInventoryItemInput struct {
-	Name              string  `json:"name"`
-	Unit              string  `json:"unit"`
-	LowStockThreshold string  `json:"lowStockThreshold"`
+	Name              string  `json:"name" validate:"required"`
+	Unit              string  `json:"unit" validate:"required"`
+	LowStockThreshold string  `json:"lowStockThreshold" validate:"required"`
 	UnitCost          *string `json:"unitCost,omitempty"`
 	SupplierID        *string `json:"supplierId,omitempty"`
 }
@@ -142,9 +142,9 @@ type CreateInventoryItemPayload struct {
 }
 
 type CreateModifierGroupInput struct {
-	Name          string `json:"name"`
-	MinSelections *int32 `json:"minSelections,omitempty"`
-	MaxSelections *int32 `json:"maxSelections,omitempty"`
+	Name          string `json:"name" validate:"required"`
+	MinSelections *int32 `json:"minSelections,omitempty" validate:"omitempty,gte=0"`
+	MaxSelections *int32 `json:"maxSelections,omitempty" validate:"omitempty,gte=0"`
 	IsRequired    *bool  `json:"isRequired,omitempty"`
 }
 
@@ -153,10 +153,10 @@ type CreateModifierGroupPayload struct {
 }
 
 type CreateModifierInput struct {
-	GroupID    string `json:"groupId"`
-	Name       string `json:"name"`
-	PriceDelta string `json:"priceDelta"`
-	SortOrder  *int32 `json:"sortOrder,omitempty"`
+	GroupID    string `json:"groupId" validate:"required"`
+	Name       string `json:"name" validate:"required"`
+	PriceDelta string `json:"priceDelta" validate:"required"`
+	SortOrder  *int32 `json:"sortOrder,omitempty" validate:"omitempty,gte=0"`
 }
 
 type CreateModifierPayload struct {
@@ -165,9 +165,9 @@ type CreateModifierPayload struct {
 
 type CreateProductInput struct {
 	CategoryID  *string `json:"categoryId,omitempty"`
-	Name        string  `json:"name"`
+	Name        string  `json:"name" validate:"required"`
 	Description *string `json:"description,omitempty"`
-	Price       string  `json:"price"`
+	Price       string  `json:"price" validate:"required"`
 	Sku         *string `json:"sku,omitempty"`
 	IsAvailable *bool   `json:"isAvailable,omitempty"`
 }
@@ -177,17 +177,17 @@ type CreateProductPayload struct {
 }
 
 type CreatePromotionInput struct {
-	Code            string        `json:"code"`
-	Name            string        `json:"name"`
+	Code            string        `json:"code" validate:"required"`
+	Name            string        `json:"name" validate:"required"`
 	Description     *string       `json:"description,omitempty"`
-	Type            PromotionType `json:"type"`
-	Value           string        `json:"value"`
+	Type            PromotionType `json:"type" validate:"required"`
+	Value           string        `json:"value" validate:"required"`
 	MinSubtotal     *string       `json:"minSubtotal,omitempty"`
 	MaxDiscount     *string       `json:"maxDiscount,omitempty"`
-	TotalUses       *int32        `json:"totalUses,omitempty"`
-	UsesPerCustomer *int32        `json:"usesPerCustomer,omitempty"`
+	TotalUses       *int32        `json:"totalUses,omitempty" validate:"omitempty,gt=0"`
+	UsesPerCustomer *int32        `json:"usesPerCustomer,omitempty" validate:"omitempty,gt=0"`
 	IsActive        *bool         `json:"isActive,omitempty"`
-	StartsAt        time.Time     `json:"startsAt"`
+	StartsAt        time.Time     `json:"startsAt" validate:"required"`
 	EndsAt          *time.Time    `json:"endsAt,omitempty"`
 }
 
@@ -196,15 +196,15 @@ type CreatePromotionPayload struct {
 }
 
 type CreatePurchaseOrderInput struct {
-	SupplierID string  `json:"supplierId"`
+	SupplierID string  `json:"supplierId" validate:"required"`
 	Notes      *string `json:"notes,omitempty"`
 }
 
 type CreatePurchaseOrderLineInput struct {
-	PurchaseOrderID string `json:"purchaseOrderId"`
-	InventoryItemID string `json:"inventoryItemId"`
-	Quantity        string `json:"quantity"`
-	UnitCost        string `json:"unitCost"`
+	PurchaseOrderID string `json:"purchaseOrderId" validate:"required"`
+	InventoryItemID string `json:"inventoryItemId" validate:"required"`
+	Quantity        string `json:"quantity" validate:"required"`
+	UnitCost        string `json:"unitCost" validate:"required"`
 }
 
 type CreatePurchaseOrderLinePayload struct {
@@ -216,9 +216,9 @@ type CreatePurchaseOrderPayload struct {
 }
 
 type CreateRecipeInput struct {
-	ProductID               string  `json:"productId"`
-	InventoryItemID         string  `json:"inventoryItemId"`
-	Quantity                string  `json:"quantity"`
+	ProductID               string  `json:"productId" validate:"required"`
+	InventoryItemID         string  `json:"inventoryItemId" validate:"required"`
+	Quantity                string  `json:"quantity" validate:"required"`
 	Yield                   *string `json:"yield,omitempty"`
 	PreparationInstructions *string `json:"preparationInstructions,omitempty"`
 }
@@ -228,16 +228,16 @@ type CreateRecipePayload struct {
 }
 
 type CreateStaffUserInput struct {
-	Email       string `json:"email"`
-	Password    string `json:"password"`
+	Email       string `json:"email" validate:"required,email"`
+	Password    string `json:"password" validate:"required,min=8"`
 	DisplayName string `json:"displayName"`
-	Role        string `json:"role"`
+	Role        string `json:"role" validate:"required,oneof=admin cashier barista"`
 }
 
 type CreateSupplierInput struct {
-	Name        string  `json:"name"`
+	Name        string  `json:"name" validate:"required"`
 	ContactName *string `json:"contactName,omitempty"`
-	Email       *string `json:"email,omitempty"`
+	Email       *string `json:"email,omitempty" validate:"omitempty,email"`
 	Phone       *string `json:"phone,omitempty"`
 	Notes       *string `json:"notes,omitempty"`
 }
@@ -275,8 +275,8 @@ type DayPoint struct {
 }
 
 type DeletePurchaseOrderLineInput struct {
-	ID              string `json:"id"`
-	PurchaseOrderID string `json:"purchaseOrderId"`
+	ID              string `json:"id" validate:"required"`
+	PurchaseOrderID string `json:"purchaseOrderId" validate:"required"`
 }
 
 type DeletePurchaseOrderLinePayload struct {
@@ -285,8 +285,8 @@ type DeletePurchaseOrderLinePayload struct {
 }
 
 type DeleteRecipeInput struct {
-	ProductID       string `json:"productId"`
-	InventoryItemID string `json:"inventoryItemId"`
+	ProductID       string `json:"productId" validate:"required"`
+	InventoryItemID string `json:"inventoryItemId" validate:"required"`
 }
 
 type DeleteRecipePayload struct {
@@ -295,8 +295,8 @@ type DeleteRecipePayload struct {
 }
 
 type DetachModifierGroupInput struct {
-	ProductID string `json:"productId"`
-	GroupID   string `json:"groupId"`
+	ProductID string `json:"productId" validate:"required"`
+	GroupID   string `json:"groupId" validate:"required"`
 }
 
 type DetachModifierGroupPayload struct {
@@ -365,9 +365,9 @@ type InventoryReport struct {
 }
 
 type IssueRefundInput struct {
-	OrderID           string        `json:"orderId"`
-	Method            PaymentMethod `json:"method"`
-	Amount            string        `json:"amount"`
+	OrderID           string        `json:"orderId" validate:"required"`
+	Method            PaymentMethod `json:"method" validate:"required"`
+	Amount            string        `json:"amount" validate:"required"`
 	ExternalReference *string       `json:"externalReference,omitempty"`
 }
 
@@ -460,18 +460,18 @@ type PaymentMethodPoint struct {
 }
 
 type PlaceOrderInput struct {
-	OrderType     OrderType              `json:"orderType"`
+	OrderType     OrderType              `json:"orderType" validate:"required"`
 	CustomerID    *string                `json:"customerId,omitempty"`
 	CustomerName  *string                `json:"customerName,omitempty"`
-	CustomerEmail *string                `json:"customerEmail,omitempty"`
+	CustomerEmail *string                `json:"customerEmail,omitempty" validate:"omitempty,email"`
 	Notes         *string                `json:"notes,omitempty"`
 	PromotionCode *string                `json:"promotionCode,omitempty"`
-	Items         []*PlaceOrderItemInput `json:"items"`
+	Items         []*PlaceOrderItemInput `json:"items" validate:"required,min=1,dive"`
 }
 
 type PlaceOrderItemInput struct {
-	ProductID           string   `json:"productId"`
-	Quantity            int32    `json:"quantity"`
+	ProductID           string   `json:"productId" validate:"required"`
+	Quantity            int32    `json:"quantity" validate:"required,gt=0"`
 	ModifierIds         []string `json:"modifierIds,omitempty"`
 	SpecialInstructions *string  `json:"specialInstructions,omitempty"`
 }
@@ -533,8 +533,8 @@ type PurchaseOrderLine struct {
 }
 
 type PurchaseOrderLineReceiptInput struct {
-	LineID           string `json:"lineId"`
-	ReceivedQuantity string `json:"receivedQuantity"`
+	LineID           string `json:"lineId" validate:"required"`
+	ReceivedQuantity string `json:"receivedQuantity" validate:"required"`
 }
 
 type Query struct {
@@ -566,8 +566,8 @@ type ReceiptPayment struct {
 }
 
 type ReceivePurchaseOrderInput struct {
-	ID           string                           `json:"id"`
-	LineReceipts []*PurchaseOrderLineReceiptInput `json:"lineReceipts"`
+	ID           string                           `json:"id" validate:"required"`
+	LineReceipts []*PurchaseOrderLineReceiptInput `json:"lineReceipts" validate:"required,min=1,dive"`
 }
 
 type ReceivePurchaseOrderPayload struct {
@@ -584,9 +584,9 @@ type RecipeLine struct {
 }
 
 type RecordPaymentInput struct {
-	OrderID           string        `json:"orderId"`
-	Method            PaymentMethod `json:"method"`
-	Amount            string        `json:"amount"`
+	OrderID           string        `json:"orderId" validate:"required"`
+	Method            PaymentMethod `json:"method" validate:"required"`
+	Amount            string        `json:"amount" validate:"required"`
 	ExternalReference *string       `json:"externalReference,omitempty"`
 }
 
@@ -603,13 +603,13 @@ type RefundSummary struct {
 }
 
 type RegisterCustomerInput struct {
-	Email       string `json:"email"`
-	Password    string `json:"password"`
+	Email       string `json:"email" validate:"required,email"`
+	Password    string `json:"password" validate:"required,min=8"`
 	DisplayName string `json:"displayName"`
 }
 
 type RestoreCategoryInput struct {
-	ID string `json:"id"`
+	ID string `json:"id" validate:"required"`
 }
 
 type RestoreCategoryPayload struct {
@@ -617,7 +617,7 @@ type RestoreCategoryPayload struct {
 }
 
 type RestoreProductInput struct {
-	ID string `json:"id"`
+	ID string `json:"id" validate:"required"`
 }
 
 type RestoreProductPayload struct {
@@ -668,8 +668,8 @@ type SalesSummary struct {
 }
 
 type SetProductImageInput struct {
-	ProductID string `json:"productId"`
-	ImageURL  string `json:"imageUrl"`
+	ProductID string `json:"productId" validate:"required"`
+	ImageURL  string `json:"imageUrl" validate:"required"`
 }
 
 type SetProductImagePayload struct {
@@ -718,10 +718,10 @@ type TopItem struct {
 }
 
 type UpdateCategoryInput struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
+	ID          string `json:"id" validate:"required"`
+	Name        string `json:"name" validate:"required"`
 	Description string `json:"description"`
-	SortOrder   int32  `json:"sortOrder"`
+	SortOrder   int32  `json:"sortOrder" validate:"gte=0"`
 	IsActive    bool   `json:"isActive"`
 }
 
@@ -733,19 +733,19 @@ type UpdateEmployeeInput struct {
 	DisplayName *string `json:"displayName,omitempty"`
 	Phone       *string `json:"phone,omitempty"`
 	Position    *string `json:"position,omitempty"`
-	HireDate    *string `json:"hireDate,omitempty"`
+	HireDate    *string `json:"hireDate,omitempty" validate:"omitempty,datetime=2006-01-02"`
 	IsActive    *bool   `json:"isActive,omitempty"`
 }
 
 type UpdateExpenseInput struct {
-	Date        *string `json:"date,omitempty"`
+	Date        *string `json:"date,omitempty" validate:"omitempty,datetime=2006-01-02"`
 	Category    *string `json:"category,omitempty"`
 	Amount      *string `json:"amount,omitempty"`
 	Description *string `json:"description,omitempty"`
 }
 
 type UpdateInventoryItemInput struct {
-	ID                string  `json:"id"`
+	ID                string  `json:"id" validate:"required"`
 	Name              *string `json:"name,omitempty"`
 	Unit              *string `json:"unit,omitempty"`
 	LowStockThreshold *string `json:"lowStockThreshold,omitempty"`
@@ -759,10 +759,10 @@ type UpdateInventoryItemPayload struct {
 }
 
 type UpdateModifierGroupInput struct {
-	ID            string `json:"id"`
-	Name          string `json:"name"`
-	MinSelections int32  `json:"minSelections"`
-	MaxSelections int32  `json:"maxSelections"`
+	ID            string `json:"id" validate:"required"`
+	Name          string `json:"name" validate:"required"`
+	MinSelections int32  `json:"minSelections" validate:"gte=0"`
+	MaxSelections int32  `json:"maxSelections" validate:"gte=0"`
 	IsRequired    bool   `json:"isRequired"`
 }
 
@@ -771,10 +771,10 @@ type UpdateModifierGroupPayload struct {
 }
 
 type UpdateModifierInput struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	PriceDelta string `json:"priceDelta"`
-	SortOrder  int32  `json:"sortOrder"`
+	ID         string `json:"id" validate:"required"`
+	Name       string `json:"name" validate:"required"`
+	PriceDelta string `json:"priceDelta" validate:"required"`
+	SortOrder  int32  `json:"sortOrder" validate:"gte=0"`
 }
 
 type UpdateModifierPayload struct {
@@ -782,11 +782,11 @@ type UpdateModifierPayload struct {
 }
 
 type UpdateProductInput struct {
-	ID          string  `json:"id"`
+	ID          string  `json:"id" validate:"required"`
 	CategoryID  *string `json:"categoryId,omitempty"`
-	Name        string  `json:"name"`
+	Name        string  `json:"name" validate:"required"`
 	Description string  `json:"description"`
-	Price       string  `json:"price"`
+	Price       string  `json:"price" validate:"required"`
 	Sku         string  `json:"sku"`
 	IsAvailable bool    `json:"isAvailable"`
 }
@@ -808,22 +808,22 @@ type UpdatePromotionInput struct {
 	Value           *string        `json:"value,omitempty"`
 	MinSubtotal     *string        `json:"minSubtotal,omitempty"`
 	MaxDiscount     *string        `json:"maxDiscount,omitempty"`
-	TotalUses       *int32         `json:"totalUses,omitempty"`
-	UsesPerCustomer *int32         `json:"usesPerCustomer,omitempty"`
+	TotalUses       *int32         `json:"totalUses,omitempty" validate:"omitempty,gt=0"`
+	UsesPerCustomer *int32         `json:"usesPerCustomer,omitempty" validate:"omitempty,gt=0"`
 	IsActive        *bool          `json:"isActive,omitempty"`
 	StartsAt        *time.Time     `json:"startsAt,omitempty"`
 	EndsAt          *time.Time     `json:"endsAt,omitempty"`
 }
 
 type UpdatePurchaseOrderInput struct {
-	ID         string  `json:"id"`
+	ID         string  `json:"id" validate:"required"`
 	SupplierID *string `json:"supplierId,omitempty"`
 	Notes      *string `json:"notes,omitempty"`
 }
 
 type UpdatePurchaseOrderLineInput struct {
-	ID              string  `json:"id"`
-	PurchaseOrderID string  `json:"purchaseOrderId"`
+	ID              string  `json:"id" validate:"required"`
+	PurchaseOrderID string  `json:"purchaseOrderId" validate:"required"`
 	Quantity        *string `json:"quantity,omitempty"`
 	UnitCost        *string `json:"unitCost,omitempty"`
 }
@@ -837,8 +837,8 @@ type UpdatePurchaseOrderPayload struct {
 }
 
 type UpdateRecipeInput struct {
-	ProductID               string  `json:"productId"`
-	InventoryItemID         string  `json:"inventoryItemId"`
+	ProductID               string  `json:"productId" validate:"required"`
+	InventoryItemID         string  `json:"inventoryItemId" validate:"required"`
 	Quantity                *string `json:"quantity,omitempty"`
 	Yield                   *string `json:"yield,omitempty"`
 	PreparationInstructions *string `json:"preparationInstructions,omitempty"`
@@ -850,18 +850,18 @@ type UpdateRecipePayload struct {
 
 type UpdateShopSettingsInput struct {
 	Name           *string  `json:"name,omitempty"`
-	Currency       *string  `json:"currency,omitempty"`
-	Timezone       *string  `json:"timezone,omitempty"`
+	Currency       *string  `json:"currency,omitempty" validate:"omitempty,len=3,alpha"`
+	Timezone       *string  `json:"timezone,omitempty" validate:"omitempty,timezone"`
 	TaxRate        *string  `json:"taxRate,omitempty"`
 	ReceiptFooter  *string  `json:"receiptFooter,omitempty"`
-	PaymentMethods []string `json:"paymentMethods,omitempty"`
+	PaymentMethods []string `json:"paymentMethods,omitempty" validate:"omitempty,dive,oneof=cash qr"`
 }
 
 type UpdateSupplierInput struct {
-	ID          string  `json:"id"`
+	ID          string  `json:"id" validate:"required"`
 	Name        *string `json:"name,omitempty"`
 	ContactName *string `json:"contactName,omitempty"`
-	Email       *string `json:"email,omitempty"`
+	Email       *string `json:"email,omitempty" validate:"omitempty,email"`
 	Phone       *string `json:"phone,omitempty"`
 	Notes       *string `json:"notes,omitempty"`
 	IsActive    *bool   `json:"isActive,omitempty"`

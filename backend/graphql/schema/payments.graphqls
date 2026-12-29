@@ -29,16 +29,16 @@ type Payment {
 }
 
 input RecordPaymentInput {
-  orderId: ID!
-  method: PaymentMethod!
-  amount: Decimal!
+  orderId: ID! @goTag(key: "validate", value: "required")
+  method: PaymentMethod! @goTag(key: "validate", value: "required")
+  amount: Decimal! @goTag(key: "validate", value: "required")
   externalReference: String
 }
 
 input IssueRefundInput {
-  orderId: ID!
-  method: PaymentMethod!
-  amount: Decimal!
+  orderId: ID! @goTag(key: "validate", value: "required")
+  method: PaymentMethod! @goTag(key: "validate", value: "required")
+  amount: Decimal! @goTag(key: "validate", value: "required")
   externalReference: String
 }
 
