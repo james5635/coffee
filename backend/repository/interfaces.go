@@ -102,10 +102,13 @@ type InventoryRepository interface {
 	WithinReceivingTx(ctx context.Context, fn func(ReceivingTx) error) error
 }
 
-// ReceivingTx is the purchase-order receiving transaction surface.
+// ReceivingTx is the purchase-order receiving transaction surface. The
+// ForUpdate reads lock the order and its lines for the duration of the
+// transaction, so concurrent receipts serialize instead of both acting on
+// the same previous received_quantity.
 type ReceivingTx interface {
-	GetPurchaseOrder(ctx context.Context, id int64) (db.PurchaseOrder, error)
-	ListPurchaseOrderLines(ctx context.Context, purchaseOrderID int64) ([]db.PurchaseOrderLine, error)
+	GetPurchaseOrderForUpdate(ctx context.Context, id int64) (db.PurchaseOrder, error)
+	ListPurchaseOrderLinesForUpdate(ctx context.Context, purchaseOrderID int64) ([]db.PurchaseOrderLine, error)
 	AddStockMovement(ctx context.Context, params db.AddStockMovementParams) (db.AddStockMovementRow, error)
 	ReceivePurchaseOrderLine(ctx context.Context, params db.ReceivePurchaseOrderLineParams) error
 	UpdatePurchaseOrderStatus(ctx context.Context, params db.UpdatePurchaseOrderStatusParams) error

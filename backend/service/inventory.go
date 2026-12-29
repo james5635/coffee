@@ -604,14 +604,17 @@ func (s *inventoryService) ReceivePurchaseOrder(ctx context.Context, id int64, r
 		return err
 	}
 	return s.repository.WithinReceivingTx(ctx, func(tx repository.ReceivingTx) error {
-		order, err := tx.GetPurchaseOrder(ctx, id)
+		// Lock the order and its lines first: concurrent receipts then
+		// serialize on the FOR UPDATE locks instead of both computing a
+		// delta from the same previous received_quantity.
+		order, err := tx.GetPurchaseOrderForUpdate(ctx, id)
 		if err != nil {
 			return serviceRepositoryError(err)
 		}
 		if order.Status != OrderOrdered {
 			return fmt.Errorf("%w: only an ORDERED purchase order can be received", ErrInvalidState)
 		}
-		lines, err := tx.ListPurchaseOrderLines(ctx, id)
+		lines, err := tx.ListPurchaseOrderLinesForUpdate(ctx, id)
 		if err != nil {
 			return err
 		}
@@ -681,7 +684,7 @@ func (s *inventoryService) ReceivePurchaseOrder(ctx context.Context, id int64, r
 		}
 
 		// Re-check whether all lines are now fully received.
-		lines, err = tx.ListPurchaseOrderLines(ctx, id)
+		lines, err = tx.ListPurchaseOrderLinesForUpdate(ctx, id)
 		if err != nil {
 			return err
 		}

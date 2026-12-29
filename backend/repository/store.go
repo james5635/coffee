@@ -94,12 +94,12 @@ func (p *Postgres) WithinReceivingTx(ctx context.Context, fn func(ReceivingTx) e
 
 type postgresReceivingTx struct{ queries *db.Queries }
 
-func (tx *postgresReceivingTx) GetPurchaseOrder(ctx context.Context, id int64) (db.PurchaseOrder, error) {
-	return tx.queries.GetPurchaseOrder(ctx, id)
+func (tx *postgresReceivingTx) GetPurchaseOrderForUpdate(ctx context.Context, id int64) (db.PurchaseOrder, error) {
+	return tx.queries.GetPurchaseOrderForUpdate(ctx, id)
 }
 
-func (tx *postgresReceivingTx) ListPurchaseOrderLines(ctx context.Context, purchaseOrderID int64) ([]db.PurchaseOrderLine, error) {
-	return tx.queries.ListPurchaseOrderLines(ctx, purchaseOrderID)
+func (tx *postgresReceivingTx) ListPurchaseOrderLinesForUpdate(ctx context.Context, purchaseOrderID int64) ([]db.PurchaseOrderLine, error) {
+	return tx.queries.ListPurchaseOrderLinesForUpdate(ctx, purchaseOrderID)
 }
 
 func (tx *postgresReceivingTx) AddStockMovement(ctx context.Context, params db.AddStockMovementParams) (db.AddStockMovementRow, error) {

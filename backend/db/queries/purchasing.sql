@@ -10,6 +10,14 @@ SELECT id, supplier_id, status, ordered_at, received_at, cancelled_at,
 FROM purchase_orders
 WHERE id = $1;
 
+-- name: GetPurchaseOrderForUpdate :one
+-- Locks the purchase order row so concurrent receipts serialize on it.
+SELECT id, supplier_id, status, ordered_at, received_at, cancelled_at,
+       notes, created_by, created_at, updated_at
+FROM purchase_orders
+WHERE id = $1
+FOR UPDATE;
+
 -- name: ListPurchaseOrders :many
 SELECT id, supplier_id, status, ordered_at, received_at, cancelled_at,
        notes, created_by, created_at, updated_at
@@ -46,6 +54,15 @@ SELECT id, purchase_order_id, inventory_item_id, quantity, received_quantity, un
 FROM purchase_order_lines
 WHERE purchase_order_id = $1
 ORDER BY id;
+
+-- name: ListPurchaseOrderLinesForUpdate :many
+-- Locks the receipt lines so the received_quantity check and the stock
+-- movement that follows cannot race with a concurrent receipt.
+SELECT id, purchase_order_id, inventory_item_id, quantity, received_quantity, unit_cost
+FROM purchase_order_lines
+WHERE purchase_order_id = $1
+ORDER BY id
+FOR UPDATE;
 
 -- name: UpdatePurchaseOrderLine :exec
 UPDATE purchase_order_lines

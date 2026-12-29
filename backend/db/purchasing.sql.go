@@ -113,6 +113,33 @@ func (q *Queries) GetPurchaseOrder(ctx context.Context, id int64) (PurchaseOrder
 	return i, err
 }
 
+const getPurchaseOrderForUpdate = `-- name: GetPurchaseOrderForUpdate :one
+SELECT id, supplier_id, status, ordered_at, received_at, cancelled_at,
+       notes, created_by, created_at, updated_at
+FROM purchase_orders
+WHERE id = $1
+FOR UPDATE
+`
+
+// Locks the purchase order row so concurrent receipts serialize on it.
+func (q *Queries) GetPurchaseOrderForUpdate(ctx context.Context, id int64) (PurchaseOrder, error) {
+	row := q.db.QueryRowContext(ctx, getPurchaseOrderForUpdate, id)
+	var i PurchaseOrder
+	err := row.Scan(
+		&i.ID,
+		&i.SupplierID,
+		&i.Status,
+		&i.OrderedAt,
+		&i.ReceivedAt,
+		&i.CancelledAt,
+		&i.Notes,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getPurchaseOrderLine = `-- name: GetPurchaseOrderLine :one
 SELECT id, purchase_order_id, inventory_item_id, quantity, received_quantity, unit_cost
 FROM purchase_order_lines
@@ -142,6 +169,46 @@ ORDER BY id
 
 func (q *Queries) ListPurchaseOrderLines(ctx context.Context, purchaseOrderID int64) ([]PurchaseOrderLine, error) {
 	rows, err := q.db.QueryContext(ctx, listPurchaseOrderLines, purchaseOrderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PurchaseOrderLine
+	for rows.Next() {
+		var i PurchaseOrderLine
+		if err := rows.Scan(
+			&i.ID,
+			&i.PurchaseOrderID,
+			&i.InventoryItemID,
+			&i.Quantity,
+			&i.ReceivedQuantity,
+			&i.UnitCost,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPurchaseOrderLinesForUpdate = `-- name: ListPurchaseOrderLinesForUpdate :many
+SELECT id, purchase_order_id, inventory_item_id, quantity, received_quantity, unit_cost
+FROM purchase_order_lines
+WHERE purchase_order_id = $1
+ORDER BY id
+FOR UPDATE
+`
+
+// Locks the receipt lines so the received_quantity check and the stock
+// movement that follows cannot race with a concurrent receipt.
+func (q *Queries) ListPurchaseOrderLinesForUpdate(ctx context.Context, purchaseOrderID int64) ([]PurchaseOrderLine, error) {
+	rows, err := q.db.QueryContext(ctx, listPurchaseOrderLinesForUpdate, purchaseOrderID)
 	if err != nil {
 		return nil, err
 	}

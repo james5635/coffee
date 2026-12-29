@@ -1016,11 +1016,11 @@ func (f *fakeInventoryRepository) WithinReceivingTx(ctx context.Context, fn func
 	return err
 }
 
-func (tx *fakeReceivingTx) GetPurchaseOrder(ctx context.Context, id int64) (db.PurchaseOrder, error) {
+func (tx *fakeReceivingTx) GetPurchaseOrderForUpdate(ctx context.Context, id int64) (db.PurchaseOrder, error) {
 	return tx.repo.GetPurchaseOrder(ctx, id)
 }
 
-func (tx *fakeReceivingTx) ListPurchaseOrderLines(ctx context.Context, purchaseOrderID int64) ([]db.PurchaseOrderLine, error) {
+func (tx *fakeReceivingTx) ListPurchaseOrderLinesForUpdate(ctx context.Context, purchaseOrderID int64) ([]db.PurchaseOrderLine, error) {
 	return tx.repo.ListPurchaseOrderLines(ctx, purchaseOrderID)
 }
 
