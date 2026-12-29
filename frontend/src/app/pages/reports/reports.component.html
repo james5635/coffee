@@ -14,7 +14,7 @@
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <p-selectbutton [options]="rangeOptions" optionLabel="label" optionValue="value" [ngModel]="range()" (ngModelChange)="changeRange($event)" />
-      <p-button label="Export" icon="pi pi-upload" severity="secondary" [text]="true" (onClick)="exportSales()" />
+      <p-button label="Export" icon="pi pi-upload" severity="secondary" [text]="true" (onClick)="export()" />
     </div>
   </header>
 

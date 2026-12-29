@@ -183,3 +183,11 @@ query FinancialReport($start: Time!, $end: Time!) {
 query ExportSalesReport($start: Time!, $end: Time!) {
   exportSalesReport(start: $start, end: $end)
 }
+
+query ExportInventoryReport($start: Time!, $end: Time!) {
+  exportInventoryReport(start: $start, end: $end)
+}
+
+query ExportFinancialReport($start: Time!, $end: Time!) {
+  exportFinancialReport(start: $start, end: $end)
+}

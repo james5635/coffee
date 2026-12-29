@@ -186,15 +186,21 @@ export class ReportsComponent implements OnInit {
     return reportPeriod(this.range(), now, this.shopTimezone());
   }
 
-  protected async exportSales(): Promise<void> {
+  /** Exports the currently selected section for the selected period. */
+  protected async export(): Promise<void> {
     const [start, end] = this.period();
     try {
-      const csv = await this.reports.exportSalesReport(start, end);
+      const exports: Record<Section, () => Promise<string>> = {
+        sales: () => this.reports.exportSalesReport(start, end),
+        inventory: () => this.reports.exportInventoryReport(start, end),
+        financial: () => this.reports.exportFinancialReport(start, end),
+      };
+      const csv = await exports[this.section()]();
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `sales-report-${start.slice(0, 10)}.csv`;
+      link.download = `${this.section()}-report-${start.slice(0, 10)}.csv`;
       link.click();
       URL.revokeObjectURL(url);
     } catch {

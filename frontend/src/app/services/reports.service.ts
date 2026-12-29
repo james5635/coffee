@@ -2,6 +2,10 @@ import { inject, Injectable } from '@angular/core';
 import {
   DashboardDocument,
   DashboardQuery,
+  ExportFinancialReportDocument,
+  ExportFinancialReportQuery,
+  ExportInventoryReportDocument,
+  ExportInventoryReportQuery,
   ExportSalesReportDocument,
   ExportSalesReportQuery,
   FinancialReportDocument,
@@ -79,6 +83,22 @@ export class ReportsService {
       variables: { start, end },
     });
     return this.unwrap(response, response.data?.exportSalesReport, 'export the sales report');
+  }
+
+  async exportInventoryReport(start: string, end: string): Promise<string> {
+    const response = await this.auth.query<ExportInventoryReportQuery>({
+      query: ExportInventoryReportDocument,
+      variables: { start, end },
+    });
+    return this.unwrap(response, response.data?.exportInventoryReport, 'export the inventory report');
+  }
+
+  async exportFinancialReport(start: string, end: string): Promise<string> {
+    const response = await this.auth.query<ExportFinancialReportQuery>({
+      query: ExportFinancialReportDocument,
+      variables: { start, end },
+    });
+    return this.unwrap(response, response.data?.exportFinancialReport, 'export the financial report');
   }
 
   private unwrap<T>(response: GraphQLResponse<unknown>, value: T | null | undefined, action: string): T {

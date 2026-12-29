@@ -94,6 +94,8 @@ describe('ReportsComponent', () => {
       inventoryReport: vi.fn().mockResolvedValue(inventoryReport),
       financialReport: vi.fn().mockResolvedValue(financialReport),
       exportSalesReport: vi.fn().mockResolvedValue('metric,value\n'),
+      exportInventoryReport: vi.fn().mockResolvedValue('low_stock,name\n'),
+      exportFinancialReport: vi.fn().mockResolvedValue('metric,value\n'),
     };
   });
 
@@ -157,5 +159,33 @@ describe('ReportsComponent', () => {
     URL.revokeObjectURL = vi.fn();
     fireEvent.click(screen.getByRole('button', { name: /Export/ }));
     await waitFor(() => expect(reports['exportSalesReport']).toHaveBeenCalled());
+  });
+
+  it('exports the inventory report when the inventory section is selected', async () => {
+    const { fixture } = await setup();
+    URL.createObjectURL = vi.fn().mockReturnValue('blob:report');
+    URL.revokeObjectURL = vi.fn();
+    await (
+      fixture.componentInstance as unknown as { changeSection: (s: string) => Promise<void> }
+    ).changeSection('inventory');
+    await waitFor(() => expect(reports['inventoryReport']).toHaveBeenCalled());
+    reports['exportSalesReport'].mockClear();
+    fireEvent.click(screen.getByRole('button', { name: /Export/ }));
+    await waitFor(() => expect(reports['exportInventoryReport']).toHaveBeenCalled());
+    expect(reports['exportSalesReport']).not.toHaveBeenCalled();
+  });
+
+  it('exports the financial report when the financial section is selected', async () => {
+    const { fixture } = await setup();
+    URL.createObjectURL = vi.fn().mockReturnValue('blob:report');
+    URL.revokeObjectURL = vi.fn();
+    await (
+      fixture.componentInstance as unknown as { changeSection: (s: string) => Promise<void> }
+    ).changeSection('financial');
+    await waitFor(() => expect(reports['financialReport']).toHaveBeenCalled());
+    reports['exportSalesReport'].mockClear();
+    fireEvent.click(screen.getByRole('button', { name: /Export/ }));
+    await waitFor(() => expect(reports['exportFinancialReport']).toHaveBeenCalled());
+    expect(reports['exportSalesReport']).not.toHaveBeenCalled();
   });
 });
