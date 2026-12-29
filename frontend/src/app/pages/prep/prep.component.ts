@@ -33,6 +33,7 @@ export class PrepComponent implements OnInit {
   protected readonly recipeVisible = signal(false);
   protected readonly recipeTitle = signal('');
   protected readonly recipeLines = signal<RecipesQuery['recipes']>([]);
+  protected readonly recipeLoading = signal(false);
 
   async ngOnInit(): Promise<void> {
     await this.load();
@@ -78,10 +79,13 @@ export class PrepComponent implements OnInit {
     this.recipeTitle.set(productName);
     this.recipeLines.set([]);
     this.recipeVisible.set(true);
+    this.recipeLoading.set(true);
     try {
       this.recipeLines.set(await this.catalog.recipes(productId));
     } catch {
       this.recipeLines.set([]);
+    } finally {
+      this.recipeLoading.set(false);
     }
   }
 

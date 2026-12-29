@@ -66,4 +66,37 @@ describe('PrepComponent', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Recipe/ }));
     await waitFor(() => expect(catalog['recipes']).toHaveBeenCalledWith('p1'));
   });
+
+  it('shows a loading state instead of "no recipe" while the recipe is loading', async () => {
+    let resolveRecipes!: (lines: unknown[]) => void;
+    catalog['recipes'] = vi.fn(
+      () =>
+        new Promise<unknown[]>((resolve) => {
+          resolveRecipes = resolve;
+        }),
+    );
+    await setup();
+    fireEvent.click(await screen.findByRole('button', { name: /Recipe/ }));
+    await waitFor(() => expect(catalog['recipes']).toHaveBeenCalledWith('p1'));
+    expect(screen.getByText(/Loading recipe/)).toBeTruthy();
+    expect(screen.queryByText(/No recipe recorded/)).toBeNull();
+    resolveRecipes([
+      {
+        inventoryItemId: 'ing1',
+        ingredientName: 'Espresso beans',
+        ingredientUnit: 'g',
+        quantity: '18',
+        preparationInstructions: '',
+      },
+    ]);
+    expect(await screen.findByText('Espresso beans')).toBeTruthy();
+    expect(screen.queryByText(/Loading recipe/)).toBeNull();
+  });
+
+  it('shows "no recipe" only after an empty result has loaded', async () => {
+    await setup();
+    fireEvent.click(await screen.findByRole('button', { name: /Recipe/ }));
+    expect(await screen.findByText(/No recipe recorded/)).toBeTruthy();
+    expect(screen.queryByText(/Loading recipe/)).toBeNull();
+  });
 });

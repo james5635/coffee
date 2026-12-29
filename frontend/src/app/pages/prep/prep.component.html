@@ -75,7 +75,10 @@
 </section>
 
 <p-dialog [header]="'Recipe · ' + recipeTitle()" [(visible)]="recipeVisible" [modal]="true" [style]="{ width: '28rem', maxWidth: '95vw' }">
-  @if (recipeLines().length === 0) {
+  @if (recipeLoading()) {
+    <p class="text-sm text-surface-500" role="status">Loading recipe…</p>
+    <p-skeleton height="4rem" borderRadius="1rem" />
+  } @else if (recipeLines().length === 0) {
     <p class="text-sm text-surface-500">No recipe recorded for this product.</p>
   } @else {
     <ul class="divide-y divide-surface-200 text-sm dark:divide-surface-800">
