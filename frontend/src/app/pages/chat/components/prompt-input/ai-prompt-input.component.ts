@@ -1,10 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, model, output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ButtonModule } from '@openng/optimus-ui/button';
-import { ChipModule } from '@openng/optimus-ui/chip';
-import { InputGroupModule } from '@openng/optimus-ui/inputgroup';
-import { InputGroupAddonModule } from '@openng/optimus-ui/inputgroupaddon';
-import { TextareaModule } from '@openng/optimus-ui/textarea';
 import { AiModelSelectorComponent } from '../model-selector/ai-model-selector.component';
 import type { AiAttachment, AiEffort, AiEffortLevel, AiOption } from '../shared/ai-types';
 
@@ -13,19 +8,11 @@ export interface AiPromptSubmit {
   attachments: AiAttachment[];
 }
 
-/** Message field with attachments, model/effort selectors and send/stop action. */
+/** Chat composer with attachments, optional model/effort selectors and send/stop action. */
 @Component({
   selector: 'app-ai-prompt-input',
   standalone: true,
-  imports: [
-    FormsModule,
-    ButtonModule,
-    ChipModule,
-    InputGroupModule,
-    InputGroupAddonModule,
-    TextareaModule,
-    AiModelSelectorComponent,
-  ],
+  imports: [FormsModule, AiModelSelectorComponent],
   templateUrl: './ai-prompt-input.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -50,7 +37,7 @@ export class AiPromptInputComponent {
 
   onEnter(event: Event): void {
     const keyboard = event as KeyboardEvent;
-    if (keyboard.key === 'Enter' && !keyboard.shiftKey) {
+    if (keyboard.key === 'Enter' && !keyboard.shiftKey && !keyboard.isComposing) {
       event.preventDefault();
       this.submit();
     }
