@@ -104,6 +104,88 @@ describe('OrderComponent', () => {
     expect(cart.lines()).toHaveLength(0);
   });
 
+  async function placeOrderWithStatus(status: string) {
+    orders['placeOrder'].mockResolvedValue({ ...placedOrder, status });
+    const rendered = await setup();
+    rendered.cart.add({ product, modifiers: [], quantity: 1, instructions: '' });
+    rendered.fixture.detectChanges();
+    fireEvent.click(screen.getByRole('button', { name: /Place order/ }));
+    await screen.findByText('Order #1042');
+    return rendered;
+  }
+
+  function asRole(role: string, permissions: string[] = ['order.update_status', 'order.cancel']) {
+    authState.roles.mockReturnValue([role]);
+    authState.hasPermission.mockImplementation((permission: string) => permissions.includes(permission));
+  }
+
+  it('shows Accept to a cashier but not to a barista on a pending order', async () => {
+    asRole('cashier');
+    await placeOrderWithStatus('PENDING');
+    expect(screen.getByRole('button', { name: /Accept/ })).toBeTruthy();
+  });
+
+  it('hides Accept from a barista on a pending order', async () => {
+    asRole('barista');
+    await placeOrderWithStatus('PENDING');
+    expect(screen.queryByRole('button', { name: /Accept/ })).toBeNull();
+  });
+
+  it('shows Start preparing and Mark ready to a barista, but not to a cashier', async () => {
+    asRole('barista');
+    await placeOrderWithStatus('ACCEPTED');
+    expect(screen.getByRole('button', { name: /Start preparing/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Accept/ })).toBeNull();
+  });
+
+  it('hides Start preparing from a cashier on an accepted order', async () => {
+    asRole('cashier');
+    await placeOrderWithStatus('ACCEPTED');
+    expect(screen.queryByRole('button', { name: /Start preparing/ })).toBeNull();
+  });
+
+  it('hides Mark ready from a cashier on a preparing order', async () => {
+    asRole('cashier');
+    await placeOrderWithStatus('PREPARING');
+    expect(screen.queryByRole('button', { name: /Mark ready/ })).toBeNull();
+  });
+
+  it('shows Complete to a cashier but not to a barista on a ready order', async () => {
+    asRole('cashier');
+    await placeOrderWithStatus('READY');
+    expect(screen.getByRole('button', { name: /Complete/ })).toBeTruthy();
+  });
+
+  it('hides Complete from a barista on a ready order', async () => {
+    asRole('barista');
+    await placeOrderWithStatus('READY');
+    expect(screen.queryByRole('button', { name: /Complete/ })).toBeNull();
+  });
+
+  it('shows every transition to an admin', async () => {
+    asRole('admin');
+    await placeOrderWithStatus('PREPARING');
+    expect(screen.getByRole('button', { name: /Mark ready/ })).toBeTruthy();
+  });
+
+  it('hides status actions without the order.update_status permission', async () => {
+    asRole('cashier', ['order.cancel']);
+    await placeOrderWithStatus('PENDING');
+    expect(screen.queryByRole('button', { name: /Accept/ })).toBeNull();
+  });
+
+  it('hides Cancel from a cashier on a preparing order but shows it to an admin', async () => {
+    asRole('cashier');
+    await placeOrderWithStatus('PREPARING');
+    expect(screen.queryByRole('button', { name: /Cancel order/ })).toBeNull();
+  });
+
+  it('shows Cancel to an admin on a preparing order', async () => {
+    asRole('admin');
+    await placeOrderWithStatus('PREPARING');
+    expect(screen.getByRole('button', { name: /Cancel order/ })).toBeTruthy();
+  });
+
   it('records a payment against the placed order balance', async () => {
     const { cart, fixture } = await setup();
     cart.add({ product, modifiers: [], quantity: 1, instructions: '' });

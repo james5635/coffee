@@ -92,6 +92,40 @@ export class OrderComponent implements OnInit {
     return this.authState.hasPermission(permission);
   }
 
+  protected hasRole(role: string): boolean {
+    return (this.authState.roles() ?? []).includes(role);
+  }
+
+  /**
+   * Whether the caller may perform a status transition reserved for the
+   * given role (admins may perform all of them), mirroring the backend's
+   * `staffGuard("order.update_status", …)` transition table: accept and
+   * complete are cashier/admin, start preparing and mark ready are
+   * barista/admin. UI gating only.
+   */
+  protected canTransition(role: 'cashier' | 'barista'): boolean {
+    return this.can('order.update_status') && (this.hasRole('admin') || this.hasRole(role));
+  }
+
+  /** Mirrors the backend's per-status cancel guards. UI gating only. */
+  protected canCancel(): boolean {
+    const order = this.placed();
+    if (!order || !this.can('order.cancel')) {
+      return false;
+    }
+    switch (order.status) {
+      case OrderStatus.Pending:
+        return true; // customer (own order) or cashier/admin
+      case OrderStatus.Accepted:
+        return this.hasRole('cashier') || this.hasRole('admin');
+      case OrderStatus.Preparing:
+      case OrderStatus.Ready:
+        return this.hasRole('admin');
+      default:
+        return false;
+    }
+  }
+
   protected readonly canAcceptPayment = computed(() =>
     this.authState.hasPermission('payment.accept'),
   );
