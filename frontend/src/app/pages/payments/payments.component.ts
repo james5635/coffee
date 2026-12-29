@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { CardModule } from '@openng/optimus-ui/card';
@@ -16,6 +16,7 @@ import { AuthStateService } from '../../services/auth-state.service';
 import { OrderError, OrderService } from '../../services/order.service';
 import { centsToDecimalString, dollarsToCents, formatCents, formatMoney, parseDecimalToCents } from '../../utils/money';
 import { summarizePayments } from '../../utils/payments';
+import { createDelayedLoading } from '../../utils/delayed-loading';
 
 /** Payments & refunds workspace: pick an order, then record or refund money. */
 @Component({
@@ -37,6 +38,7 @@ import { summarizePayments } from '../../utils/payments';
 export class PaymentsComponent implements OnInit {
   private readonly orders = inject(OrderService);
   private readonly authState = inject(AuthStateService);
+  private readonly skeleton = createDelayedLoading(inject(DestroyRef));
 
   protected readonly OrderStatus = OrderStatus;
   protected readonly PaymentMethod = PaymentMethod;
@@ -45,7 +47,7 @@ export class PaymentsComponent implements OnInit {
 
   protected readonly recent = signal<Order[]>([]);
   protected readonly selected = signal<Order | null>(null);
-  protected readonly loading = signal(true);
+  protected readonly loading = this.skeleton.showSkeleton;
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
 
@@ -94,14 +96,14 @@ export class PaymentsComponent implements OnInit {
   }
 
   protected async loadRecent(): Promise<void> {
-    this.loading.set(true);
+    this.skeleton.start();
     this.error.set(null);
     try {
       this.recent.set(await this.orders.listOrders(null, 20));
     } catch {
       this.error.set('Unable to load orders.');
     } finally {
-      this.loading.set(false);
+      await this.skeleton.finish();
     }
   }
 

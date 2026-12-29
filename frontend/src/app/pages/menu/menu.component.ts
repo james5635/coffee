@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ButtonModule } from '@openng/optimus-ui/button';
@@ -13,6 +13,7 @@ import { TextareaModule } from '@openng/optimus-ui/textarea';
 import { CartService } from '../../services/cart.service';
 import { CatalogService, Category, Product } from '../../services/catalog.service';
 import { formatCents, formatMoney, parseDecimalToCents } from '../../utils/money';
+import { createDelayedLoading } from '../../utils/delayed-loading';
 
 /** One modifier group of the open product. */
 type ProductGroup = Product['modifierGroups'][number];
@@ -42,11 +43,12 @@ export class MenuComponent implements OnInit {
   private readonly catalog = inject(CatalogService);
   private readonly router = inject(Router);
   protected readonly cart = inject(CartService);
+  private readonly skeleton = createDelayedLoading(inject(DestroyRef));
 
   protected readonly categories = signal<Category[]>([]);
   protected readonly products = signal<Product[]>([]);
   protected readonly selectedCategory = signal<string | null>(null);
-  protected readonly loading = signal(true);
+  protected readonly loading = this.skeleton.showSkeleton;
   protected readonly error = signal<string | null>(null);
 
   // Modifier dialog state.
@@ -80,7 +82,7 @@ export class MenuComponent implements OnInit {
   }
 
   protected async load(): Promise<void> {
-    this.loading.set(true);
+    this.skeleton.start();
     this.error.set(null);
     // Drop the previous category's products up front so a failed load
     // cannot leave them on screen under the newly selected category.
@@ -95,7 +97,7 @@ export class MenuComponent implements OnInit {
     } catch {
       this.error.set('Unable to load the menu. Please try again.');
     } finally {
-      this.loading.set(false);
+      await this.skeleton.finish();
     }
   }
 

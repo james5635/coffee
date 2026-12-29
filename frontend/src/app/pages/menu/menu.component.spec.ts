@@ -100,4 +100,65 @@ describe('MenuComponent', () => {
     expect(cart.lines()[0].modifiers[0].name).toBe('Oat milk');
     expect(navigate).toHaveBeenCalledWith(['/order']);
   });
+
+  it('does not flash a skeleton when the menu loads quickly', async () => {
+    vi.useFakeTimers();
+    try {
+      const { fixture } = await render(MenuComponent, {
+        providers: [provideRouter([]), { provide: CatalogService, useValue: catalog }],
+        detectChangesOnRender: false,
+      });
+      fixture.detectChanges();
+      await Promise.resolve();
+      await Promise.resolve();
+      fixture.detectChanges();
+
+      expect(screen.getByText('Cappuccino')).toBeTruthy();
+      expect(fixture.nativeElement.querySelector('p-skeleton')).toBeNull();
+      vi.advanceTimersByTime(1000);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('p-skeleton')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows a skeleton only after the delay and holds it briefly on a slow load', async () => {
+    vi.useFakeTimers();
+    let resolveProducts!: (products: unknown[]) => void;
+    catalog.products = vi.fn(
+      () =>
+        new Promise<unknown[]>((resolve) => {
+          resolveProducts = resolve;
+        }),
+    );
+    try {
+      const { fixture } = await render(MenuComponent, {
+        providers: [provideRouter([]), { provide: CatalogService, useValue: catalog }],
+        detectChangesOnRender: false,
+      });
+      fixture.detectChanges();
+      await Promise.resolve();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('p-skeleton')).toBeNull();
+
+      vi.advanceTimersByTime(250);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('p-skeleton')).toBeTruthy();
+
+      resolveProducts([cappuccino]);
+      await Promise.resolve();
+      await Promise.resolve();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('p-skeleton')).toBeTruthy();
+
+      vi.advanceTimersByTime(400);
+      await Promise.resolve();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('p-skeleton')).toBeNull();
+      expect(screen.getByText('Cappuccino')).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

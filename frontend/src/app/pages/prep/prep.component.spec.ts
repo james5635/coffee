@@ -78,7 +78,7 @@ describe('PrepComponent', () => {
     await setup();
     fireEvent.click(await screen.findByRole('button', { name: /Recipe/ }));
     await waitFor(() => expect(catalog['recipes']).toHaveBeenCalledWith('p1'));
-    expect(screen.getByText(/Loading recipe/)).toBeTruthy();
+    expect(await screen.findByText(/Loading recipe/, undefined, { timeout: 1000 })).toBeTruthy();
     expect(screen.queryByText(/No recipe recorded/)).toBeNull();
     resolveRecipes([
       {
@@ -89,7 +89,7 @@ describe('PrepComponent', () => {
         preparationInstructions: '',
       },
     ]);
-    expect(await screen.findByText('Espresso beans')).toBeTruthy();
+    expect(await screen.findByText('Espresso beans', undefined, { timeout: 1500 })).toBeTruthy();
     expect(screen.queryByText(/Loading recipe/)).toBeNull();
   });
 

@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { CardModule } from '@openng/optimus-ui/card';
@@ -18,6 +18,7 @@ import {
   SalesSummary,
 } from '../../services/reports.service';
 import { formatMoney } from '../../utils/money';
+import { createDelayedLoading } from '../../utils/delayed-loading';
 import { reportPeriod, type ReportRange } from '../../utils/report-period';
 
 type Section = 'sales' | 'inventory' | 'financial';
@@ -45,6 +46,7 @@ type Range = ReportRange;
 export class ReportsComponent implements OnInit {
   private readonly reports = inject(ReportsService);
   private readonly authState = inject(AuthStateService);
+  private readonly skeleton = createDelayedLoading(inject(DestroyRef));
 
   protected readonly formatMoney = formatMoney;
 
@@ -54,7 +56,7 @@ export class ReportsComponent implements OnInit {
   protected readonly inventoryReport = signal<InventoryReport | null>(null);
   protected readonly financialReport = signal<FinancialReport | null>(null);
 
-  protected readonly loading = signal(true);
+  protected readonly loading = this.skeleton.showSkeleton;
   protected readonly error = signal<string | null>(null);
 
   protected readonly section = signal<Section>('sales');
@@ -130,7 +132,7 @@ export class ReportsComponent implements OnInit {
   }
 
   protected async load(): Promise<void> {
-    this.loading.set(true);
+    this.skeleton.start();
     this.error.set(null);
     try {
       this.dashboard.set(await this.reports.dashboard());
@@ -143,7 +145,7 @@ export class ReportsComponent implements OnInit {
     } catch {
       this.error.set('Unable to load the reports.');
     } finally {
-      this.loading.set(false);
+      await this.skeleton.finish();
     }
   }
 

@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { CardModule } from '@openng/optimus-ui/card';
 import { DialogModule } from '@openng/optimus-ui/dialog';
@@ -10,6 +10,7 @@ import type { RecipesQuery } from '../../../graphql/generated/graphql';
 import type { Order } from '../../services/order.service';
 import { CatalogService } from '../../services/catalog.service';
 import { OrderError, OrderService } from '../../services/order.service';
+import { createDelayedLoading } from '../../utils/delayed-loading';
 
 /**
  * Preparation queue: accepted and preparing orders, oldest first. Baristas
@@ -23,31 +24,34 @@ import { OrderError, OrderService } from '../../services/order.service';
 export class PrepComponent implements OnInit {
   private readonly orders = inject(OrderService);
   private readonly catalog = inject(CatalogService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly queueSkeleton = createDelayedLoading(this.destroyRef);
+  private readonly recipeSkeleton = createDelayedLoading(this.destroyRef);
 
   protected readonly OrderStatus = OrderStatus;
   protected readonly queue = signal<Order[]>([]);
-  protected readonly loading = signal(true);
+  protected readonly loading = this.queueSkeleton.showSkeleton;
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal<string | null>(null);
 
   protected readonly recipeVisible = signal(false);
   protected readonly recipeTitle = signal('');
   protected readonly recipeLines = signal<RecipesQuery['recipes']>([]);
-  protected readonly recipeLoading = signal(false);
+  protected readonly recipeLoading = this.recipeSkeleton.showSkeleton;
 
   async ngOnInit(): Promise<void> {
     await this.load();
   }
 
   protected async load(): Promise<void> {
-    this.loading.set(true);
+    this.queueSkeleton.start();
     this.error.set(null);
     try {
       this.queue.set(await this.orders.preparationQueue());
     } catch {
       this.error.set('Unable to load the preparation queue.');
     } finally {
-      this.loading.set(false);
+      await this.queueSkeleton.finish();
     }
   }
 
@@ -79,13 +83,13 @@ export class PrepComponent implements OnInit {
     this.recipeTitle.set(productName);
     this.recipeLines.set([]);
     this.recipeVisible.set(true);
-    this.recipeLoading.set(true);
+    this.recipeSkeleton.start();
     try {
       this.recipeLines.set(await this.catalog.recipes(productId));
     } catch {
       this.recipeLines.set([]);
     } finally {
-      this.recipeLoading.set(false);
+      await this.recipeSkeleton.finish();
     }
   }
 
