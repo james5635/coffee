@@ -2,10 +2,13 @@ import {
   afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
+  inject,
   input,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { ButtonModule } from '@openng/optimus-ui/button';
@@ -31,15 +34,19 @@ export class AiScrollContainerComponent {
 
   readonly atBottom = signal(true);
   private readonly viewport = viewChild<ElementRef<HTMLElement>>('viewport');
+  private readonly destroyRef = inject(DestroyRef);
+  private resizeObserver: ResizeObserver | null = null;
 
   constructor() {
     afterRenderEffect(() => {
       const revision = this.revision();
-      const autoFollow = this.autoFollow();
-      if (revision > 0 && autoFollow && this.atBottom()) {
+      if (revision > 0 && this.autoFollow() && this.atBottom()) {
         this.scrollToBottom();
       }
+      untracked(() => this.observeContent());
     });
+
+    this.destroyRef.onDestroy(() => this.resizeObserver?.disconnect());
   }
 
   onScroll(): void {
@@ -63,5 +70,23 @@ export class AiScrollContainerComponent {
   jump(): void {
     this.scrollToBottom();
     this.jumpToBottom.emit();
+  }
+
+  /** Follows height changes that land after render, such as async markdown parsing. */
+  private observeContent(): void {
+    if (this.resizeObserver || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const viewport = this.viewport()?.nativeElement;
+    const content = viewport?.firstElementChild ?? viewport;
+    if (!content) {
+      return;
+    }
+    this.resizeObserver = new ResizeObserver(() => {
+      if (this.autoFollow() && this.atBottom()) {
+        this.scrollToBottom();
+      }
+    });
+    this.resizeObserver.observe(content);
   }
 }
