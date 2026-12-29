@@ -51,26 +51,7 @@ func (r *mutationResolver) UpdatePurchaseOrder(ctx context.Context, input model.
 		}
 		supplierID = &parsed
 	}
-	var notes *string
-	if input.Notes != nil {
-		notes = input.Notes
-	}
-	notesVal := ""
-	if notes != nil {
-		notesVal = *notes
-	}
-	var supplierIDVal int64
-	if supplierID != nil {
-		supplierIDVal = *supplierID
-	} else {
-		// Keep existing supplier: fetch current order.
-		current, err := r.Inventory.GetPurchaseOrder(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		supplierIDVal = current.SupplierID
-	}
-	if err := r.Inventory.UpdatePurchaseOrder(ctx, id, supplierIDVal, notesVal); err != nil {
+	if err := r.Inventory.UpdatePurchaseOrder(ctx, id, supplierID, input.Notes); err != nil {
 		return nil, err
 	}
 	payload, err := r.purchaseOrderPayload(ctx, id)
@@ -143,23 +124,7 @@ func (r *mutationResolver) UpdatePurchaseOrderLine(ctx context.Context, input mo
 	if err != nil {
 		return nil, err
 	}
-	var quantity *string
-	if input.Quantity != nil {
-		quantity = input.Quantity
-	}
-	var unitCost *string
-	if input.UnitCost != nil {
-		unitCost = input.UnitCost
-	}
-	q := ""
-	if quantity != nil {
-		q = *quantity
-	}
-	c := ""
-	if unitCost != nil {
-		c = *unitCost
-	}
-	if err := r.Inventory.UpdatePurchaseOrderLine(ctx, orderID, lineID, q, c); err != nil {
+	if err := r.Inventory.UpdatePurchaseOrderLine(ctx, orderID, lineID, input.Quantity, input.UnitCost); err != nil {
 		return nil, err
 	}
 	line, err := r.Inventory.GetPurchaseOrderLine(ctx, lineID)
@@ -216,11 +181,11 @@ func (r *mutationResolver) ReceivePurchaseOrder(ctx context.Context, input model
 }
 
 // PurchaseOrders is the resolver for the purchaseOrders field.
-func (r *queryResolver) PurchaseOrders(ctx context.Context) ([]*model.PurchaseOrder, error) {
+func (r *queryResolver) PurchaseOrders(ctx context.Context, pageSize *int32, pageOffset *int32) ([]*model.PurchaseOrder, error) {
 	if err := requireAdminGraphQL(ctx); err != nil {
 		return nil, err
 	}
-	orders, err := r.Inventory.ListPurchaseOrders(ctx)
+	orders, err := r.Inventory.ListPurchaseOrders(ctx, derefInt32(pageSize), derefInt32(pageOffset))
 	if err != nil {
 		return nil, err
 	}

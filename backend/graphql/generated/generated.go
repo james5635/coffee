@@ -487,7 +487,7 @@ type ComplexityRoot struct {
 		Promotion             func(childComplexity int, id string) int
 		Promotions            func(childComplexity int, isActive *bool, pageSize *int32, pageOffset *int32) int
 		PurchaseOrder         func(childComplexity int, id string) int
-		PurchaseOrders        func(childComplexity int) int
+		PurchaseOrders        func(childComplexity int, pageSize *int32, pageOffset *int32) int
 		Receipt               func(childComplexity int, orderID string) int
 		Recipes               func(childComplexity int, productID string) int
 		Roles                 func(childComplexity int) int
@@ -806,7 +806,7 @@ type QueryResolver interface {
 	Promotions(ctx context.Context, isActive *bool, pageSize *int32, pageOffset *int32) ([]*model.Promotion, error)
 	Promotion(ctx context.Context, id string) (*model.Promotion, error)
 	ActivePromotions(ctx context.Context) ([]*model.Promotion, error)
-	PurchaseOrders(ctx context.Context) ([]*model.PurchaseOrder, error)
+	PurchaseOrders(ctx context.Context, pageSize *int32, pageOffset *int32) ([]*model.PurchaseOrder, error)
 	PurchaseOrder(ctx context.Context, id string) (*model.PurchaseOrder, error)
 	SalesSummary(ctx context.Context) (*model.SalesSummary, error)
 	Dashboard(ctx context.Context) (*model.Dashboard, error)
@@ -3207,7 +3207,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			break
 		}
 
-		return e.ComplexityRoot.Query.PurchaseOrders(childComplexity), true
+		args, err := ec.field_Query_purchaseOrders_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.PurchaseOrders(childComplexity, args["pageSize"].(*int32), args["pageOffset"].(*int32)), true
 	case "Query.receipt":
 		if e.ComplexityRoot.Query.Receipt == nil {
 			break
@@ -5132,7 +5137,7 @@ type ReceivePurchaseOrderPayload {
 }
 
 extend type Query {
-  purchaseOrders: [PurchaseOrder!]!
+  purchaseOrders(pageSize: Int, pageOffset: Int): [PurchaseOrder!]!
   purchaseOrder(id: ID!): PurchaseOrder!
 }
 
@@ -8145,6 +8150,28 @@ func (ec *executionContext) field_Query_purchaseOrder_args(ctx context.Context, 
 		return nil, err
 	}
 	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_purchaseOrders_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "pageSize",
+		func(ctx context.Context, v any) (*int32, error) {
+			return ec.unmarshalOInt2ᚖint32(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["pageSize"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "pageOffset",
+		func(ctx context.Context, v any) (*int32, error) {
+			return ec.unmarshalOInt2ᚖint32(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["pageOffset"] = arg1
 	return args, nil
 }
 
@@ -17771,7 +17798,8 @@ func (ec *executionContext) _Query_purchaseOrders(ctx context.Context, field gra
 			return ec.fieldContext_Query_purchaseOrders(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return ec.Resolvers.Query().PurchaseOrders(ctx)
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().PurchaseOrders(ctx, fc.Args["pageSize"].(*int32), fc.Args["pageOffset"].(*int32))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v []*model.PurchaseOrder) graphql.Marshaler {
@@ -17781,7 +17809,7 @@ func (ec *executionContext) _Query_purchaseOrders(ctx context.Context, field gra
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Query_purchaseOrders(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Query_purchaseOrders(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Query",
 		Field:      field,
@@ -17790,6 +17818,17 @@ func (ec *executionContext) fieldContext_Query_purchaseOrders(_ context.Context,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_PurchaseOrder(ctx, field)
 		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_purchaseOrders_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
 	}
 	return fc, nil
 }

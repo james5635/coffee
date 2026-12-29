@@ -97,7 +97,7 @@ type ReceivePurchaseOrderPayload {
 }
 
 extend type Query {
-  purchaseOrders: [PurchaseOrder!]!
+  purchaseOrders(pageSize: Int, pageOffset: Int): [PurchaseOrder!]!
   purchaseOrder(id: ID!): PurchaseOrder!
 }
 

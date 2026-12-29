@@ -93,12 +93,12 @@ type InventoryService interface {
 	GetPurchaseOrder(ctx context.Context, id int64) (db.PurchaseOrder, error)
 	GetPurchaseOrderLine(ctx context.Context, id int64) (db.PurchaseOrderLine, error)
 	ListPurchaseOrderLines(ctx context.Context, orderID int64) ([]db.PurchaseOrderLine, error)
-	ListPurchaseOrders(ctx context.Context) ([]db.PurchaseOrder, error)
-	UpdatePurchaseOrder(ctx context.Context, id int64, supplierID int64, notes string) error
+	ListPurchaseOrders(ctx context.Context, pageSize, pageOffset int32) ([]db.PurchaseOrder, error)
+	UpdatePurchaseOrder(ctx context.Context, id int64, supplierID *int64, notes *string) error
 	OrderPurchaseOrder(ctx context.Context, id int64) error
 	CancelPurchaseOrder(ctx context.Context, id int64) error
 	CreatePurchaseOrderLine(ctx context.Context, orderID, itemID int64, quantity, unitCost string) (db.PurchaseOrderLine, error)
-	UpdatePurchaseOrderLine(ctx context.Context, orderID, lineID int64, quantity, unitCost string) error
+	UpdatePurchaseOrderLine(ctx context.Context, orderID, lineID int64, quantity, unitCost *string) error
 	DeletePurchaseOrderLine(ctx context.Context, orderID, lineID int64) error
 	// Receiving: partial allowed, never over-receives, stock exactly once (BR-PUR-04 / BR-INV-05).
 	ReceivePurchaseOrder(ctx context.Context, id int64, receipts []PurchaseOrderLineReceipt) error

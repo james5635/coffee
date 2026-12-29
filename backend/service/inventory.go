@@ -65,7 +65,7 @@ func (s *inventoryService) CreateItem(ctx context.Context, input CreateInventory
 	if name == "" || unit == "" {
 		return db.InventoryItem{}, fmt.Errorf("%w: item name and unit are required", ErrInvalidInput)
 	}
-	if _, err := utils.ParseMoney(input.LowStockThreshold); err != nil {
+	if !validNonNegativeQuantity(input.LowStockThreshold) {
 		return db.InventoryItem{}, fmt.Errorf("%w: invalid low stock threshold", ErrInvalidInput)
 	}
 	item, err := s.repository.CreateItem(ctx, db.CreateInventoryItemParams{
@@ -106,7 +106,7 @@ func (s *inventoryService) UpdateItem(ctx context.Context, id int64, name, unitC
 	} else if !validUnitCost(unitCost) {
 		return db.InventoryItem{}, fmt.Errorf("%w: invalid unit cost", ErrInvalidInput)
 	}
-	if lowStockThreshold != nil && *lowStockThreshold != "" && !validQuantity(*lowStockThreshold) {
+	if lowStockThreshold != nil && *lowStockThreshold != "" && !validNonNegativeQuantity(*lowStockThreshold) {
 		return db.InventoryItem{}, fmt.Errorf("%w: invalid low stock threshold", ErrInvalidInput)
 	}
 	threshold := item.LowStockThreshold
@@ -460,16 +460,18 @@ func (s *inventoryService) ListPurchaseOrderLines(ctx context.Context, orderID i
 	return s.repository.ListPurchaseOrderLines(ctx, orderID)
 }
 
-// ListPurchaseOrders returns all purchase orders. Admin only.
-func (s *inventoryService) ListPurchaseOrders(ctx context.Context) ([]db.PurchaseOrder, error) {
+// ListPurchaseOrders returns a page of purchase orders. Admin only.
+func (s *inventoryService) ListPurchaseOrders(ctx context.Context, pageSize, pageOffset int32) ([]db.PurchaseOrder, error) {
 	if err := requireAdmin(ctx); err != nil {
 		return nil, err
 	}
-	return s.repository.ListPurchaseOrders(ctx, 100, 0)
+	pageSize, pageOffset = clampPage(pageSize, pageOffset)
+	return s.repository.ListPurchaseOrders(ctx, pageSize, pageOffset)
 }
 
-// UpdatePurchaseOrder updates a DRAFT purchase order's supplier/notes. Admin only.
-func (s *inventoryService) UpdatePurchaseOrder(ctx context.Context, id int64, supplierID int64, notes string) error {
+// UpdatePurchaseOrder updates a DRAFT purchase order's supplier/notes.
+// Omitted (nil) fields keep their current values. Admin only.
+func (s *inventoryService) UpdatePurchaseOrder(ctx context.Context, id int64, supplierID *int64, notes *string) error {
 	if err := requireAdmin(ctx); err != nil {
 		return err
 	}
@@ -480,17 +482,28 @@ func (s *inventoryService) UpdatePurchaseOrder(ctx context.Context, id int64, su
 	if order.Status != OrderDraft {
 		return fmt.Errorf("%w: only a DRAFT purchase order can be edited", ErrInvalidState)
 	}
-	if supplierID < 1 {
-		return fmt.Errorf("%w: supplier is required", ErrInvalidInput)
+	effectiveSupplierID := order.SupplierID
+	if supplierID != nil {
+		if *supplierID < 1 {
+			return fmt.Errorf("%w: supplier is required", ErrInvalidInput)
+		}
+		effectiveSupplierID = *supplierID
 	}
-	supplier, err := s.repository.GetSupplierByID(ctx, supplierID)
+	// BR-PUR-01: the supplier must exist and be active.
+	supplier, err := s.repository.GetSupplierByID(ctx, effectiveSupplierID)
 	if err != nil {
 		return serviceRepositoryError(err)
 	}
 	if !supplier.IsActive {
 		return fmt.Errorf("%w: supplier is inactive", ErrInvalidInput)
 	}
-	return s.repository.UpdatePurchaseOrder(ctx, db.UpdatePurchaseOrderParams{ID: id, SupplierID: supplierID, Notes: notes})
+	effectiveNotes := order.Notes
+	if notes != nil {
+		effectiveNotes = *notes
+	}
+	return s.repository.UpdatePurchaseOrder(ctx, db.UpdatePurchaseOrderParams{
+		ID: id, SupplierID: effectiveSupplierID, Notes: effectiveNotes,
+	})
 }
 
 // OrderPurchaseOrder moves a DRAFT purchase order to ORDERED. Requires at least one line. Admin only.
@@ -553,8 +566,9 @@ func (s *inventoryService) CreatePurchaseOrderLine(ctx context.Context, orderID,
 	})
 }
 
-// UpdatePurchaseOrderLine updates a line on a DRAFT purchase order. Admin only.
-func (s *inventoryService) UpdatePurchaseOrderLine(ctx context.Context, orderID, lineID int64, quantity, unitCost string) error {
+// UpdatePurchaseOrderLine updates a line on a DRAFT purchase order.
+// Omitted (nil) fields keep their current values. Admin only.
+func (s *inventoryService) UpdatePurchaseOrderLine(ctx context.Context, orderID, lineID int64, quantity, unitCost *string) error {
 	if err := requireAdmin(ctx); err != nil {
 		return err
 	}
@@ -565,13 +579,30 @@ func (s *inventoryService) UpdatePurchaseOrderLine(ctx context.Context, orderID,
 	if order.Status != OrderDraft {
 		return fmt.Errorf("%w: only a DRAFT purchase order can be edited", ErrInvalidState)
 	}
-	if !validQuantity(quantity) {
+	line, err := s.repository.GetPurchaseOrderLine(ctx, lineID)
+	if err != nil {
+		return serviceRepositoryError(err)
+	}
+	if line.PurchaseOrderID != orderID {
+		return fmt.Errorf("%w: purchase order line not found", ErrNotFound)
+	}
+	effectiveQuantity := line.Quantity
+	if quantity != nil {
+		effectiveQuantity = *quantity
+	}
+	if !validQuantity(effectiveQuantity) {
 		return fmt.Errorf("%w: invalid quantity", ErrInvalidInput)
 	}
-	if !validUnitCost(unitCost) {
+	effectiveUnitCost := line.UnitCost
+	if unitCost != nil {
+		effectiveUnitCost = *unitCost
+	}
+	if !validUnitCost(effectiveUnitCost) {
 		return fmt.Errorf("%w: invalid unit cost", ErrInvalidInput)
 	}
-	return s.repository.UpdatePurchaseOrderLine(ctx, db.UpdatePurchaseOrderLineParams{ID: lineID, Quantity: quantity, UnitCost: unitCost, PurchaseOrderID: orderID})
+	return s.repository.UpdatePurchaseOrderLine(ctx, db.UpdatePurchaseOrderLineParams{
+		ID: lineID, Quantity: effectiveQuantity, UnitCost: effectiveUnitCost, PurchaseOrderID: orderID,
+	})
 }
 
 // DeletePurchaseOrderLine removes a line from a DRAFT purchase order. Admin only.
@@ -914,6 +945,20 @@ func validUnitCost(value string) bool {
 	}
 	return true
 }
+
+// validNonNegativeQuantity accepts a non-negative decimal with at most three
+// decimal places (BR-INV-01).
+func validNonNegativeQuantity(value string) bool {
+	trimmed := strings.TrimSpace(value)
+	if strings.HasPrefix(trimmed, "-") || strings.HasPrefix(trimmed, "+") {
+		return false
+	}
+	return validQuantity(trimmed)
+}
+
+// validQuantity accepts a decimal with at most three decimal places (the stock
+// quantity scale). A leading sign is allowed for movement deltas; non-negative
+// fields use validNonNegativeQuantity.
 func validQuantity(value string) bool {
 	value = strings.TrimSpace(value)
 	if value == "" {

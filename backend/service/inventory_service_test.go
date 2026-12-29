@@ -307,6 +307,16 @@ func (f *fakeInventoryRepository) ListPurchaseOrders(ctx context.Context, limit,
 		out = append(out, po)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID > out[j].ID })
+	if offset < 0 {
+		offset = 0
+	}
+	if int(offset) >= len(out) {
+		return []db.PurchaseOrder{}, nil
+	}
+	out = out[offset:]
+	if limit > 0 && int(limit) < len(out) {
+		out = out[:limit]
+	}
 	return out, nil
 }
 
@@ -826,7 +836,7 @@ func TestPurchaseOrderLifecycle(t *testing.T) {
 	}
 
 	// editing a draft is allowed
-	if err := svc.UpdatePurchaseOrder(ctx, po.ID, supplier.ID, "Q1 updated"); err != nil {
+	if err := svc.UpdatePurchaseOrder(ctx, po.ID, int64Pointer(supplier.ID), stringPointer("Q1 updated")); err != nil {
 		t.Fatalf("update draft: %v", err)
 	}
 
@@ -840,7 +850,7 @@ func TestPurchaseOrderLifecycle(t *testing.T) {
 	}
 
 	// ordered is immutable except cancel
-	if err := svc.UpdatePurchaseOrder(ctx, po.ID, supplier.ID, "x"); err == nil {
+	if err := svc.UpdatePurchaseOrder(ctx, po.ID, int64Pointer(supplier.ID), stringPointer("x")); err == nil {
 		t.Fatal("expected rejection: ordered immutable")
 	}
 	if _, err := svc.CreatePurchaseOrderLine(ctx, po.ID, item.ID, "1.000", "1.00"); err == nil {
@@ -1135,5 +1145,148 @@ func TestOnlyAdminsManagePurchasing(t *testing.T) {
 	}
 	if _, err := svc.CreateSupplier(cashier, "X", nil); !errors.Is(err, ErrForbidden) {
 		t.Errorf("cashier supplier: expected ErrForbidden, got %v", err)
+	}
+}
+
+// Covers BR-INV-01: thresholds use the same three-decimal scale as stock quantities.
+func TestCreateItemAcceptsThreeDecimalLowStockThreshold(t *testing.T) {
+	svc := NewInventoryService(newFakeInventoryRepository())
+	ctx := ctxWithPrincipal(principal(1, []string{"admin"}, []string{"inventory.manage"}))
+
+	item, err := svc.CreateItem(ctx, CreateInventoryItemInput{
+		Name: "Cardamom", Unit: "g", LowStockThreshold: "0.125",
+	})
+	if err != nil {
+		t.Fatalf("create item with 0.125 threshold: %v", err)
+	}
+	if item.LowStockThreshold != "0.125" {
+		t.Errorf("threshold = %q, want 0.125", item.LowStockThreshold)
+	}
+	for _, invalid := range []string{"0.1250", "-0.125", "abc"} {
+		if _, err := svc.CreateItem(ctx, CreateInventoryItemInput{
+			Name: "Bad " + invalid, Unit: "g", LowStockThreshold: invalid,
+		}); !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("threshold %q: expected ErrInvalidInput, got %v", invalid, err)
+		}
+	}
+}
+
+// Covers BR-PUR-03: omitted fields on a DRAFT update keep their current values.
+func TestUpdatePurchaseOrderPreservesOmittedFields(t *testing.T) {
+	repo := newFakeInventoryRepository()
+	svc := NewInventoryService(repo)
+	ctx := ctxWithPrincipal(principal(1, []string{"admin"}, []string{"inventory.manage", "supplier.manage"}))
+	supplier, err := svc.CreateSupplier(ctx, "Supplier A", nil)
+	if err != nil {
+		t.Fatalf("create supplier: %v", err)
+	}
+	other, err := svc.CreateSupplier(ctx, "Supplier B", nil)
+	if err != nil {
+		t.Fatalf("create other supplier: %v", err)
+	}
+	po, err := svc.CreatePurchaseOrder(ctx, supplier.ID, "Original notes", 1)
+	if err != nil {
+		t.Fatalf("create purchase order: %v", err)
+	}
+
+	if err := svc.UpdatePurchaseOrder(ctx, po.ID, nil, stringPointer("New notes")); err != nil {
+		t.Fatalf("update notes only: %v", err)
+	}
+	got, _ := svc.GetPurchaseOrder(ctx, po.ID)
+	if got.SupplierID != supplier.ID || got.Notes != "New notes" {
+		t.Fatalf("after notes update: supplier=%d notes=%q", got.SupplierID, got.Notes)
+	}
+
+	if err := svc.UpdatePurchaseOrder(ctx, po.ID, int64Pointer(other.ID), nil); err != nil {
+		t.Fatalf("update supplier only: %v", err)
+	}
+	got, _ = svc.GetPurchaseOrder(ctx, po.ID)
+	if got.SupplierID != other.ID || got.Notes != "New notes" {
+		t.Fatalf("after supplier update: supplier=%d notes=%q", got.SupplierID, got.Notes)
+	}
+
+	if err := svc.UpdatePurchaseOrder(ctx, po.ID, nil, nil); err != nil {
+		t.Fatalf("no-op update: %v", err)
+	}
+	got, _ = svc.GetPurchaseOrder(ctx, po.ID)
+	if got.SupplierID != other.ID || got.Notes != "New notes" {
+		t.Fatalf("after no-op update: supplier=%d notes=%q", got.SupplierID, got.Notes)
+	}
+}
+
+// Covers BR-PUR-03: a line update with only quantity or only unit cost keeps the rest.
+func TestUpdatePurchaseOrderLinePreservesOmittedFields(t *testing.T) {
+	repo := newFakeInventoryRepository()
+	svc := NewInventoryService(repo)
+	ctx := ctxWithPrincipal(principal(1, []string{"admin"}, []string{"inventory.manage", "supplier.manage"}))
+	supplier, _ := svc.CreateSupplier(ctx, "Supplier A", nil)
+	item, _ := svc.CreateItem(ctx, CreateInventoryItemInput{Name: "Beans", Unit: "g", LowStockThreshold: "0"})
+	po, _ := svc.CreatePurchaseOrder(ctx, supplier.ID, "", 1)
+	line, err := svc.CreatePurchaseOrderLine(ctx, po.ID, item.ID, "10.000", "0.0250")
+	if err != nil {
+		t.Fatalf("create line: %v", err)
+	}
+
+	if err := svc.UpdatePurchaseOrderLine(ctx, po.ID, line.ID, stringPointer("12.500"), nil); err != nil {
+		t.Fatalf("update quantity only: %v", err)
+	}
+	got, _ := svc.GetPurchaseOrderLine(ctx, line.ID)
+	if got.Quantity != "12.500" || got.UnitCost != "0.0250" {
+		t.Fatalf("after quantity update: quantity=%q cost=%q", got.Quantity, got.UnitCost)
+	}
+
+	if err := svc.UpdatePurchaseOrderLine(ctx, po.ID, line.ID, nil, stringPointer("0.0300")); err != nil {
+		t.Fatalf("update cost only: %v", err)
+	}
+	got, _ = svc.GetPurchaseOrderLine(ctx, line.ID)
+	if got.Quantity != "12.500" || got.UnitCost != "0.0300" {
+		t.Fatalf("after cost update: quantity=%q cost=%q", got.Quantity, got.UnitCost)
+	}
+
+	if err := svc.UpdatePurchaseOrderLine(ctx, po.ID, line.ID, nil, nil); err != nil {
+		t.Fatalf("no-op line update: %v", err)
+	}
+	got, _ = svc.GetPurchaseOrderLine(ctx, line.ID)
+	if got.Quantity != "12.500" || got.UnitCost != "0.0300" {
+		t.Fatalf("after no-op line update: quantity=%q cost=%q", got.Quantity, got.UnitCost)
+	}
+}
+
+func TestListPurchaseOrdersPaginatesBeyondOneHundred(t *testing.T) {
+	repo := newFakeInventoryRepository()
+	svc := NewInventoryService(repo)
+	ctx := ctxWithPrincipal(principal(1, []string{"admin"}, []string{"inventory.manage", "supplier.manage"}))
+	supplier, _ := svc.CreateSupplier(ctx, "Supplier A", nil)
+	for i := 0; i < 120; i++ {
+		if _, err := svc.CreatePurchaseOrder(ctx, supplier.ID, "", 1); err != nil {
+			t.Fatalf("create purchase order %d: %v", i, err)
+		}
+	}
+
+	first, err := svc.ListPurchaseOrders(ctx, 0, 0)
+	if err != nil {
+		t.Fatalf("default page: %v", err)
+	}
+	if len(first) != 50 {
+		t.Errorf("default page size = %d, want 50", len(first))
+	}
+	if first[0].ID != 120 {
+		t.Errorf("first order ID = %d, want 120 (newest first)", first[0].ID)
+	}
+
+	tail, err := svc.ListPurchaseOrders(ctx, 100, 100)
+	if err != nil {
+		t.Fatalf("offset page: %v", err)
+	}
+	if len(tail) != 20 || tail[0].ID != 20 || tail[len(tail)-1].ID != 1 {
+		t.Fatalf("offset page = %d orders (first=%d, last=%d), want 20 (20..1)", len(tail), tail[0].ID, tail[len(tail)-1].ID)
+	}
+
+	all, err := svc.ListPurchaseOrders(ctx, 500, -5)
+	if err != nil {
+		t.Fatalf("max page: %v", err)
+	}
+	if len(all) != 120 {
+		t.Errorf("max page size = %d, want 120 (clamped to 200, offset 0)", len(all))
 	}
 }
