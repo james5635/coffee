@@ -18,9 +18,10 @@ import {
   SalesSummary,
 } from '../../services/reports.service';
 import { formatMoney } from '../../utils/money';
+import { reportPeriod, type ReportRange } from '../../utils/report-period';
 
 type Section = 'sales' | 'inventory' | 'financial';
-type Range = 'today' | '7' | '30';
+type Range = ReportRange;
 
 /**
  * Sales dashboard and period reports. Sections the caller cannot read are not
@@ -58,6 +59,10 @@ export class ReportsComponent implements OnInit {
 
   protected readonly section = signal<Section>('sales');
   protected readonly range = signal<Range>('today');
+  // Shop timezone from the sales summary (or a sales report); bounds are
+  // computed in it, never in the browser's timezone. UTC only until the
+  // first summary arrives.
+  protected readonly shopTimezone = signal<string>('UTC');
 
   protected readonly rangeOptions = [
     { label: 'Today', value: 'today' },
@@ -130,7 +135,9 @@ export class ReportsComponent implements OnInit {
     try {
       this.dashboard.set(await this.reports.dashboard());
       if (this.authState.hasPermission('report.sales.read')) {
-        this.summary.set(await this.reports.salesSummary());
+        const summary = await this.reports.salesSummary();
+        this.shopTimezone.set(summary.timezone);
+        this.summary.set(summary);
       }
       await this.loadSection();
     } catch {
@@ -154,9 +161,14 @@ export class ReportsComponent implements OnInit {
     const [start, end] = this.period();
     try {
       switch (this.section()) {
-        case 'sales':
-          this.salesReport.set(await this.reports.salesReport(start, end));
+        case 'sales': {
+          const report = await this.reports.salesReport(start, end);
+          if (report.timezone) {
+            this.shopTimezone.set(report.timezone);
+          }
+          this.salesReport.set(report);
           break;
+        }
         case 'inventory':
           this.inventoryReport.set(await this.reports.inventoryReport(start, end));
           break;
@@ -169,22 +181,9 @@ export class ReportsComponent implements OnInit {
     }
   }
 
-  /** The selected range as [start, end) ISO instants. */
-  protected period(): [string, string] {
-    const end = new Date();
-    const start = new Date(end);
-    switch (this.range()) {
-      case '7':
-        start.setDate(start.getDate() - 6);
-        break;
-      case '30':
-        start.setDate(start.getDate() - 29);
-        break;
-      default:
-        start.setHours(0, 0, 0, 0);
-    }
-    start.setHours(0, 0, 0, 0);
-    return [start.toISOString(), end.toISOString()];
+  /** The selected range as [start, end) ISO instants at shop-local midnights. */
+  protected period(now: Date = new Date()): [string, string] {
+    return reportPeriod(this.range(), now, this.shopTimezone());
   }
 
   protected async exportSales(): Promise<void> {

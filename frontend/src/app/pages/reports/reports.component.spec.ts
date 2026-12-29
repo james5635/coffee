@@ -38,7 +38,7 @@ const dashboard = {
 
 const summary = {
   currency: 'USD',
-  timezone: 'UTC',
+  timezone: 'Asia/Phnom_Penh',
   today: snapshot,
   yesterday: snapshot,
   trend: [{ day: '2026-12-17', netSales: '12.50', orderCount: 3 }],
@@ -50,7 +50,7 @@ const summary = {
 
 const salesReport = {
   currency: 'USD',
-  timezone: 'UTC',
+  timezone: 'Asia/Phnom_Penh',
   start: '2026-12-18T00:00:00Z',
   end: '2026-12-18T12:00:00Z',
   grossSales: '15.00',
@@ -123,6 +123,32 @@ describe('ReportsComponent', () => {
     const { fixture } = await setup();
     (fixture.componentInstance as unknown as { changeSection: (s: string) => Promise<void> }).changeSection('financial');
     await waitFor(() => expect(reports['financialReport']).toHaveBeenCalled());
+  });
+
+  it('computes the period in the shop timezone from the sales summary, not the browser timezone', async () => {
+    const { fixture } = await setup();
+    const period = (
+      fixture.componentInstance as unknown as { period: (now: Date) => [string, string] }
+    ).period.bind(fixture.componentInstance);
+    // 2026-12-17T18:30Z is already Dec 18 in Asia/Phnom_Penh (UTC+7):
+    // the shop's today starts at Dec 18 00:00 +07:00, not at the UTC
+    // date's midnight.
+    expect(period(new Date('2026-12-17T18:30:00Z'))).toEqual([
+      '2026-12-17T17:00:00.000Z',
+      '2026-12-18T17:00:00.000Z',
+    ]);
+  });
+
+  it('bounds a 7-day range at shop-local midnights', async () => {
+    const { fixture } = await setup();
+    reports['salesReport'].mockClear();
+    await (
+      fixture.componentInstance as unknown as { changeRange: (range: string) => Promise<void> }
+    ).changeRange('7');
+    const [start, end] = reports['salesReport'].mock.calls.at(-1) as [string, string];
+    expect(start.endsWith('T17:00:00.000Z')).toBe(true); // midnight +07:00
+    expect(end.endsWith('T17:00:00.000Z')).toBe(true);
+    expect(Date.parse(end) - Date.parse(start)).toBe(7 * 24 * 60 * 60 * 1000);
   });
 
   it('exports the sales report', async () => {
