@@ -1,6 +1,6 @@
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { CartDialogComponent } from './cart-dialog.component';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { CardModule } from '@openng/optimus-ui/card';
 import { CheckboxModule } from '@openng/optimus-ui/checkbox';
@@ -26,7 +26,7 @@ type ProductGroup = Product['modifierGroups'][number];
   selector: 'app-menu',
   imports: [
     FormsModule,
-    RouterLink,
+    CartDialogComponent,
     ButtonModule,
     CardModule,
     CheckboxModule,
@@ -42,6 +42,7 @@ type ProductGroup = Product['modifierGroups'][number];
 export class MenuComponent implements OnInit {
   private readonly catalog = inject(CatalogService);
   protected readonly cart = inject(CartService);
+  protected readonly cartDialogVisible = signal(false);
   private readonly skeleton = createDelayedLoading(inject(DestroyRef));
 
   protected readonly categories = signal<Category[]>([]);
@@ -133,7 +134,11 @@ export class MenuComponent implements OnInit {
   /** Whether a group violates its min/max/required constraints. */
   protected groupInvalid(group: ProductGroup): boolean {
     const count = (this.selections()[group.id] ?? []).length;
-    return count < group.minSelections || count > group.maxSelections || (group.isRequired && count === 0);
+    return (
+      count < group.minSelections ||
+      count > group.maxSelections ||
+      (group.isRequired && count === 0)
+    );
   }
 
   protected formInvalid(): boolean {
@@ -149,7 +154,11 @@ export class MenuComponent implements OnInit {
     const modifiers = product.modifierGroups.flatMap((group) =>
       group.modifiers
         .filter((modifier) => this.isSelected(group.id, modifier.id))
-        .map((modifier) => ({ id: modifier.id, name: modifier.name, priceDelta: modifier.priceDelta })),
+        .map((modifier) => ({
+          id: modifier.id,
+          name: modifier.name,
+          priceDelta: modifier.priceDelta,
+        })),
     );
     this.cart.add({
       product,

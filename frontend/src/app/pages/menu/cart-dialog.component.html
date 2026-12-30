@@ -1,0 +1,130 @@
+<p-dialog
+  header="Cart"
+  [(visible)]="visible"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  [style]="{ width: '36rem', maxWidth: '95vw' }"
+>
+  <div class="flex flex-col gap-4">
+    @if (error()) {
+      <p-message severity="error" [text]="error()!" />
+    }
+
+    @if (cart.lines().length === 0) {
+      <div class="flex flex-col items-center gap-2 py-10 text-center text-surface-500">
+        <i class="pi pi-shopping-cart text-3xl" aria-hidden="true"></i>
+        <p>The cart is empty.</p>
+      </div>
+    } @else {
+      <ul class="divide-y divide-surface-200 dark:divide-surface-800">
+        @for (line of cart.lines(); track line.key; let i = $index) {
+          <li class="flex flex-wrap items-start justify-between gap-3 py-3">
+            <div>
+              <p class="font-medium">{{ line.product.name }}</p>
+              @for (modifier of line.modifiers; track modifier.id) {
+                <p class="text-xs text-surface-500">· {{ modifier.name }}</p>
+              }
+              @if (line.instructions) {
+                <p class="text-xs italic text-surface-500">{{ line.instructions }}</p>
+              }
+            </div>
+            <div class="flex items-center gap-2">
+              <p-button
+                icon="pi pi-minus"
+                [rounded]="true"
+                [text]="true"
+                size="small"
+                ariaLabel="Decrease quantity"
+                (onClick)="decrease(i)"
+              />
+              <span class="w-6 text-center text-sm">{{ line.quantity }}</span>
+              <p-button
+                icon="pi pi-plus"
+                [rounded]="true"
+                [text]="true"
+                size="small"
+                ariaLabel="Increase quantity"
+                (onClick)="increase(i)"
+              />
+              <span class="w-16 text-right text-sm font-medium">{{
+                formatCents(lineTotalCents(i))
+              }}</span>
+              <p-button
+                icon="pi pi-trash"
+                [rounded]="true"
+                [text]="true"
+                size="small"
+                severity="danger"
+                ariaLabel="Remove item"
+                (onClick)="remove(i)"
+              />
+            </div>
+          </li>
+        }
+      </ul>
+
+      <div class="flex flex-col gap-3 border-t border-surface-200 pt-4 dark:border-surface-800">
+        <div class="flex justify-between text-sm">
+          <span>Subtotal (estimated)</span>
+          <span class="font-medium">{{ estimatedSubtotal() }}</span>
+        </div>
+        <p class="text-xs text-surface-500">
+          Tax and the final total are calculated by the server when the order is placed.
+        </p>
+
+        <label class="text-sm font-medium" for="cartOrderType">Order type</label>
+        <p-select
+          inputId="cartOrderType"
+          [options]="orderTypeOptions()"
+          optionLabel="label"
+          optionValue="value"
+          [ngModel]="orderType()"
+          (ngModelChange)="orderType.set($event)"
+        />
+
+        @if (canSearchCustomers()) {
+          <label class="text-sm font-medium" for="cartCustomer">Customer</label>
+          <p-select
+            inputId="cartCustomer"
+            [options]="customers()"
+            optionLabel="label"
+            optionValue="value"
+            [filter]="true"
+            placeholder="Walk-in"
+            [showClear]="true"
+            [ngModel]="customerId()"
+            (ngModelChange)="customerId.set($event)"
+          />
+        }
+
+        @if (canApplyPromotion()) {
+          <label class="text-sm font-medium" for="cartPromo">Promotion code</label>
+          <input
+            pInputText
+            id="cartPromo"
+            [ngModel]="promotionCode()"
+            (ngModelChange)="promotionCode.set($event)"
+          />
+        }
+
+        <label class="text-sm font-medium" for="cartNotes">Notes</label>
+        <textarea
+          pTextarea
+          id="cartNotes"
+          rows="2"
+          [ngModel]="notes()"
+          (ngModelChange)="notes.set($event)"
+        ></textarea>
+
+        <p-button
+          [label]="placing() ? 'Placing…' : 'Place order'"
+          icon="pi pi-check"
+          styleClass="w-full"
+          [loading]="placing()"
+          (onClick)="placeOrder()"
+        />
+      </div>
+    }
+  </div>
+</p-dialog>

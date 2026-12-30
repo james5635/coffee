@@ -2,8 +2,10 @@ import { Component } from '@angular/core';
 import { provideRouter, Router } from '@angular/router';
 import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AuthStateService } from '../../services/auth-state.service';
 import { CartService } from '../../services/cart.service';
 import { CatalogService } from '../../services/catalog.service';
+import { OrderService } from '../../services/order.service';
 import { MenuComponent } from './menu.component';
 
 @Component({ selector: 'app-blank', template: '' })
@@ -40,23 +42,53 @@ describe('MenuComponent', () => {
 
   beforeEach(() => {
     catalog = {
-      categories: vi.fn().mockResolvedValue([{ id: 'c1', name: 'Coffee', description: '', sortOrder: 0, isActive: true, isArchived: false }]),
+      categories: vi
+        .fn()
+        .mockResolvedValue([
+          {
+            id: 'c1',
+            name: 'Coffee',
+            description: '',
+            sortOrder: 0,
+            isActive: true,
+            isArchived: false,
+          },
+        ]),
       products: vi.fn().mockResolvedValue([cappuccino]),
     };
   });
 
+  function testProviders() {
+    return [
+      provideRouter([]),
+      { provide: CatalogService, useValue: catalog },
+      {
+        provide: AuthStateService,
+        useValue: { hasPermission: () => false, roles: () => ['customer'] },
+      },
+      {
+        provide: OrderService,
+        useValue: { customers: vi.fn().mockResolvedValue([]), placeOrder: vi.fn() },
+      },
+    ];
+  }
+
   async function setup() {
-    const rendered = await render(MenuComponent, {
-      providers: [
-        provideRouter([{ path: 'order', component: BlankComponent }]),
-        { provide: CatalogService, useValue: catalog },
-      ],
-    });
+    const rendered = await render(MenuComponent, { providers: testProviders() });
     const router = rendered.fixture.debugElement.injector.get(Router);
     const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
     const cart = rendered.fixture.debugElement.injector.get(CartService);
     return { ...rendered, navigate, cart };
   }
+
+  it('opens the cart dialog from the Cart button without navigating to /order', async () => {
+    const { fixture, navigate } = await setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Cart' }));
+    const instance = fixture.componentInstance as unknown as { cartDialogVisible: () => boolean };
+    expect(instance.cartDialogVisible()).toBe(true);
+    expect(screen.getByText('The cart is empty.')).toBeTruthy();
+    expect(navigate).not.toHaveBeenCalled();
+  });
 
   it('lists categories and products', async () => {
     await setup();
@@ -105,7 +137,7 @@ describe('MenuComponent', () => {
     vi.useFakeTimers();
     try {
       const { fixture } = await render(MenuComponent, {
-        providers: [provideRouter([]), { provide: CatalogService, useValue: catalog }],
+        providers: testProviders(),
         detectChangesOnRender: false,
       });
       fixture.detectChanges();
@@ -134,7 +166,7 @@ describe('MenuComponent', () => {
     );
     try {
       const { fixture } = await render(MenuComponent, {
-        providers: [provideRouter([]), { provide: CatalogService, useValue: catalog }],
+        providers: testProviders(),
         detectChangesOnRender: false,
       });
       fixture.detectChanges();

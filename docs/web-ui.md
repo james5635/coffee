@@ -20,7 +20,8 @@ frontend/src/app/
 ├── pages/
 │   ├── login/          # sign-in screen (outside the layout)
 │   ├── menu/           # public menu browsing
-│   ├── order/          # cart, checkout, staff payment panel
+│   ├── menu/           # categories, product/modifier dialog, cart checkout dialog
+│   ├── order/          # order list + detail, staff payment panel
 │   ├── prep/           # preparation queue
 │   ├── payments/       # payments & refunds
 │   ├── reports/        # sales dashboard
@@ -37,14 +38,14 @@ GraphQL documents live in `frontend/src/graphql/operations/*.graphql`; the gener
 | --- | --- | --- |
 | `/login` | Sign in | Public (outside the workspace layout) |
 | `/menu` | Menu browsing | Public |
-| `/order` | Order / checkout | Public (cart browsing); sign-in required to place an order; staff payment panel gated by `payment.accept` |
+| `/order` | Order history & detail | Public; lists orders visible to the caller, clicking one shows detail with a Breadcrumb; staff payment panel gated by `payment.accept` |
 | `/prep` | Preparation | Signed in (`authGuard`) |
 | `/payments` | Payments & refunds | Signed in (`authGuard`) |
 | `/reports` | Sales reports | Signed in (`authGuard`) |
 | `/` | Workspace cards | Signed in (`authGuard`) |
 | `**` | Redirect to `/menu` | Public |
 
-Lazy-loaded routes keep cart browsing and staff screens out of the initial bundle. The guard only checks for a session; **permissions** are enforced by hiding/limiting UI and by the backend, which returns `FORBIDDEN` when the action is not allowed.
+Lazy-loaded routes keep order browsing and staff screens out of the initial bundle. The guard only checks for a session; **permissions** are enforced by hiding/limiting UI and by the backend, which returns `FORBIDDEN` when the action is not allowed.
 
 ## 4. Layout and navigation
 
@@ -63,7 +64,7 @@ When a token carries no permission claim, gating falls back to "authenticated on
 
 - **Login** (`/login`): email/password sign-in; stores the access token in memory and relies on the HttpOnly refresh cookie.
 - **Menu** (`/menu`): categories and available products with modifier choices.
-- **Order** (`/order`): build a cart, choose modifiers, place an order (signed-in customers) or take one for a walk-in/customer (staff), see the confirmation. Staff see a payment panel (permission-gated) to look up an order, prefill its balance, record a payment, and see errors such as `INSUFFICIENT_BALANCE`.
+- **Order** (`/order`): lists all orders visible to the caller (staff see all orders, customers see their own); clicking an order opens its detail (items, totals, status actions, payment/promotion/discount panels, payments and receipt) with a Breadcrumb `Order / Order #<number>` back to the list. Checkout happens in the Cart dialog on `/menu`.
 - **Preparation** (`/prep`): incoming orders with items/customizations; staff advance status (`accepted → preparing → ready → completed`).
 - **Payments** (`/payments`): look up an order, view its balance/history, record payments or refunds.
 - **Reports** (`/reports`): sales summary sections (today/yesterday, trend, top items, hours, payment split, refunds).
@@ -174,7 +175,7 @@ Public. Category rail on the left, product cards on the right. Choosing modifier
 
 ### 5.6 Product modifier dialog
 
-Overlay on the Menu/Order screen. Groups enforce their minimum and maximum selections server-side.
+Overlay on the Menu screen when adding a product. Groups enforce their minimum and maximum selections server-side.
 
 ```text
         ┌──────────────────────────────────────────────────┐
@@ -201,37 +202,11 @@ Overlay on the Menu/Order screen. Groups enforce their minimum and maximum selec
         └──────────────────────────────────────────────────┘
 ```
 
-### 5.7 Order / checkout (`/order`)
+### 5.7 Cart dialog (Menu) and Order history (`/order`)
 
-Cart on the left, server-computed summary on the right. Staff can attach a customer or keep the order walk-in; customers always order for themselves.
+Clicking **Cart** on Menu opens a modal cart dialog with cart lines (quantity and remove controls), estimated subtotal, order type, customer/promotion/notes inputs and **Place order**. Placing an order clears the cart and closes the dialog without leaving Menu. The modifier dialog's **Add to order** also stays on Menu.
 
-```text
-┌──────────────────────────────────────────────────────────────────────────────┐
-│  koffchak                                             Ada Admin · admin  ▾   │
-├─────────────────┬────────────────────────────────────────────────────────────┤
-│  Menu           │  Order                                                     │
-│  ▸ Order        │                                                            │
-│  Preparation    │  ┌─ Cart ───────────────────────────┐ ┌─ Summary ─────────┐│
-│  Payments       │  │  Cappuccino                  1   │ │  Subtotal  $8.50  ││
-│  Reports        │  │    · Oat milk             +$0.75 │ │  Discount  $0.00  ││
-│                 │  │    · Extra shot           +$0.50 │ │  Tax       $0.85  ││
-│                 │  │                           [−][+] │ │  ──────────────── ││
-│                 │  ├──────────────────────────────────┤ │  Total     $9.35  ││
-│                 │  │  Espresso                    2   │ │                   ││
-│                 │  │                           [−][+] │ │  Promotion        ││
-│                 │  └──────────────────────────────────┘ │  ┌─────────────┐  ││
-│                 │                                       │  │ code…       │  ││
-│                 │  [ + Add product ]                    │  └─────────────┘  ││
-│                 │                                       │                   ││
-│                 │  Type      (•) Takeaway  ( ) Dine-in   │  [ Place order ] ││
-│                 │  Customer  ┌───────────────────────┐  │                   ││
-│                 │            │ Walk-in             ▾ │  │                   ││
-│                 │            └───────────────────────┘  │                   ││
-│                 │  Notes     ┌───────────────────────┐  │                   ││
-│                 │            │                       │  │                   ││
-│                 │            └───────────────────────┘  │                   ││
-└─────────────────┴────────────────────────────────────────────────────────────┘
-```
+`/order` shows a list of orders visible to the caller; selecting one loads its detail and updates the Breadcrumb to `Order / Order #<number>`. The `Order` crumb and **Back to orders** return to the list.
 
 Anonymous visitors can build a cart but must sign in before placing it (BR-ACC-04):
 
@@ -266,7 +241,7 @@ After placing an order:
 
 ### 5.8 Staff payment panel
 
-Shown on the Order screen (or after placing one) when the caller holds `payment.accept`.
+Shown on the Order detail screen when the caller holds `payment.accept`.
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────┐

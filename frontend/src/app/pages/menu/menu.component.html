@@ -4,13 +4,13 @@
       <h1 class="text-2xl font-semibold tracking-tight">Menu</h1>
       <p class="text-sm text-surface-500">Fresh drinks and pastries, made at the counter.</p>
     </div>
-    <a routerLink="/order">
-      <p-button
-        icon="pi pi-shopping-cart"
-        [label]="cart.count() ? 'Cart · ' + cart.count() : 'Cart'"
-        severity="secondary"
-      />
-    </a>
+    <p-button
+      icon="pi pi-shopping-cart"
+      [label]="cart.count() ? 'Cart · ' + cart.count() : 'Cart'"
+      severity="secondary"
+      ariaLabel="Cart"
+      (onClick)="cartDialogVisible.set(true)"
+    />
   </header>
 
   @if (error()) {
@@ -23,7 +23,11 @@
         <button
           type="button"
           class="shrink-0 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-medium transition-colors"
-          [class]="selectedCategory() === null ? 'bg-primary text-primary-contrast' : 'hover:bg-surface-100 dark:hover:bg-surface-800'"
+          [class]="
+            selectedCategory() === null
+              ? 'bg-primary text-primary-contrast'
+              : 'hover:bg-surface-100 dark:hover:bg-surface-800'
+          "
           (click)="selectCategory(null)"
         >
           All products
@@ -32,7 +36,11 @@
           <button
             type="button"
             class="shrink-0 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-medium transition-colors"
-            [class]="selectedCategory() === category.id ? 'bg-primary text-primary-contrast' : 'hover:bg-surface-100 dark:hover:bg-surface-800'"
+            [class]="
+              selectedCategory() === category.id
+                ? 'bg-primary text-primary-contrast'
+                : 'hover:bg-surface-100 dark:hover:bg-surface-800'
+            "
             (click)="selectCategory(category.id)"
           >
             {{ category.name }}
@@ -49,7 +57,9 @@
           }
         </div>
       } @else if (products().length === 0) {
-        <div class="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-surface-300 p-12 text-center text-surface-500 dark:border-surface-700">
+        <div
+          class="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-surface-300 p-12 text-center text-surface-500 dark:border-surface-700"
+        >
           <i class="pi pi-shopping-cart text-3xl" aria-hidden="true"></i>
           <p>No products available right now.</p>
         </div>
@@ -58,9 +68,15 @@
           @for (product of products(); track product.id) {
             <p-card styleClass="h-full">
               <div class="flex h-full flex-col gap-3">
-                <div class="flex h-32 items-center justify-center overflow-hidden rounded-xl bg-surface-100 dark:bg-surface-800">
+                <div
+                  class="flex h-32 items-center justify-center overflow-hidden rounded-xl bg-surface-100 dark:bg-surface-800"
+                >
                   @if (product.imageUrl) {
-                    <img [src]="product.imageUrl" [alt]="product.name" class="h-full w-full object-cover" />
+                    <img
+                      [src]="product.imageUrl"
+                      [alt]="product.name"
+                      class="h-full w-full object-cover"
+                    />
                   } @else {
                     <i class="pi pi-box text-3xl text-surface-400" aria-hidden="true"></i>
                   }
@@ -98,7 +114,9 @@
           <legend class="mb-1 text-sm font-medium">
             {{ group.name }}
             <span class="ml-1 text-xs font-normal text-surface-500">
-              {{ group.isRequired ? 'required' : 'optional' }} · choose {{ group.minSelections }}–{{ group.maxSelections }}
+              {{ group.isRequired ? 'required' : 'optional' }} · choose {{ group.minSelections }}–{{
+                group.maxSelections
+              }}
             </span>
           </legend>
           @for (modifier of group.modifiers; track modifier.id) {
@@ -155,6 +173,12 @@
     </div>
   }
   <ng-template pTemplate="footer">
-    <p-button [label]="'Add to order · ' + dialogTotal()" (onClick)="addToCart()" [disabled]="!activeProduct()" />
+    <p-button
+      [label]="'Add to order · ' + dialogTotal()"
+      (onClick)="addToCart()"
+      [disabled]="!activeProduct()"
+    />
   </ng-template>
 </p-dialog>
+
+<app-cart-dialog [(visible)]="cartDialogVisible" />

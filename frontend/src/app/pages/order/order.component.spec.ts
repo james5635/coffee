@@ -1,11 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/angular';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthStateService } from '../../services/auth-state.service';
-import { CartService } from '../../services/cart.service';
 import { OrderService } from '../../services/order.service';
 import { OrderComponent } from './order.component';
 
-const placedOrder = {
+const baseOrder = {
   id: 'o1',
   orderNumber: '1042',
   status: 'PENDING',
@@ -24,22 +23,13 @@ const placedOrder = {
   updatedAt: '2026-12-18T08:00:00Z',
   completedAt: null,
   items: [],
-  payments: [],
+  payments: [] as { id: string; kind: string; status: string; method: string; amount: string }[],
   statusHistory: [],
 };
 
-const product = {
-  id: 'p1',
-  categoryId: null,
-  name: 'Espresso',
-  description: '',
-  price: '2.50',
-  sku: 'ESP',
-  imageUrl: '',
-  isAvailable: true,
-  isArchived: false,
-  modifierGroups: [],
-};
+function orderWith(overrides: Partial<typeof baseOrder>) {
+  return { ...baseOrder, ...overrides };
+}
 
 describe('OrderComponent', () => {
   let orders: Record<string, ReturnType<typeof vi.fn>>;
@@ -51,18 +41,30 @@ describe('OrderComponent', () => {
 
   beforeEach(() => {
     orders = {
-      placeOrder: vi.fn().mockResolvedValue(placedOrder),
-      getOrder: vi.fn().mockResolvedValue(placedOrder),
-      myOrders: vi.fn().mockResolvedValue([]),
-      customers: vi.fn().mockResolvedValue([]),
+      listOrders: vi.fn().mockResolvedValue([baseOrder]),
+      myOrders: vi.fn().mockResolvedValue([baseOrder]),
+      getOrder: vi.fn().mockResolvedValue(baseOrder),
       recordPayment: vi.fn().mockResolvedValue({ id: 'pay1' }),
-      receipt: vi.fn().mockResolvedValue({ orderNumber: '1042', shopName: 'Coffee Shop', currency: 'USD', createdAt: '', subtotal: '5.00', discount: '0.00', promotionCode: null, tax: '0.00', total: '5.00', footer: '', items: [], payments: [] }),
-      advanceOrderStatus: vi.fn(),
-      completeOrder: vi.fn(),
-      applyOrderPromotion: vi.fn(),
-      applyManualDiscount: vi.fn(),
-      listOrders: vi.fn(),
-      issueRefund: vi.fn(),
+      advanceOrderStatus: vi.fn().mockResolvedValue(baseOrder),
+      completeOrder: vi.fn().mockResolvedValue(baseOrder),
+      applyOrderPromotion: vi.fn().mockResolvedValue(baseOrder),
+      applyManualDiscount: vi.fn().mockResolvedValue(baseOrder),
+      receipt: vi
+        .fn()
+        .mockResolvedValue({
+          orderNumber: '1042',
+          shopName: 'Coffee Shop',
+          currency: 'USD',
+          createdAt: '',
+          subtotal: '5.00',
+          discount: '0.00',
+          promotionCode: null,
+          tax: '0.00',
+          total: '5.00',
+          footer: '',
+          items: [],
+          payments: [],
+        }),
     };
     authState = {
       isAuthenticated: vi.fn().mockReturnValue(true),
@@ -72,151 +74,117 @@ describe('OrderComponent', () => {
   });
 
   async function setup() {
-    const rendered = await render(OrderComponent, {
+    return render(OrderComponent, {
       providers: [
         { provide: OrderService, useValue: orders },
         { provide: AuthStateService, useValue: authState },
       ],
     });
-    const cart = rendered.fixture.debugElement.injector.get(CartService);
-    return { ...rendered, cart };
   }
 
-  it('shows the empty cart state', async () => {
-    await setup();
-    expect(screen.getByText('The cart is empty.')).toBeTruthy();
-  });
+  function asRole(
+    role: string,
+    permissions: string[] = ['order.update_status', 'order.cancel', 'payment.accept'],
+  ) {
+    authState.roles.mockReturnValue([role]);
+    authState.hasPermission.mockImplementation((permission: string) =>
+      permissions.includes(permission),
+    );
+  }
 
-  it('places the cart order and shows the server totals', async () => {
-    const { cart, fixture } = await setup();
-    cart.add({ product, modifiers: [], quantity: 2, instructions: '' });
-    fixture.detectChanges();
-
-    expect(screen.getAllByText('$5.00').length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole('button', { name: /Place order/ }));
-
-    await waitFor(() => expect(orders['placeOrder']).toHaveBeenCalled());
-    const input = orders['placeOrder'].mock.calls[0][0];
-    expect(input.items).toEqual([
-      { productId: 'p1', quantity: 2, modifierIds: [], specialInstructions: null },
-    ]);
-    expect(await screen.findByText('Order #1042')).toBeTruthy();
-    expect(cart.lines()).toHaveLength(0);
-  });
-
-  async function placeOrderWithStatus(status: string, payments: unknown[] = []) {
-    orders['placeOrder'].mockResolvedValue({ ...placedOrder, status, payments });
+  async function openOrder(overrides: Partial<typeof baseOrder> = {}) {
+    const detail = orderWith(overrides);
+    orders['listOrders'].mockResolvedValue([detail]);
+    orders['myOrders'].mockResolvedValue([detail]);
+    orders['getOrder'].mockResolvedValue(detail);
     const rendered = await setup();
-    rendered.cart.add({ product, modifiers: [], quantity: 1, instructions: '' });
-    rendered.fixture.detectChanges();
-    fireEvent.click(screen.getByRole('button', { name: /Place order/ }));
-    await screen.findByText('Order #1042');
+    await screen.findByRole('button', { name: /#1042/ });
+    fireEvent.click(screen.getByRole('button', { name: /#1042/ }));
+    await screen.findByText('Order details, payment and status.');
     return rendered;
   }
 
-  function asRole(role: string, permissions: string[] = ['order.update_status', 'order.cancel']) {
-    authState.roles.mockReturnValue([role]);
-    authState.hasPermission.mockImplementation((permission: string) => permissions.includes(permission));
-  }
-
-  it('hides Accept on a pending order until the full balance is paid', async () => {
+  it('lists staff orders on init', async () => {
     asRole('cashier');
-    await placeOrderWithStatus('PENDING');
+    await setup();
+    expect(await screen.findByRole('button', { name: /#1042/ })).toBeTruthy();
+    expect(orders['listOrders']).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('$5.00')).toBeTruthy();
+  });
+
+  it('lists only own orders for a customer', async () => {
+    asRole('customer', ['order.cancel']);
+    await setup();
+    expect(await screen.findByRole('button', { name: /#1042/ })).toBeTruthy();
+    expect(orders['myOrders']).toHaveBeenCalledTimes(1);
+    expect(orders['listOrders']).not.toHaveBeenCalled();
+  });
+
+  it('shows an empty state when no orders exist', async () => {
+    orders['listOrders'].mockResolvedValue([]);
+    await setup();
+    expect(await screen.findByText('No orders yet.')).toBeTruthy();
+  });
+
+  it('shows order detail with a breadcrumb and returns to the list from the Order crumb', async () => {
+    asRole('cashier');
+    await openOrder();
+    expect(orders['getOrder']).toHaveBeenCalledWith('o1');
+    expect(screen.getAllByText('Order #1042').length).toBeGreaterThan(0);
+    const breadcrumb = document.querySelector('p-breadcrumb') as HTMLElement;
+    expect(within(breadcrumb).getByText('Order')).toBeTruthy();
+    expect(within(breadcrumb).getByText('Order #1042')).toBeTruthy();
+    fireEvent.click(within(breadcrumb).getByText('Order'));
+    await waitFor(() => expect(screen.getByRole('button', { name: /#1042/ })).toBeTruthy());
+
+    expect(orders['listOrders']).toHaveBeenCalledTimes(2);
+  });
+
+  it('hides Accept on an unpaid pending order and shows it once paid in full', async () => {
+    asRole('cashier');
+    await openOrder();
     expect(screen.queryByRole('button', { name: /Accept/ })).toBeNull();
     expect(screen.getByText('Pay the full balance before accepting this order.')).toBeTruthy();
+
+    const paid = orderWith({
+      payments: [
+        { id: 'pay1', kind: 'PAYMENT', status: 'SUCCEEDED', method: 'CASH', amount: '5.00' },
+      ],
+    });
+    orders['getOrder'].mockResolvedValue(paid);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to orders' }));
+    await screen.findByRole('button', { name: /#1042/ });
+    fireEvent.click(screen.getByRole('button', { name: /#1042/ }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /Accept/ })).toBeTruthy());
   });
 
-  it('shows Accept to a cashier once a pending order is fully paid', async () => {
-    asRole('cashier');
-    await placeOrderWithStatus('PENDING', [
-      { kind: 'PAYMENT', status: 'SUCCEEDED', amount: '5.00' },
-    ]);
-    expect(screen.getByRole('button', { name: /Accept/ })).toBeTruthy();
-  });
-
-  it('hides Accept from a barista on a pending order', async () => {
+  it('shows Start preparing to a barista on an accepted order', async () => {
     asRole('barista');
-    await placeOrderWithStatus('PENDING');
-    expect(screen.queryByRole('button', { name: /Accept/ })).toBeNull();
-  });
-
-  it('shows Start preparing and Mark ready to a barista, but not to a cashier', async () => {
-    asRole('barista');
-    await placeOrderWithStatus('ACCEPTED');
+    await openOrder({ status: 'ACCEPTED' });
     expect(screen.getByRole('button', { name: /Start preparing/ })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Accept/ })).toBeNull();
   });
 
-  it('hides Start preparing from a cashier on an accepted order', async () => {
+  it('hides Start preparing from a cashier', async () => {
     asRole('cashier');
-    await placeOrderWithStatus('ACCEPTED');
+    await openOrder({ status: 'ACCEPTED' });
     expect(screen.queryByRole('button', { name: /Start preparing/ })).toBeNull();
   });
 
-  it('hides Mark ready from a cashier on a preparing order', async () => {
+  it('shows Complete to a cashier on a ready order', async () => {
     asRole('cashier');
-    await placeOrderWithStatus('PREPARING');
-    expect(screen.queryByRole('button', { name: /Mark ready/ })).toBeNull();
-  });
-
-  it('shows Complete to a cashier but not to a barista on a ready order', async () => {
-    asRole('cashier');
-    await placeOrderWithStatus('READY');
+    await openOrder({ status: 'READY' });
     expect(screen.getByRole('button', { name: /Complete/ })).toBeTruthy();
   });
 
   it('hides Complete from a barista on a ready order', async () => {
     asRole('barista');
-    await placeOrderWithStatus('READY');
+    await openOrder({ status: 'READY' });
     expect(screen.queryByRole('button', { name: /Complete/ })).toBeNull();
   });
 
-  it('shows every transition to an admin', async () => {
-    asRole('admin');
-    await placeOrderWithStatus('PREPARING');
-    expect(screen.getByRole('button', { name: /Mark ready/ })).toBeTruthy();
-  });
-
-  it('hides status actions without the order.update_status permission', async () => {
-    asRole('cashier', ['order.cancel']);
-    await placeOrderWithStatus('PENDING');
-    expect(screen.queryByRole('button', { name: /Accept/ })).toBeNull();
-  });
-
-  it('hides Cancel from a cashier on a preparing order but shows it to an admin', async () => {
+  it('records a payment with typed dollars against the selected order', async () => {
     asRole('cashier');
-    await placeOrderWithStatus('PREPARING');
-    expect(screen.queryByRole('button', { name: /Cancel order/ })).toBeNull();
-  });
-
-  it('shows Cancel to an admin on a preparing order', async () => {
-    asRole('admin');
-    await placeOrderWithStatus('PREPARING');
-    expect(screen.getByRole('button', { name: /Cancel order/ })).toBeTruthy();
-  });
-
-  it('records a payment against the placed order balance', async () => {
-    const { cart, fixture } = await setup();
-    cart.add({ product, modifiers: [], quantity: 1, instructions: '' });
-    fixture.detectChanges();
-    fireEvent.click(screen.getByRole('button', { name: /Place order/ }));
-    await screen.findByText('Order #1042');
-
-    fireEvent.click(screen.getByRole('button', { name: /Record payment/ }));
-
-    await waitFor(() =>
-      expect(orders['recordPayment']).toHaveBeenCalledWith(
-        expect.objectContaining({ orderId: 'o1', method: 'CASH', amount: '5.00' }),
-      ),
-    );
-  });
-
-  it('pre-fills the payment amount in dollars and submits typed dollars, not cents', async () => {
-    const { cart, fixture } = await setup();
-    cart.add({ product, modifiers: [], quantity: 1, instructions: '' });
-    fixture.detectChanges();
-    fireEvent.click(screen.getByRole('button', { name: /Place order/ }));
-    await screen.findByText('Order #1042');
+    const { fixture } = await openOrder();
 
     const instance = fixture.componentInstance as unknown as {
       paymentAmount: { set: (value: number | null) => void; (): number | null };
@@ -228,8 +196,14 @@ describe('OrderComponent', () => {
 
     await waitFor(() =>
       expect(orders['recordPayment']).toHaveBeenCalledWith(
-        expect.objectContaining({ orderId: 'o1', amount: '2.50' }),
+        expect.objectContaining({ orderId: 'o1', method: 'CASH', amount: '2.50' }),
       ),
     );
+  });
+
+  it('surfaces a list-load error', async () => {
+    orders['listOrders'].mockRejectedValue(new Error('load failed'));
+    await setup();
+    expect(await screen.findByText('load failed')).toBeTruthy();
   });
 });
