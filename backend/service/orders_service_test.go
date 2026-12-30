@@ -296,10 +296,11 @@ func TestAdvanceStatusFollowsBRORD02TransitionTable(t *testing.T) {
 	}
 
 	cases := []transitionCase{
-		{"cashier accepts PENDING", cashier, OrderPending, OrderAccepted, sql.NullInt64{}, false, "0.00", nil},
-		{"barista cannot accept PENDING", barista, OrderPending, OrderAccepted, sql.NullInt64{}, false, "0.00", ErrForbidden},
-		{"customer cannot accept PENDING", customerOwn, OrderPending, OrderAccepted, sql.NullInt64{}, false, "0.00", ErrForbidden},
-		{"admin accepts PENDING", admin, OrderPending, OrderAccepted, sql.NullInt64{}, false, "0.00", nil},
+		{"cashier accepts paid PENDING", cashier, OrderPending, OrderAccepted, sql.NullInt64{}, false, "10.00", nil},
+		{"barista cannot accept PENDING", barista, OrderPending, OrderAccepted, sql.NullInt64{}, false, "10.00", ErrForbidden},
+		{"customer cannot accept PENDING", customerOwn, OrderPending, OrderAccepted, sql.NullInt64{}, false, "10.00", ErrForbidden},
+		{"admin accepts paid PENDING", admin, OrderPending, OrderAccepted, sql.NullInt64{}, false, "10.00", nil},
+		{"cashier cannot accept unpaid PENDING", cashier, OrderPending, OrderAccepted, sql.NullInt64{}, false, "0.00", ErrInsufficient},
 
 		{"customer cancels own PENDING", customerOwn, OrderPending, OrderCancelled, sql.NullInt64{Int64: 5, Valid: true}, true, "0.00", nil},
 		{"customer cannot cancel another customer's PENDING", customerOther, OrderPending, OrderCancelled, sql.NullInt64{Int64: 5, Valid: true}, false, "0.00", ErrForbidden},
@@ -437,6 +438,7 @@ func TestAdvanceStatusRejectsStaleState(t *testing.T) {
 	repo := newFakeOrderRepository()
 	repo.conflict = true
 	repo.orders[1] = orderRow(1, OrderPending, sql.NullInt64{}, "10.00")
+	repo.balances[1] = balanceRow("10.00", "0.00")
 	svc := NewOrderService(repo, nil)
 	_, err := svc.AdvanceStatus(ctxWithPrincipal(cashier), 1, OrderAccepted)
 	if !errors.Is(err, ErrInvalidState) {
@@ -676,9 +678,42 @@ func TestPlaceOrderAppliesPromotionToDiscountedSubtotal(t *testing.T) {
 	}
 }
 
+// Covers BR-PAY-11: full payment is required before an order can be accepted
+// into the preparation queue.
+func TestAcceptRequiresFullPaymentBeforePreparation(t *testing.T) {
+	cashier := principal(1, []string{"cashier"}, []string{"order.update_status"})
+
+	for _, paid := range []string{"0.00", "4.00"} {
+		repo := newFakeOrderRepository()
+		repo.orders[1] = orderRow(1, OrderPending, sql.NullInt64{}, "10.00")
+		repo.balances[1] = balanceRow(paid, "0.00")
+		svc := NewOrderService(repo, nil)
+		_, err := svc.AdvanceStatus(ctxWithPrincipal(cashier), 1, OrderAccepted)
+		if !errors.Is(err, ErrInsufficient) {
+			t.Fatalf("paid=%s: got %v, want ErrInsufficient", paid, err)
+		}
+		if len(repo.history[1]) != 0 {
+			t.Fatalf("paid=%s: status history should not be written, got %+v", paid, repo.history[1])
+		}
+	}
+
+	repo := newFakeOrderRepository()
+	repo.orders[1] = orderRow(1, OrderPending, sql.NullInt64{}, "10.00")
+	repo.balances[1] = balanceRow("10.00", "0.00")
+	svc := NewOrderService(repo, nil)
+	order, err := svc.AdvanceStatus(ctxWithPrincipal(cashier), 1, OrderAccepted)
+	if err != nil {
+		t.Fatalf("fully paid accept: %v", err)
+	}
+	if order.Status != OrderAccepted {
+		t.Fatalf("status = %s, want ACCEPTED", order.Status)
+	}
+}
+
 func TestAdvanceStatusRecordsHistory(t *testing.T) {
 	repo := newFakeOrderRepository()
 	repo.orders[1] = orderRow(1, OrderPending, sql.NullInt64{}, "5.00")
+	repo.balances[1] = balanceRow("5.00", "0.00")
 	svc := NewOrderService(repo, nil)
 	cashier := principal(1, []string{"cashier"}, []string{"order.update_status"})
 

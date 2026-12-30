@@ -101,10 +101,11 @@
 - **BR-PAY-08:** Payments and refunds are immutable records. Corrections are new refund/adjustment records.
 - **BR-PAY-09:** No payment or refund can be recorded against a `CANCELLED` order.
 - **BR-PAY-10:** A receipt contains order number, shop identity, timestamp, line items, discounts, tax, total, payments, method, and cashier when applicable.
+- **BR-PAY-11:** Pay up front — an order must have an outstanding balance of zero before it can transition from `PENDING` to `ACCEPTED`; unpaid or partially paid orders stay `PENDING` and never enter preparation. **(MUST)**
 
 ## 8. Order preparation (`BR-PREP`)
 
-- **BR-PREP-01:** The preparation queue contains `ACCEPTED` and `PREPARING` orders, oldest accepted first (FIFO).
+- **BR-PREP-01:** The preparation queue contains paid `ACCEPTED` and `PREPARING` orders, oldest accepted first (FIFO); see BR-PAY-11.
 - **BR-PREP-02:** The queue exposes items, quantities, customizations, and notes; it hides customer email/phone except for the name on the ticket.
 - **BR-PREP-03:** A barista can only move `ACCEPTED → PREPARING` and `PREPARING → READY`; other transitions are rejected.
 - **BR-PREP-04:** Marking ready does not complete the order; completion is a cashier/admin action.

@@ -413,6 +413,20 @@ func paymentOutstanding(ctx context.Context, tx repository.OrderTx, orderID int6
 	return paid - refunded, nil
 }
 
+// orderRemainingBalance is the portion of the order total not yet covered by
+// successful payments minus refunds (BR-PAY-03).
+func orderRemainingBalance(ctx context.Context, tx repository.OrderTx, order db.Order) (Money, error) {
+	outstanding, err := paymentOutstanding(ctx, tx, order.ID)
+	if err != nil {
+		return 0, err
+	}
+	total, err := utils.ParseMoney(order.Total)
+	if err != nil {
+		return 0, err
+	}
+	return total - outstanding, nil
+}
+
 // netPaidZero reports whether the order's net paid amount is zero after
 // refunds (BR-ORD-05).
 func netPaidZero(ctx context.Context, tx repository.OrderTx, orderID int64) (bool, error) {
@@ -479,19 +493,26 @@ func (s *orderService) advance(ctx context.Context, id int64, target, forceReaso
 				return ErrInvalidState
 			}
 		}
+		// BR-PAY-11: pay up front — an order must be fully paid before it can
+		// be accepted into the preparation queue.
+		if target == OrderAccepted {
+			remaining, err := orderRemainingBalance(ctx, tx, current)
+			if err != nil {
+				return err
+			}
+			if remaining > 0 {
+				return ErrInsufficient
+			}
+		}
 		forced := false
 		// BR-ORD-04: an order can be completed only when its outstanding
 		// balance is zero; an admin may force it with a recorded reason.
 		if target == OrderCompleted {
-			outstanding, err := paymentOutstanding(ctx, tx, id)
+			remaining, err := orderRemainingBalance(ctx, tx, current)
 			if err != nil {
 				return err
 			}
-			total, err := utils.ParseMoney(current.Total)
-			if err != nil {
-				return err
-			}
-			if remaining := total - outstanding; remaining > 0 {
+			if remaining > 0 {
 				if !principal.HasRole(OrderAdmin) || forceReason == "" {
 					return ErrInsufficient
 				}

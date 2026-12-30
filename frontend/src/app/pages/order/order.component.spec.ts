@@ -104,8 +104,8 @@ describe('OrderComponent', () => {
     expect(cart.lines()).toHaveLength(0);
   });
 
-  async function placeOrderWithStatus(status: string) {
-    orders['placeOrder'].mockResolvedValue({ ...placedOrder, status });
+  async function placeOrderWithStatus(status: string, payments: unknown[] = []) {
+    orders['placeOrder'].mockResolvedValue({ ...placedOrder, status, payments });
     const rendered = await setup();
     rendered.cart.add({ product, modifiers: [], quantity: 1, instructions: '' });
     rendered.fixture.detectChanges();
@@ -119,9 +119,18 @@ describe('OrderComponent', () => {
     authState.hasPermission.mockImplementation((permission: string) => permissions.includes(permission));
   }
 
-  it('shows Accept to a cashier but not to a barista on a pending order', async () => {
+  it('hides Accept on a pending order until the full balance is paid', async () => {
     asRole('cashier');
     await placeOrderWithStatus('PENDING');
+    expect(screen.queryByRole('button', { name: /Accept/ })).toBeNull();
+    expect(screen.getByText('Pay the full balance before accepting this order.')).toBeTruthy();
+  });
+
+  it('shows Accept to a cashier once a pending order is fully paid', async () => {
+    asRole('cashier');
+    await placeOrderWithStatus('PENDING', [
+      { kind: 'PAYMENT', status: 'SUCCEEDED', amount: '5.00' },
+    ]);
     expect(screen.getByRole('button', { name: /Accept/ })).toBeTruthy();
   });
 

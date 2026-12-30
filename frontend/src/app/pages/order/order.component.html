@@ -52,8 +52,11 @@
         </dl>
 
         <div class="mt-4 flex flex-wrap gap-2">
-          @if (order.status === OrderStatus.Pending && canTransition('cashier')) {
+          @if (order.status === OrderStatus.Pending && canTransition('cashier') && balanceCents() === 0) {
             <p-button label="Accept" icon="pi pi-check" size="small" (onClick)="advance(OrderStatus.Accepted)" />
+          }
+          @if (order.status === OrderStatus.Pending && balanceCents() > 0) {
+            <p class="text-xs text-surface-500">Pay the full balance before accepting this order.</p>
           }
           @if (order.status === OrderStatus.Accepted && canTransition('barista')) {
             <p-button label="Start preparing" icon="pi pi-clock" size="small" (onClick)="advance(OrderStatus.Preparing)" />

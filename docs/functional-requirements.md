@@ -184,7 +184,7 @@ System
 - **FR-POS-01:** Cashier and admin can open the POS, search/browse products, build a cart, and attach a customer (or keep it a walk-in).
 - **FR-POS-02:** The POS shows line totals, subtotal, discounts, tax, and total, all computed by the server.
 - **FR-POS-03:** Cashier can attach an active promotion to the order if authorized.
-- **FR-POS-04:** Cashier can take a payment (cash or QR) and finalize the order.
+- **FR-POS-04:** Cashier takes full payment (cash or QR) to settle a pending order before accepting/finalizing it (BR-PAY-11).
 - **FR-POS-05:** Cashier can print/show a receipt after payment.
 - **FR-POS-06:** Cashier can cancel an unsettled order; cancelling a paid order follows payment rules (§3.7).
 - **FR-POS-07:** Baristas and customers have no POS access.
@@ -206,7 +206,7 @@ System
 
 ### 3.8 Order preparation (`FR-PREP`)
 
-- **FR-PREP-01:** Barista sees the preparation queue of paid or accepted orders ordered oldest first.
+- **FR-PREP-01:** Barista sees the preparation queue of fully paid `ACCEPTED` and `PREPARING` orders ordered oldest first (BR-PAY-11).
 - **FR-PREP-02:** A queue entry shows items, quantities, selected customizations, and special instructions, without unnecessary customer personal data.
 - **FR-PREP-03:** Barista can move an order from accepted to preparing, and preparing to ready.
 - **FR-PREP-04:** Barista can mark an order ready; only a cashier/admin can complete it.

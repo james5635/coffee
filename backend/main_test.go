@@ -636,6 +636,7 @@ var businessRuleTests = map[string][]string{
 	"BR-PAY-08": {"TestPaymentsAndRefundsAreImmutable"},
 	"BR-PAY-09": {"TestRecordPaymentBalanceAndState", "TestIssueRefundRules"},
 	"BR-PAY-10": {"TestReceiptAssemblesShopIdentityAndCashier", "TestGraphPaymentWithReceiptFields"},
+	"BR-PAY-11": {"TestAcceptRequiresFullPaymentBeforePreparation"},
 
 	// Preparation.
 	"BR-PREP-01": {"TestPreparationQueueIsFIFOAndHidesContactData"},
