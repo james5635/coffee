@@ -268,13 +268,13 @@ Shown on the Order detail screen when the caller holds `payment.accept`.
 
 ### 5.9 Preparation (`/prep`)
 
-Oldest accepted order first. Tickets show items, customizations and notes but no customer email or phone (BR-PREP-02).
+Two views: **Queue** shows accepted and preparing orders oldest first; **All** also includes ready orders. Tickets show items, customizations and notes but no customer email or phone (BR-PREP-02). Baristas move orders through `accepted → preparing → ready` here; the Order detail page shows **Accept** (once paid) and **Complete** (for ready orders), not preparation buttons.
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │  koffchak                                          Bree Barista · barista ▾  │
 ├─────────────────┬────────────────────────────────────────────────────────────┤
-│  Menu           │  Preparation            [ Accepted ] [ Preparing ] [ All ] │
+│  Menu           │  Preparation            [ Queue ] [ All ]                  │
 │  Preparation    │                                                            │
 │  Payments       │  ┌─ #1040 ────────────────────────────── ACCEPTED · 12:03 ┐│
 │                 │  │  Cara Customer · Takeaway                              ││

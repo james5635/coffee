@@ -902,6 +902,58 @@ func (q *Queries) ListOrders(ctx context.Context, arg ListOrdersParams) ([]Order
 	return items, nil
 }
 
+const listPreparationAll = `-- name: ListPreparationAll :many
+SELECT id, order_number, customer_id, created_by, status, order_type, customer_name, customer_email, notes, subtotal, discount_amount, tax_amount, total, currency, created_at, updated_at, completed_at, promotion_code, promotion_discount, tax_rate, manual_discount, accepted_at FROM orders
+WHERE status IN ('accepted', 'preparing', 'ready')
+ORDER BY COALESCE(accepted_at, created_at), id
+`
+
+func (q *Queries) ListPreparationAll(ctx context.Context) ([]Order, error) {
+	rows, err := q.db.QueryContext(ctx, listPreparationAll)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Order
+	for rows.Next() {
+		var i Order
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrderNumber,
+			&i.CustomerID,
+			&i.CreatedBy,
+			&i.Status,
+			&i.OrderType,
+			&i.CustomerName,
+			&i.CustomerEmail,
+			&i.Notes,
+			&i.Subtotal,
+			&i.DiscountAmount,
+			&i.TaxAmount,
+			&i.Total,
+			&i.Currency,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CompletedAt,
+			&i.PromotionCode,
+			&i.PromotionDiscount,
+			&i.TaxRate,
+			&i.ManualDiscount,
+			&i.AcceptedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPreparationQueue = `-- name: ListPreparationQueue :many
 SELECT id, order_number, customer_id, created_by, status, order_type, customer_name, customer_email, notes, subtotal, discount_amount, tax_amount, total, currency, created_at, updated_at, completed_at, promotion_code, promotion_discount, tax_rate, manual_discount, accepted_at FROM orders
 WHERE status IN ('accepted', 'preparing')

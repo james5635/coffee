@@ -74,8 +74,8 @@ mutation PlaceOrder($input: PlaceOrderInput!) {
   }
 }
 
-query PreparationQueue {
-  preparationQueue {
+query PreparationQueue($includeReady: Boolean) {
+  preparationQueue(includeReady: $includeReady) {
     ...OrderDetail
   }
 }

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"slices"
 	"database/sql"
 	"errors"
 	"sort"
@@ -218,9 +219,13 @@ func (f *fakeOrderRepository) ListOrderPayments(ctx context.Context, orderID int
 	return nil, nil
 }
 
-func (f *fakeOrderRepository) ListPreparationQueue(ctx context.Context) ([]db.Order, error) {
+func (f *fakeOrderRepository) listPreparation(extraStatuses ...string) ([]db.Order, error) {
 	out := make([]db.Order, 0, len(f.queue))
-	out = append(out, f.queue...)
+	for _, row := range f.queue {
+		if row.Status == "accepted" || row.Status == "preparing" || slices.Contains(extraStatuses, row.Status) {
+			out = append(out, row)
+		}
+	}
 	// Mirrors the SQL query: oldest accepted first (FIFO).
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].CreatedAt.Equal(out[j].CreatedAt) {
@@ -229,6 +234,14 @@ func (f *fakeOrderRepository) ListPreparationQueue(ctx context.Context) ([]db.Or
 		return out[i].CreatedAt.Before(out[j].CreatedAt)
 	})
 	return out, nil
+}
+
+func (f *fakeOrderRepository) ListPreparationQueue(ctx context.Context) ([]db.Order, error) {
+	return f.listPreparation()
+}
+
+func (f *fakeOrderRepository) ListPreparationAll(ctx context.Context) ([]db.Order, error) {
+	return f.listPreparation("ready")
 }
 
 func (f *fakeOrderRepository) GetShopSettings(ctx context.Context) (db.ShopSetting, error) {
@@ -467,7 +480,7 @@ func TestPreparationQueueIsFIFOAndHidesContactData(t *testing.T) {
 
 	// Barista-level principal: preparation queue permission only.
 	barista := principal(2, []string{"barista"}, []string{"order.read.preparation_queue"})
-	orders, err := svc.PreparationQueue(ctxWithPrincipal(barista))
+	orders, err := svc.PreparationQueue(ctxWithPrincipal(barista), false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -490,12 +503,37 @@ func TestPreparationQueueIsFIFOAndHidesContactData(t *testing.T) {
 
 	// Staff with full order reads see contact data unchanged.
 	admin := principal(3, []string{"admin"}, []string{"order.read.all", "order.read.preparation_queue"})
-	orders, err = svc.PreparationQueue(ctxWithPrincipal(admin))
+	orders, err = svc.PreparationQueue(ctxWithPrincipal(admin), false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if orders[0].CustomerEmail.String != "cara@example.com" {
 		t.Errorf("customer email = %q, want cara@example.com", orders[0].CustomerEmail.String)
+	}
+}
+
+// Covers BR-PREP-01: the "all" preparation view includes ready orders while
+// the default queue excludes them, with the same preparation permission.
+func TestPreparationQueueIncludeReady(t *testing.T) {
+	repo := newFakeOrderRepository()
+	accepted := orderRow(1, "accepted", sql.NullInt64{}, "5.00")
+	ready := orderRow(2, "ready", sql.NullInt64{}, "5.00")
+	repo.orders[accepted.ID] = accepted
+	repo.orders[ready.ID] = ready
+	repo.queue = []db.Order{ready, accepted}
+	svc := NewOrderService(repo, nil)
+	barista := principal(2, []string{"barista"}, []string{"order.read.preparation_queue"})
+
+	queue, err := svc.PreparationQueue(ctxWithPrincipal(barista), false)
+	if err != nil || len(queue) != 1 || queue[0].ID != 1 {
+		t.Fatalf("queue = %+v err=%v, want only accepted order", queue, err)
+	}
+	all, err := svc.PreparationQueue(ctxWithPrincipal(barista), true)
+	if err != nil || len(all) != 2 {
+		t.Fatalf("all = %+v err=%v, want accepted and ready orders", all, err)
+	}
+	if _, err := svc.PreparationQueue(context.Background(), true); !errors.Is(err, ErrUnauthenticated) {
+		t.Fatalf("anonymous includeReady: got %v, want ErrUnauthenticated", err)
 	}
 }
 

@@ -105,7 +105,7 @@
 
 ## 8. Order preparation (`BR-PREP`)
 
-- **BR-PREP-01:** The preparation queue contains paid `ACCEPTED` and `PREPARING` orders, oldest accepted first (FIFO); see BR-PAY-11.
+- **BR-PREP-01:** The preparation queue view contains paid `ACCEPTED` and `PREPARING` orders, oldest accepted first (FIFO); an optional "all" view for preparation-permitted staff also includes `READY` orders; see BR-PAY-11.
 - **BR-PREP-02:** The queue exposes items, quantities, customizations, and notes; it hides customer email/phone except for the name on the ticket.
 - **BR-PREP-03:** A barista can only move `ACCEPTED → PREPARING` and `PREPARING → READY`; other transitions are rejected.
 - **BR-PREP-04:** Marking ready does not complete the order; completion is a cashier/admin action.

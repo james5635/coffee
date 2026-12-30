@@ -482,7 +482,7 @@ type ComplexityRoot struct {
 		MyOrders              func(childComplexity int, pageSize *int32, pageOffset *int32) int
 		Order                 func(childComplexity int, id string) int
 		Orders                func(childComplexity int, status *model.OrderStatus, pageSize *int32, pageOffset *int32) int
-		PreparationQueue      func(childComplexity int) int
+		PreparationQueue      func(childComplexity int, includeReady *bool) int
 		Products              func(childComplexity int, categoryID *string, includeUnavailable *bool, pageSize *int32, pageOffset *int32) int
 		Promotion             func(childComplexity int, id string) int
 		Promotions            func(childComplexity int, isActive *bool, pageSize *int32, pageOffset *int32) int
@@ -801,7 +801,7 @@ type QueryResolver interface {
 	Order(ctx context.Context, id string) (*model.Order, error)
 	Orders(ctx context.Context, status *model.OrderStatus, pageSize *int32, pageOffset *int32) ([]*model.Order, error)
 	MyOrders(ctx context.Context, pageSize *int32, pageOffset *int32) ([]*model.Order, error)
-	PreparationQueue(ctx context.Context) ([]*model.Order, error)
+	PreparationQueue(ctx context.Context, includeReady *bool) ([]*model.Order, error)
 	Receipt(ctx context.Context, orderID string) (*model.Receipt, error)
 	Promotions(ctx context.Context, isActive *bool, pageSize *int32, pageOffset *int32) ([]*model.Promotion, error)
 	Promotion(ctx context.Context, id string) (*model.Promotion, error)
@@ -3157,7 +3157,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			break
 		}
 
-		return e.ComplexityRoot.Query.PreparationQueue(childComplexity), true
+		args, err := ec.field_Query_preparationQueue_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.PreparationQueue(childComplexity, args["includeReady"].(*bool)), true
 	case "Query.products":
 		if e.ComplexityRoot.Query.Products == nil {
 			break
@@ -4911,7 +4916,7 @@ extend type Query {
   order(id: ID!): Order!
   orders(status: OrderStatus, pageSize: Int, pageOffset: Int): [Order!]!
   myOrders(pageSize: Int, pageOffset: Int): [Order!]!
-  preparationQueue: [Order!]!
+  preparationQueue(includeReady: Boolean): [Order!]!
   receipt(orderId: ID!): Receipt!
 }
 
@@ -8060,6 +8065,20 @@ func (ec *executionContext) field_Query_orders_args(ctx context.Context, rawArgs
 		return nil, err
 	}
 	args["pageOffset"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_preparationQueue_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "includeReady",
+		func(ctx context.Context, v any) (*bool, error) {
+			return ec.unmarshalOBoolean2ᚖbool(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["includeReady"] = arg0
 	return args, nil
 }
 
@@ -17608,7 +17627,8 @@ func (ec *executionContext) _Query_preparationQueue(ctx context.Context, field g
 			return ec.fieldContext_Query_preparationQueue(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return ec.Resolvers.Query().PreparationQueue(ctx)
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().PreparationQueue(ctx, fc.Args["includeReady"].(*bool))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v []*model.Order) graphql.Marshaler {
@@ -17618,7 +17638,7 @@ func (ec *executionContext) _Query_preparationQueue(ctx context.Context, field g
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Query_preparationQueue(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Query_preparationQueue(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Query",
 		Field:      field,
@@ -17627,6 +17647,17 @@ func (ec *executionContext) fieldContext_Query_preparationQueue(_ context.Contex
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Order(ctx, field)
 		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_preparationQueue_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
 	}
 	return fc, nil
 }

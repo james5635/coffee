@@ -49,22 +49,20 @@ describe('OrderComponent', () => {
       completeOrder: vi.fn().mockResolvedValue(baseOrder),
       applyOrderPromotion: vi.fn().mockResolvedValue(baseOrder),
       applyManualDiscount: vi.fn().mockResolvedValue(baseOrder),
-      receipt: vi
-        .fn()
-        .mockResolvedValue({
-          orderNumber: '1042',
-          shopName: 'Coffee Shop',
-          currency: 'USD',
-          createdAt: '',
-          subtotal: '5.00',
-          discount: '0.00',
-          promotionCode: null,
-          tax: '0.00',
-          total: '5.00',
-          footer: '',
-          items: [],
-          payments: [],
-        }),
+      receipt: vi.fn().mockResolvedValue({
+        orderNumber: '1042',
+        shopName: 'Coffee Shop',
+        currency: 'USD',
+        createdAt: '',
+        subtotal: '5.00',
+        discount: '0.00',
+        promotionCode: null,
+        tax: '0.00',
+        total: '5.00',
+        footer: '',
+        items: [],
+        payments: [],
+      }),
     };
     authState = {
       isAuthenticated: vi.fn().mockReturnValue(true),
@@ -158,16 +156,11 @@ describe('OrderComponent', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /Accept/ })).toBeTruthy());
   });
 
-  it('shows Start preparing to a barista on an accepted order', async () => {
+  it('never shows Start preparing or Mark ready on the order detail page', async () => {
     asRole('barista');
-    await openOrder({ status: 'ACCEPTED' });
-    expect(screen.getByRole('button', { name: /Start preparing/ })).toBeTruthy();
-  });
-
-  it('hides Start preparing from a cashier', async () => {
-    asRole('cashier');
-    await openOrder({ status: 'ACCEPTED' });
+    await openOrder({ status: 'PREPARING' });
     expect(screen.queryByRole('button', { name: /Start preparing/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Mark ready/ })).toBeNull();
   });
 
   it('shows Complete to a cashier on a ready order', async () => {

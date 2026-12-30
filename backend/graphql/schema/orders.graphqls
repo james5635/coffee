@@ -108,7 +108,7 @@ extend type Query {
   order(id: ID!): Order!
   orders(status: OrderStatus, pageSize: Int, pageOffset: Int): [Order!]!
   myOrders(pageSize: Int, pageOffset: Int): [Order!]!
-  preparationQueue: [Order!]!
+  preparationQueue(includeReady: Boolean): [Order!]!
   receipt(orderId: ID!): Receipt!
 }
 

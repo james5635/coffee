@@ -54,10 +54,34 @@ describe('PrepComponent', () => {
     expect(screen.getByText('· Oat milk')).toBeTruthy();
   });
 
+  it('switches between Queue and All, passing includeReady only for All', async () => {
+    const readyOrder = { ...acceptedOrder, id: 'o2', orderNumber: '1041', status: 'READY' };
+    orders['preparationQueue'].mockImplementation((includeReady: boolean) =>
+      Promise.resolve(includeReady ? [acceptedOrder, readyOrder] : [acceptedOrder]),
+    );
+    await setup();
+
+    expect(await screen.findByText('#1040')).toBeTruthy();
+    expect(orders['preparationQueue']).toHaveBeenLastCalledWith(false);
+    expect(screen.queryByText('#1041')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /All/ }));
+    expect(await screen.findByText('#1041')).toBeTruthy();
+    expect(orders['preparationQueue']).toHaveBeenLastCalledWith(true);
+    expect(screen.getByRole('button', { name: /Start preparing/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Mark ready/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Queue/ }));
+    await waitFor(() => expect(screen.queryByText('#1041')).toBeNull());
+    expect(orders['preparationQueue']).toHaveBeenLastCalledWith(false);
+  });
+
   it('starts preparing an accepted order and reloads the queue', async () => {
     await setup();
     fireEvent.click(await screen.findByRole('button', { name: /Start preparing/ }));
-    await waitFor(() => expect(orders['advanceOrderStatus']).toHaveBeenCalledWith('o1', 'PREPARING'));
+    await waitFor(() =>
+      expect(orders['advanceOrderStatus']).toHaveBeenCalledWith('o1', 'PREPARING'),
+    );
     expect(orders['preparationQueue']).toHaveBeenCalledTimes(2);
   });
 

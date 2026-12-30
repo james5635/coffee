@@ -209,8 +209,8 @@ func (r *queryResolver) MyOrders(ctx context.Context, pageSize *int32, pageOffse
 }
 
 // PreparationQueue is the resolver for the preparationQueue field.
-func (r *queryResolver) PreparationQueue(ctx context.Context) ([]*model.Order, error) {
-	orders, err := r.Ordering.PreparationQueue(ctx)
+func (r *queryResolver) PreparationQueue(ctx context.Context, includeReady *bool) ([]*model.Order, error) {
+	orders, err := r.Ordering.PreparationQueue(ctx, derefBool(includeReady))
 	if err != nil {
 		return nil, err
 	}

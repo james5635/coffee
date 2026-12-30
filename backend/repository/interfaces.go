@@ -128,6 +128,7 @@ type OrderRepository interface {
 	ListOrderPayments(ctx context.Context, orderID int64) ([]db.Payment, error)
 	GetCustomerByUserID(ctx context.Context, userID int64) (db.Customer, error)
 	ListPreparationQueue(ctx context.Context) ([]db.Order, error)
+	ListPreparationAll(ctx context.Context) ([]db.Order, error)
 	GetShopSettings(ctx context.Context) (db.ShopSetting, error)
 	EnsureShopSettings(ctx context.Context, params db.EnsureShopSettingsParams) error
 	ListProductsOrdered(ctx context.Context) ([]db.ListProductsOrderedRow, error)

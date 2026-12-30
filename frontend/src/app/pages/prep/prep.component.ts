@@ -29,6 +29,7 @@ export class PrepComponent implements OnInit {
   private readonly recipeSkeleton = createDelayedLoading(this.destroyRef);
 
   protected readonly OrderStatus = OrderStatus;
+  protected readonly tab = signal<'queue' | 'all'>('queue');
   protected readonly queue = signal<Order[]>([]);
   protected readonly loading = this.queueSkeleton.showSkeleton;
   protected readonly error = signal<string | null>(null);
@@ -47,12 +48,20 @@ export class PrepComponent implements OnInit {
     this.queueSkeleton.start();
     this.error.set(null);
     try {
-      this.queue.set(await this.orders.preparationQueue());
+      this.queue.set(await this.orders.preparationQueue(this.tab() === 'all'));
     } catch {
       this.error.set('Unable to load the preparation queue.');
     } finally {
       await this.queueSkeleton.finish();
     }
+  }
+
+  protected async selectTab(tab: 'queue' | 'all'): Promise<void> {
+    if (this.tab() === tab) {
+      return;
+    }
+    this.tab.set(tab);
+    await this.load();
   }
 
   protected async start(order: Order): Promise<void> {

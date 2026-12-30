@@ -48,7 +48,7 @@ type OrderService interface {
 	GetOrder(context.Context, int64) (OrderView, error)
 	ListOrders(ctx context.Context, status string, pageSize, pageOffset int32) ([]OrderView, error)
 	MyOrders(ctx context.Context, pageSize, pageOffset int32) ([]OrderView, error)
-	PreparationQueue(context.Context) ([]OrderView, error)
+	PreparationQueue(ctx context.Context, includeReady bool) ([]OrderView, error)
 	AdvanceStatus(context.Context, int64, string) (OrderView, error)
 	ApplyPromotion(context.Context, int64, string) (OrderView, error)
 	ApplyManualDiscount(context.Context, int64, string, string) (OrderView, error)

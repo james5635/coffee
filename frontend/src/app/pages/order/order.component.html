@@ -99,22 +99,6 @@
               Pay the full balance before accepting this order.
             </p>
           }
-          @if (order.status === OrderStatus.Accepted && canTransition('barista')) {
-            <p-button
-              label="Start preparing"
-              icon="pi pi-clock"
-              size="small"
-              (onClick)="advance(OrderStatus.Preparing)"
-            />
-          }
-          @if (order.status === OrderStatus.Preparing && canTransition('barista')) {
-            <p-button
-              label="Mark ready"
-              icon="pi pi-check"
-              size="small"
-              (onClick)="advance(OrderStatus.Ready)"
-            />
-          }
           @if (order.status === OrderStatus.Ready && canTransition('cashier')) {
             <p-button
               label="Complete"

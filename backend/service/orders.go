@@ -320,7 +320,7 @@ func (s *orderService) assembleOrders(ctx context.Context, principal utils.Princ
 	return orders, nil
 }
 
-func (s *orderService) PreparationQueue(ctx context.Context) ([]OrderView, error) {
+func (s *orderService) PreparationQueue(ctx context.Context, includeReady bool) ([]OrderView, error) {
 	principal, err := principalFor(ctx)
 	if err != nil {
 		return nil, err
@@ -328,7 +328,12 @@ func (s *orderService) PreparationQueue(ctx context.Context) ([]OrderView, error
 	if err := requirePermission(principal, "order.read.preparation_queue"); err != nil {
 		return nil, err
 	}
-	rows, err := s.repository.ListPreparationQueue(ctx)
+	var rows []db.Order
+	if includeReady {
+		rows, err = s.repository.ListPreparationAll(ctx)
+	} else {
+		rows, err = s.repository.ListPreparationQueue(ctx)
+	}
 	if err != nil {
 		return nil, err
 	}

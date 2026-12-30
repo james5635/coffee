@@ -107,10 +107,11 @@ export class OrderService {
     return this.unwrap(response, response.data?.myOrders, 'load your orders');
   }
 
-  /** Loads the preparation queue (accepted/preparing, oldest first). */
-  async preparationQueue(): Promise<OrderDetail[]> {
+  /** Loads the preparation view (queue: accepted/preparing; all also includes ready). */
+  async preparationQueue(includeReady = false): Promise<OrderDetail[]> {
     const response = await this.auth.query<PreparationQueueQuery>({
       query: PreparationQueueDocument,
+      variables: { includeReady },
     });
     return this.unwrap(response, response.data?.preparationQueue, 'load the preparation queue');
   }

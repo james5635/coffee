@@ -63,6 +63,11 @@ SELECT * FROM orders
 WHERE status IN ('accepted', 'preparing')
 ORDER BY COALESCE(accepted_at, created_at), id;
 
+-- name: ListPreparationAll :many
+SELECT * FROM orders
+WHERE status IN ('accepted', 'preparing', 'ready')
+ORDER BY COALESCE(accepted_at, created_at), id;
+
 -- name: ListOrderItems :many
 SELECT id, order_id, product_id, product_name, quantity, unit_price,
        line_total, special_instructions

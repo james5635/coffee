@@ -2,9 +2,35 @@
   <header class="mb-6 flex flex-wrap items-end justify-between gap-3">
     <div>
       <h1 class="text-2xl font-semibold tracking-tight">Preparation</h1>
-      <p class="text-sm text-surface-500">Accepted and preparing orders, oldest first.</p>
+      <p class="text-sm text-surface-500">
+        Queue shows accepted and preparing orders; All includes ready orders.
+      </p>
     </div>
-    <p-button icon="pi pi-refresh" label="Refresh" severity="secondary" [text]="true" (onClick)="load()" />
+    <div class="flex items-center gap-2">
+      <p-button
+        label="Queue"
+        icon="pi pi-list"
+        size="small"
+        [severity]="tab() === 'queue' ? 'primary' : 'secondary'"
+        [outlined]="tab() !== 'queue'"
+        (onClick)="selectTab('queue')"
+      />
+      <p-button
+        label="All"
+        icon="pi pi-th-large"
+        size="small"
+        [severity]="tab() === 'all' ? 'primary' : 'secondary'"
+        [outlined]="tab() !== 'all'"
+        (onClick)="selectTab('all')"
+      />
+      <p-button
+        icon="pi pi-refresh"
+        label="Refresh"
+        severity="secondary"
+        [text]="true"
+        (onClick)="load()"
+      />
+    </div>
   </header>
 
   @if (error()) {
@@ -18,9 +44,17 @@
       }
     </div>
   } @else if (queue().length === 0) {
-    <div class="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-surface-300 p-12 text-center text-surface-500 dark:border-surface-700">
+    <div
+      class="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-surface-300 p-12 text-center text-surface-500 dark:border-surface-700"
+    >
       <i class="pi pi-clock text-3xl" aria-hidden="true"></i>
-      <p>Nothing waiting. The counter is clear.</p>
+      <p>
+        {{
+          tab() === 'queue'
+            ? 'Nothing waiting. The counter is clear.'
+            : 'No preparation orders yet.'
+        }}
+      </p>
     </div>
   } @else {
     <div class="flex flex-col gap-4">
@@ -29,7 +63,16 @@
           <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
               <span class="text-lg font-semibold">#{{ order.orderNumber }}</span>
-              <p-tag [value]="order.status" [severity]="order.status === OrderStatus.Accepted ? 'warn' : 'info'" />
+              <p-tag
+                [value]="order.status"
+                [severity]="
+                  order.status === OrderStatus.Accepted
+                    ? 'warn'
+                    : order.status === OrderStatus.Ready
+                      ? 'success'
+                      : 'info'
+                "
+              />
             </div>
             <span class="text-sm text-surface-500">{{ elapsed(order.createdAt) }} ago</span>
           </div>
@@ -58,14 +101,27 @@
           </ul>
 
           @if (order.notes) {
-            <p class="mt-2 rounded-lg bg-surface-100 p-2 text-sm dark:bg-surface-800">Notes: {{ order.notes }}</p>
+            <p class="mt-2 rounded-lg bg-surface-100 p-2 text-sm dark:bg-surface-800">
+              Notes: {{ order.notes }}
+            </p>
           }
 
           <div class="mt-3 flex justify-end">
             @if (order.status === OrderStatus.Accepted) {
-              <p-button label="Start preparing" icon="pi pi-clock" [loading]="busy() === order.id" (onClick)="start(order)" />
+              <p-button
+                label="Start preparing"
+                icon="pi pi-clock"
+                [loading]="busy() === order.id"
+                (onClick)="start(order)"
+              />
             } @else if (order.status === OrderStatus.Preparing) {
-              <p-button label="Mark ready" icon="pi pi-check" severity="success" [loading]="busy() === order.id" (onClick)="ready(order)" />
+              <p-button
+                label="Mark ready"
+                icon="pi pi-check"
+                severity="success"
+                [loading]="busy() === order.id"
+                (onClick)="ready(order)"
+              />
             }
           </div>
         </p-card>
@@ -74,7 +130,12 @@
   }
 </section>
 
-<p-dialog [header]="'Recipe · ' + recipeTitle()" [(visible)]="recipeVisible" [modal]="true" [style]="{ width: '28rem', maxWidth: '95vw' }">
+<p-dialog
+  [header]="'Recipe · ' + recipeTitle()"
+  [(visible)]="recipeVisible"
+  [modal]="true"
+  [style]="{ width: '28rem', maxWidth: '95vw' }"
+>
   @if (recipeLoading()) {
     <p class="text-sm text-surface-500" role="status">Loading recipe…</p>
     <p-skeleton height="4rem" borderRadius="1rem" />

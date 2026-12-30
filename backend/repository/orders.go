@@ -53,6 +53,10 @@ func (p *Postgres) ListPreparationQueue(ctx context.Context) ([]db.Order, error)
 	return p.queries.ListPreparationQueue(ctx)
 }
 
+func (p *Postgres) ListPreparationAll(ctx context.Context) ([]db.Order, error) {
+	return p.queries.ListPreparationAll(ctx)
+}
+
 func (p *Postgres) ListProductsOrdered(ctx context.Context) ([]db.ListProductsOrderedRow, error) {
 	return p.queries.ListProductsOrdered(ctx)
 }

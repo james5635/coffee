@@ -15,7 +15,8 @@ import (
 type fakeOrderService struct {
 	placeOrderFn       func(context.Context, service.PlaceOrderInput) (service.OrderView, error)
 	getOrderFn         func(context.Context, int64) (service.OrderView, error)
-	prepQueueFn        func(context.Context) ([]service.OrderView, error)
+	prepQueueFn        func(context.Context, bool) ([]service.OrderView, error)
+	lastIncludeReady   bool
 	advanceStatusFn    func(context.Context, int64, string) (service.OrderView, error)
 	completeOrderFn    func(context.Context, int64, *string) (service.OrderView, error)
 	importReportDemoFn func(context.Context) error
@@ -35,9 +36,10 @@ func (f *fakeOrderService) GetOrder(ctx context.Context, id int64) (service.Orde
 	return service.OrderView{}, nil
 }
 
-func (f *fakeOrderService) PreparationQueue(ctx context.Context) ([]service.OrderView, error) {
+func (f *fakeOrderService) PreparationQueue(ctx context.Context, includeReady bool) ([]service.OrderView, error) {
+	f.lastIncludeReady = includeReady
 	if f.prepQueueFn != nil {
-		return f.prepQueueFn(ctx)
+		return f.prepQueueFn(ctx, includeReady)
 	}
 	return nil, nil
 }
@@ -124,6 +126,24 @@ func TestCompleteOrderResolverMapsServiceErrors(t *testing.T) {
 				t.Fatalf("error = %v, want %v", err, tc.want)
 			}
 		})
+	}
+}
+
+func TestPreparationQueueResolverForwardsIncludeReady(t *testing.T) {
+	svc := &fakeOrderService{}
+	r := &queryResolver{&Resolver{Ordering: svc}}
+	include := true
+	if _, err := r.PreparationQueue(context.Background(), &include); err != nil {
+		t.Fatalf("PreparationQueue: %v", err)
+	}
+	if !svc.lastIncludeReady {
+		t.Fatal("includeReady=true was not forwarded")
+	}
+	if _, err := r.PreparationQueue(context.Background(), nil); err != nil {
+		t.Fatalf("PreparationQueue default: %v", err)
+	}
+	if svc.lastIncludeReady {
+		t.Fatal("default includeReady should be false")
 	}
 }
 
