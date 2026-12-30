@@ -1,4 +1,6 @@
-# Data Flow Diagram
+# System Diagrams
+
+## 1. Data Flow Diagram
 
 ```mermaid
 flowchart LR
@@ -88,4 +90,82 @@ flowchart LR
   ADMIN -->|"audit query"| P8
   S8 -->|"audit entries"| P8
   P8 -->|"audit log"| ADMIN
+```
+
+## 2. Use Case Diagram
+
+```mermaid
+usecase
+  direction LR
+  actor Admin
+  actor Cashier
+  actor Barista
+  actor Customer("Customer / Guest")
+
+  systemBoundary App["koffchak"]
+    SignIn("Sign in / refresh session")
+    BrowseMenu("Browse menu")
+    PlaceOrder("Place order")
+    CalculateTotals("Calculate totals & tax")
+    PayOrder("Pay for order")
+    VerifyPayment("Verify full payment")
+    AcceptOrder("Accept paid order")
+    PrepareOrder("Prepare & mark ready")
+    CompleteOrder("Complete order")
+    CancelOrder("Cancel order")
+    IssueRefund("Issue refund")
+    ViewReports("View sales reports")
+    ManageCatalog("Manage catalog & media")
+    ManageUsers("Manage users, roles & settings")
+    ManageInventory("Manage inventory & purchasing")
+    ViewAudit("View audit logs")
+    UseChat("Chat with assistant & history")
+  end
+
+  Admin --> SignIn
+  Cashier --> SignIn
+  Barista --> SignIn
+  Customer --> SignIn
+
+  Admin --> BrowseMenu
+  Cashier --> BrowseMenu
+  Barista --> BrowseMenu
+  Customer --> BrowseMenu
+
+  Admin --> PlaceOrder
+  Cashier --> PlaceOrder
+  Customer --> PlaceOrder
+  PlaceOrder ..> : include CalculateTotals
+
+  Admin --> PayOrder
+  Cashier --> PayOrder
+  Customer --> PayOrder
+
+  Cashier --> AcceptOrder
+  Admin --> AcceptOrder
+  AcceptOrder ..> : include VerifyPayment
+
+  Barista --> PrepareOrder
+  Admin --> PrepareOrder
+
+  Cashier --> CompleteOrder
+  Admin --> CompleteOrder
+  CompleteOrder ..> : include VerifyPayment
+
+  Customer --> CancelOrder
+  Cashier --> CancelOrder
+  Admin --> CancelOrder
+  CancelOrder ..> : extend IssueRefund
+
+  Cashier --> IssueRefund
+  Admin --> IssueRefund
+
+  Admin --> ViewReports
+  Cashier --> ViewReports
+
+  Admin --> ManageCatalog
+  Admin --> ManageUsers
+  Admin --> ManageInventory
+  Admin --> ViewAudit
+  Admin --> UseChat
 ```
