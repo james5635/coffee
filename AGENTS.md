@@ -178,10 +178,12 @@ Read before the relevant work:
 
 | File | Use it for |
 |---|---|
+| `docs/architecture.md` | Runtime pieces, backend layering, request flow, data/configuration, codegen pipeline and design decisions. |
 | `docs/business-rules.md` | `BR-*` rules. **Authoritative:** if a requirement and a rule disagree, the rule wins. |
 | `docs/functional-requirements.md` | Product requirements. Read with the business rules before implementing or reviewing backend behavior. |
+| `docs/development-workflow.md` | Setup, environment configuration, Task reference, testing/verification, SDD/TDD, generated files and commits. |
+| `docs/web-ui.md` | Angular frontend stack, structure, routes/access, screens, auth/session model, styling conventions and testing expectations. |
 | `README.md` | Runbook, shipped scope, roles and permission model. |
-| `docs/plans.md` | Broader product planning. |
 | `PRODUCT.md` | Durable product truth (users, positioning, constraints, principles). Read before changing scope, positioning, or lasting user-facing behavior. |
 | `DESIGN.md` | Visual design system ("The Counter at Dawn"; Brewed Honey accent on Roast Stone neutrals). Read before UI work. Sidecar: `.impeccable/design.json`. |
 | `docs/superpowers/` | Gitignored local agent workspace: design docs, specs and plans for past phases (e.g. `backend-completion.md`, `backend-review-fixes.md`, `backend-rule-completion.md`). |
