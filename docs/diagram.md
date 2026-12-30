@@ -2,49 +2,90 @@
 
 ```mermaid
 flowchart LR
-  subgraph Roles["Four roles"]
-    ADMIN["admin"]
-    CASHIER["cashier"]
-    BARISTA["barista"]
-    CUSTOMER["customer / guest"]
+  subgraph Roles["External entities — four roles"]
+    ADMIN["Admin"]
+    CASHIER["Cashier"]
+    BARISTA["Barista"]
+    CUSTOMER["Customer / Guest"]
   end
 
-  Browser["Browser"]
+  LLM["Model endpoint<br/>(external system)"]
 
-  subgraph Frontend["Angular 22 (SSR)"]
-    UI["Pages + Apollo Client<br/>(access token in memory,<br/>refresh token in HttpOnly cookie)"]
-    SSR["Express SSR server"]
-    CHAT["POST /api/chat<br/>(AI SDK Chat, admin only)"]
-  end
+  P1("1. Authenticate users")
+  P2("2. Serve & maintain catalog")
+  P3("3. Place & price orders")
+  P4("4. Record payments & refunds")
+  P5("5. Accept, prepare & complete orders")
+  P6("6. Produce reports")
+  P7("7. Answer admin chat")
+  P8("8. Review audit logs")
 
-  subgraph Backend["Go GraphQL API (:8030)"]
-    MW["sourceIPMiddleware +<br/>bearerMiddleware → Principal"]
-    GQL["gqlgen /query"]
-    RES["resolvers"]
-    SVC["services<br/>(business rules + permissions)"]
-    REPO["repository ports + sqlc queries"]
-    MEDIA["GET /products/*"]
-  end
+  S1[("D1 Users, roles & tokens")]
+  S2[("D2 Catalog")]
+  S3[("D3 Product images")]
+  S4[("D4 Orders")]
+  S5[("D5 Payments & refunds")]
+  S6[("D6 Inventory & recipes")]
+  S7[("D7 Chats & messages")]
+  S8[("D8 Audit logs")]
 
-  PG[("PostgreSQL<br/>users, roles, catalog, orders,<br/>payments, inventory, chats, audit_logs")]
-  S3[("SeaweedFS<br/>my-bucket/products")]
-  LLM["OpenAI-compatible model<br/>(PROVIDER_URL / MODEL_NAME)"]
+  %% Authentication
+  Roles -->|"credentials"| P1
+  P1 -->|"access token + refresh cookie"| Roles
+  P1 <-->|"credentials, role grants, token hashes"| S1
 
-  ADMIN --> Browser
-  CASHIER --> Browser
-  BARISTA --> Browser
-  CUSTOMER --> Browser
-  Browser --> UI
-  Browser -->|"streaming chat"| CHAT
+  %% Catalog and media
+  Roles -->|"catalog queries"| P2
+  ADMIN -->|"catalog edits & uploads"| P2
+  CASHIER -->|"stock availability edits"| P2
+  P2 -->|"menu & image bytes"| Roles
+  P2 <-->|"categories, products, modifiers"| S2
+  P2 <-->|"image bytes"| S3
+  P2 -->|"catalog audit entries"| S8
 
-  UI -->|"/query (bearer + cookie)"| MW
-  UI -->|"/products/*"| MEDIA
-  CHAT -->|"streamText + listMenuCoffee"| LLM
-  CHAT -->|"Apollo Client core<br/>(caller bearer)"| MW
-  CHAT -->|"onFinish: createChat /<br/>appendChatMessages"| MW
-  UI -->|"chats / chat(id)"| MW
+  %% Orders
+  CUSTOMER -->|"cart & order request"| P3
+  CASHIER -->|"cart & order request"| P3
+  ADMIN -->|"cart & order request"| P3
+  P3 -->|"priced order"| Roles
+  P3 -->|"orders & price snapshots"| S4
 
-  MW --> GQL --> RES --> SVC --> REPO --> PG
-  MEDIA --> S3
-  SVC -.->|"media uploads (seeder)"| S3
+  %% Payments and refunds
+  CUSTOMER -->|"cash / QR payment"| P4
+  CASHIER -->|"payment / refund request"| P4
+  ADMIN -->|"payment / refund request"| P4
+  P4 -->|"receipt"| Roles
+  P4 -->|"payment & refund events"| S5
+  P4 -->|"refund audit entries"| S8
+
+  %% Preparation and completion
+  CASHIER -->|"accept / complete"| P5
+  BARISTA -->|"prepare / mark ready"| P5
+  ADMIN -->|"status change / force complete"| P5
+  P5 -->|"order status & prep queue"| Roles
+  P5 <-->|"orders & status history"| S4
+  P5 <-->|"recipes & stock levels"| S6
+  P5 -->|"completion audit entries"| S8
+
+  %% Reports
+  ADMIN -->|"report period"| P6
+  CASHIER -->|"today's sales period"| P6
+  P6 -->|"sales report"| Roles
+  S4 -->|"order lines"| P6
+  S5 -->|"payments & refunds"| P6
+  S6 -->|"received purchase costs"| P6
+
+  %% Admin chat
+  ADMIN -->|"question + bearer token"| P7
+  P7 -->|"prompt & menu tool query"| LLM
+  LLM -->|"streamed answer"| P7
+  P7 -->|"menu tool query"| P2
+  P2 -->|"menu data"| P7
+  P7 -->|"streamed answer"| ADMIN
+  P7 <-->|"chats & messages"| S7
+
+  %% Audit review
+  ADMIN -->|"audit query"| P8
+  S8 -->|"audit entries"| P8
+  P8 -->|"audit log"| ADMIN
 ```
