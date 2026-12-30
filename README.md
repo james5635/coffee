@@ -91,7 +91,20 @@ Resolvers translate GraphQL inputs/outputs, services enforce business rules and 
 - Product images are embedded in the Go seeder (`backend/cmd/seed/images/`), uploaded to `my-bucket/products/`, and served through the backend at `/products/*`. [`config/s3.json`](config/s3.json) holds dev-only credentials (anonymous read; `admin/secret` for signed writes).
 - After schema changes: `cd backend && go run github.com/99designs/gqlgen generate`. After query changes: `task generate`.
 - The seed is idempotent (`task seed` can be run repeatedly).
-- Conventions (SDD/TDD, commit format) are in [`AGENTS.md`](AGENTS.md); requirements and business rules are in [`docs/`](docs/).
+
+## Documentation
+
+Top-level guides in [`docs/`](docs/):
+
+| File | What it covers |
+| --- | --- |
+| [`docs/architecture.md`](docs/architecture.md) | Runtime pieces, backend layering, request flow, data/configuration, code generation pipeline, testing and design decisions. |
+| [`docs/functional-requirements.md`](docs/functional-requirements.md) | Product requirements (`FR-*`): actors, access matrix and what each module must do. |
+| [`docs/business-rules.md`](docs/business-rules.md) | Authoritative invariants (`BR-*`) and their test mappings; wins when a requirement and a rule disagree. |
+| [`docs/development-workflow.md`](docs/development-workflow.md) | Setup, environment configuration, daily loop, Task reference, SDD/TDD, generated files, commits and troubleshooting. |
+| [`docs/web-ui.md`](docs/web-ui.md) | Angular frontend stack, structure, routes/access, screens, auth/session model, styling conventions and testing expectations. |
+
+Conventions (SDD/TDD, commit format) are in [`AGENTS.md`](AGENTS.md), durable product truth in [`PRODUCT.md`](PRODUCT.md), and the visual system in [`DESIGN.md`](DESIGN.md). `docs/superpowers/` is a gitignored local workspace for design docs, specs and plans.
 
 ## License
 
