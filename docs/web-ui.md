@@ -38,7 +38,7 @@ GraphQL documents live in `frontend/src/graphql/operations/*.graphql`; the gener
 | `/login` | Sign in | Public (outside the workspace layout) |
 | `/menu` | Menu browsing | Public |
 | `/order` | Order / checkout | Public (cart browsing); sign-in required to place an order; staff payment panel gated by `payment.accept` |
-| `/prep` | Preparation queue | Signed in (`authGuard`) |
+| `/prep` | Preparation | Signed in (`authGuard`) |
 | `/payments` | Payments & refunds | Signed in (`authGuard`) |
 | `/reports` | Sales reports | Signed in (`authGuard`) |
 | `/` | Workspace cards | Signed in (`authGuard`) |
@@ -53,7 +53,7 @@ Lazy-loaded routes keep cart browsing and staff screens out of the initial bundl
 | Nav entry | Gated by |
 | --- | --- |
 | Menu, Order | Always visible |
-| Prep queue | `order.read.preparation_queue` |
+| Preparation | `order.read.preparation_queue` |
 | Payments | `payment.accept` |
 | Reports | `report.sales.read` |
 
@@ -64,7 +64,7 @@ When a token carries no permission claim, gating falls back to "authenticated on
 - **Login** (`/login`): email/password sign-in; stores the access token in memory and relies on the HttpOnly refresh cookie.
 - **Menu** (`/menu`): categories and available products with modifier choices.
 - **Order** (`/order`): build a cart, choose modifiers, place an order (signed-in customers) or take one for a walk-in/customer (staff), see the confirmation. Staff see a payment panel (permission-gated) to look up an order, prefill its balance, record a payment, and see errors such as `INSUFFICIENT_BALANCE`.
-- **Preparation queue** (`/prep`): incoming orders with items/customizations; staff advance status (`accepted → preparing → ready → completed`).
+- **Preparation** (`/prep`): incoming orders with items/customizations; staff advance status (`accepted → preparing → ready → completed`).
 - **Payments** (`/payments`): look up an order, view its balance/history, record payments or refunds.
 - **Reports** (`/reports`): sales summary sections (today/yesterday, trend, top items, hours, payment split, refunds).
 - **Shell** (`/`): signed-in landing page with workspace cards.
@@ -83,7 +83,7 @@ When a token carries no permission claim, gating falls back to "authenticated on
 ├────────────────┬─────────────────────────────────────────────────────────────┤
 │  ▸ Menu        │                                                             │
 │    Order       │                                                             │
-│    Prep queue  │                       page content                          │
+│    Preparation │                       page content                          │
 │    Payments    │                                                             │
 │    Reports     │                                                             │
 │                │                                                             │
@@ -103,7 +103,7 @@ Top bar with a drawer; the same gated entries as the sidebar.
 ├────────────────────────────────────┤   ├────────────────────────────────────┤
 │                                    │   │  Menu                              │
 │                                    │   │  Order                             │
-│            page content            │   │  Prep queue                        │
+│            page content            │   │  Preparation                       │
 │                                    │   │  Payments                          │
 │                                    │   │  Reports                           │
 │                                    │   │  ────────────────────────────────  │
@@ -211,7 +211,7 @@ Cart on the left, server-computed summary on the right. Staff can attach a custo
 ├─────────────────┬────────────────────────────────────────────────────────────┤
 │  Menu           │  Order                                                     │
 │  ▸ Order        │                                                            │
-│  Prep queue     │  ┌─ Cart ───────────────────────────┐ ┌─ Summary ─────────┐│
+│  Preparation    │  ┌─ Cart ───────────────────────────┐ ┌─ Summary ─────────┐│
 │  Payments       │  │  Cappuccino                  1   │ │  Subtotal  $8.50  ││
 │  Reports        │  │    · Oat milk             +$0.75 │ │  Discount  $0.00  ││
 │                 │  │    · Extra shot           +$0.50 │ │  Tax       $0.85  ││
@@ -291,7 +291,7 @@ Shown on the Order screen (or after placing one) when the caller holds `payment.
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
-### 5.9 Preparation queue (`/prep`)
+### 5.9 Preparation (`/prep`)
 
 Oldest accepted order first. Tickets show items, customizations and notes but no customer email or phone (BR-PREP-02).
 
@@ -299,8 +299,8 @@ Oldest accepted order first. Tickets show items, customizations and notes but no
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │  koffchak                                          Bree Barista · barista ▾  │
 ├─────────────────┬────────────────────────────────────────────────────────────┤
-│  Menu           │  Preparation queue      [ Accepted ] [ Preparing ] [ All ] │
-│  Prep queue     │                                                            │
+│  Menu           │  Preparation            [ Accepted ] [ Preparing ] [ All ] │
+│  Preparation    │                                                            │
 │  Payments       │  ┌─ #1040 ────────────────────────────── ACCEPTED · 12:03 ┐│
 │                 │  │  Cara Customer · Takeaway                              ││
 │                 │  │  2× Cappuccino                                         ││
@@ -330,7 +330,7 @@ Look up an order, read its balance and history, then record a payment or issue a
 ├─────────────────┬────────────────────────────────────────────────────────────┤
 │  Menu           │  Payments & refunds                                        │
 │  Order          │                                                            │
-│  Prep queue     │  Order number   ┌────────────────────┐   [ Look up ]       │
+│  Preparation    │  Order number   ┌────────────────────┐   [ Look up ]       │
 │  Payments       │                 │ 1042               │                     │
 │                 │                 └────────────────────┘                     │
 │                 │  ┌────────────────────────────────────────────────────────┐│
@@ -359,7 +359,7 @@ Look up an order, read its balance and history, then record a payment or issue a
 ├─────────────────┬────────────────────────────────────────────────────────────┤
 │  Menu           │  Reports             [ Today ] [ 7 days ] [ 30 days ]      │
 │  Order          │                                                            │
-│  Prep queue     │  ┌─ Net sales ┐ ┌─ Gross ────┐ ┌─ Orders ┐ ┌─ Avg ──────┐  │
+│  Preparation    │  ┌─ Net sales ┐ ┌─ Gross ────┐ ┌─ Orders ┐ ┌─ Avg ──────┐  │
 │  Payments       │  │  $377.20   │ │  $381.75   │ │  51     │ │  $7.40     │  │
 │  Reports        │  └────────────┘ └────────────┘ └─────────┘ └────────────┘  │
 │                 │                                                            │
@@ -386,7 +386,7 @@ Signed-in landing page. Cards are role-aware: each card is rendered only when th
 │  Home           │  Good afternoon, Ada                                       │
 │  Menu           │                                                            │
 │  Order          │  ┌─────────────────────────┐ ┌─────────────────────────┐   │
-│  Prep queue     │  │  Order                  │ │  Preparation queue (4)  │   │
+│  Preparation    │  │  Order                  │ │  Preparation (4)        │   │
 │  Payments       │  │  Take an order          │ │  Oldest waiting 12:03   │   │
 │  Reports        │  └─────────────────────────┘ └─────────────────────────┘   │
 │                 │  ┌─────────────────────────┐ ┌─────────────────────────┐   │

@@ -33,7 +33,7 @@ One independent coffee shop, counter service.
 Confirmed capabilities (all shipped and tested):
 
 - Public menu browsing — categories, products, modifier groups; anonymous customer order placement.
-- Staff: ordering/checkout with confirmation, prep queue (advance ACCEPTED→PREPARING→READY, cancel), payments & refunds (record counter payments, issue refunds; `INSUFFICIENT_BALANCE` handling), sales reports dashboard (`report.sales.read`).
+- Staff: ordering/checkout with confirmation, preparation (advance ACCEPTED→PREPARING→READY, cancel), payments & refunds (record counter payments, issue refunds; `INSUFFICIENT_BALANCE` handling), sales reports dashboard (`report.sales.read`).
 - Auth: login/refresh/logout with short-lived access JWT (memory only) + HttpOnly refresh cookie, boot restore, auth guard; 401 refresh orchestration.
 - Staff screens hide actions the current user cannot perform (decoded JWT claims + auth-only fallback); the backend service layer enforces permissions (`order.read.preparation_queue`, `order.update_status`, `payment.accept`, `payment.refund`, `report.sales.read`) and remains the permission boundary.
 

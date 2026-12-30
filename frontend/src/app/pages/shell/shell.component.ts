@@ -47,7 +47,7 @@ export class ShellComponent implements OnInit {
       { title: 'Order', description: 'Build an order at the counter', icon: 'pi pi-receipt', route: '/order' },
     ];
     if (this.authState.hasPermission('order.read.preparation_queue')) {
-      cards.push({ title: 'Preparation queue', description: 'Accepted and preparing orders', icon: 'pi pi-clock', route: '/prep' });
+      cards.push({ title: 'Preparation', description: 'Accepted and preparing orders', icon: 'pi pi-clock', route: '/prep' });
     }
     if (this.authState.hasPermission('payment.accept') || this.authState.hasPermission('payment.refund')) {
       cards.push({ title: 'Payments', description: 'Take payment or issue a refund', icon: 'pi pi-wallet', route: '/payments' });

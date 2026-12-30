@@ -64,7 +64,7 @@ flowchart LR
   CASHIER -->|"accept / complete"| P5
   BARISTA -->|"prepare / mark ready"| P5
   ADMIN -->|"status change / force complete"| P5
-  P5 -->|"order status & prep queue"| Roles
+  P5 -->|"order status & preparation"| Roles
   P5 <-->|"orders & status history"| S4
   P5 <-->|"recipes & stock levels"| S6
   P5 -->|"completion audit entries"| S8

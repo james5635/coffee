@@ -13,7 +13,7 @@ import { OrderError, OrderService } from '../../services/order.service';
 import { createDelayedLoading } from '../../utils/delayed-loading';
 
 /**
- * Preparation queue: accepted and preparing orders, oldest first. Baristas
+ * Preparation: accepted and preparing orders, oldest first. Baristas
  * move an order through preparing → ready; the backend validates each step.
  */
 @Component({

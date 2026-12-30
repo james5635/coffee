@@ -89,16 +89,16 @@ describe('WorkspaceLayoutComponent', () => {
     expect(within(sidebar).getByRole('link', { name: 'Menu' })).toBeTruthy();
     expect(within(sidebar).getByRole('link', { name: 'Order' })).toBeTruthy();
     expect(within(sidebar).getByRole('link', { name: 'Payments' })).toBeTruthy();
-    expect(within(sidebar).queryByRole('link', { name: 'Prep queue' })).toBeNull();
+    expect(within(sidebar).queryByRole('link', { name: 'Preparation' })).toBeNull();
     expect(within(sidebar).queryByRole('link', { name: 'Reports' })).toBeNull();
   });
 
-  it('shows the prep queue and reports when the claims allow them', async () => {
+  it('shows the preparation and reports when the claims allow them', async () => {
     authState.hasPermission.mockReturnValue(true);
     await setup();
     const sidebar = screen.getByRole('complementary', { name: 'Workspace' });
 
-    expect(within(sidebar).getByRole('link', { name: 'Prep queue' })).toBeTruthy();
+    expect(within(sidebar).getByRole('link', { name: 'Preparation' })).toBeTruthy();
     expect(within(sidebar).getByRole('link', { name: 'Reports' })).toBeTruthy();
   });
 

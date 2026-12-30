@@ -112,7 +112,7 @@ export class OrderService {
     const response = await this.auth.query<PreparationQueueQuery>({
       query: PreparationQueueDocument,
     });
-    return this.unwrap(response, response.data?.preparationQueue, 'load the prep queue');
+    return this.unwrap(response, response.data?.preparationQueue, 'load the preparation queue');
   }
 
   /** Advances an order through the allowed lifecycle transitions. */

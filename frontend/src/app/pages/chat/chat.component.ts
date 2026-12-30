@@ -72,7 +72,7 @@ export function deriveChatTitle(messages: UIMessage[]): string {
           [messages]="aiMessages()"
           [status]="aiStatus()"
           title=""
-          emptyDescription="Ask a question about the counter, orders or prep queue."
+          emptyDescription="Ask a question about the counter, orders or preparation."
           (send)="onSend($event)"
           (stop)="onStop()"
           (retry)="onRetry($event)"

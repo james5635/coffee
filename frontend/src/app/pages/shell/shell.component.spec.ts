@@ -40,12 +40,12 @@ describe('ShellComponent', () => {
 
   it('hides staff cards without permission', async () => {
     await setup([]);
-    expect(screen.queryByText('Preparation queue')).toBeNull();
+    expect(screen.queryByText('Preparation')).toBeNull();
   });
 
   it('shows staff cards with permission', async () => {
     await setup(['order.read.preparation_queue']);
-    expect(screen.getByText('Preparation queue')).toBeTruthy();
+    expect(screen.getByText('Preparation')).toBeTruthy();
   });
 
   it('shows customer order history to non-staff users', async () => {

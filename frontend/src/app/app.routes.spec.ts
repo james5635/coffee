@@ -45,7 +45,7 @@ describe('app routes', () => {
     expect(order?.canActivate).toBeUndefined();
   });
 
-  it('protects the prep queue behind the auth guard', () => {
+  it('protects preparation behind the auth guard', () => {
     const prep = layoutChildren().find((route) => route.path === 'prep');
 
     expect(prep?.component).toBeUndefined();

@@ -34,7 +34,7 @@ export const routes: Routes = [
       // code is not part of the initial bundle.
       {
         path: 'prep',
-        title: 'Coffee Shop — Preparation queue',
+        title: 'Coffee Shop — Preparation',
         loadComponent: () =>
           import('./pages/prep/prep.component').then((m) => m.PrepComponent),
         canActivate: [authGuard],

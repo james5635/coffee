@@ -41,7 +41,7 @@ The schema lives under [`backend/graphql/schema/`](backend/graphql/schema/) (spl
 
 - Public menu browsing: categories, available products, modifier groups.
 - Customer order placement (anonymous or authenticated); prices, line totals, and tax are computed server-side and snapshotted.
-- Preparation queue and validated order status transitions.
+- Preparation of accepted orders and validated order status transitions.
 - Offline payment/refund recording against order balances (records events; does not charge cards).
 - Auth: `login`, `refreshToken`, `logout` (in-memory access token, HttpOnly refresh cookie).
 - Staff sales reports (`salesSummary`), gated by `report.sales.read`.

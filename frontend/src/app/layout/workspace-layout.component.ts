@@ -193,7 +193,7 @@ export class WorkspaceLayoutComponent implements OnInit {
       { label: 'Order', icon: 'pi pi-receipt', route: '/order' },
     ];
     if (this.canViewPrepQueue()) {
-      entries.push({ label: 'Prep queue', icon: 'pi pi-clock', route: '/prep' });
+      entries.push({ label: 'Preparation', icon: 'pi pi-clock', route: '/prep' });
     }
     if (this.canManagePayments()) {
       entries.push({ label: 'Payments', icon: 'pi pi-wallet', route: '/payments' });
