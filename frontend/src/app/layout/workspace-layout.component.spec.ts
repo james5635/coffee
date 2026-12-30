@@ -87,7 +87,7 @@ describe('WorkspaceLayoutComponent', () => {
     const sidebar = screen.getByRole('complementary', { name: 'Workspace' });
 
     expect(within(sidebar).getByRole('link', { name: 'Menu' })).toBeTruthy();
-    expect(within(sidebar).getByRole('link', { name: 'New order' })).toBeTruthy();
+    expect(within(sidebar).getByRole('link', { name: 'Order' })).toBeTruthy();
     expect(within(sidebar).getByRole('link', { name: 'Payments' })).toBeTruthy();
     expect(within(sidebar).queryByRole('link', { name: 'Prep queue' })).toBeNull();
     expect(within(sidebar).queryByRole('link', { name: 'Reports' })).toBeNull();

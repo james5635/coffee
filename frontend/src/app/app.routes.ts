@@ -7,7 +7,7 @@ import { ShellComponent } from './pages/shell/shell.component';
 export const routes: Routes = [
   // Every route except /login renders inside the shared workspace layout
   // (left sidebar with the app navigation, mobile top bar + drawer). The
-  // layout itself is public — customers get Menu and New order; staff links are
+  // layout itself is public — customers get Menu and Order; staff links are
   // permission-gated inside the layout and the backend remains the boundary.
   {
     path: '',
@@ -24,7 +24,7 @@ export const routes: Routes = [
       // initial bundle until the customer actually starts an order.
       {
         path: 'order',
-        title: 'Coffee Shop — New order',
+        title: 'Coffee Shop — Order',
         loadComponent: () =>
           import('./pages/order/order.component').then((m) => m.OrderComponent),
       },

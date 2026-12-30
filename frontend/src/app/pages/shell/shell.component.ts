@@ -44,7 +44,7 @@ export class ShellComponent implements OnInit {
   protected readonly cards = computed<WorkspaceCard[]>(() => {
     const cards: WorkspaceCard[] = [
       { title: 'Menu', description: 'Browse drinks and pastries', icon: 'pi pi-shopping-cart', route: '/menu' },
-      { title: 'New order', description: 'Build an order at the counter', icon: 'pi pi-receipt', route: '/order' },
+      { title: 'Order', description: 'Build an order at the counter', icon: 'pi pi-receipt', route: '/order' },
     ];
     if (this.authState.hasPermission('order.read.preparation_queue')) {
       cards.push({ title: 'Preparation queue', description: 'Accepted and preparing orders', icon: 'pi pi-clock', route: '/prep' });

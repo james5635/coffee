@@ -37,7 +37,7 @@ GraphQL documents live in `frontend/src/graphql/operations/*.graphql`; the gener
 | --- | --- | --- |
 | `/login` | Sign in | Public (outside the workspace layout) |
 | `/menu` | Menu browsing | Public |
-| `/order` | New order / checkout | Public (cart browsing); sign-in required to place an order; staff payment panel gated by `payment.accept` |
+| `/order` | Order / checkout | Public (cart browsing); sign-in required to place an order; staff payment panel gated by `payment.accept` |
 | `/prep` | Preparation queue | Signed in (`authGuard`) |
 | `/payments` | Payments & refunds | Signed in (`authGuard`) |
 | `/reports` | Sales reports | Signed in (`authGuard`) |
@@ -52,7 +52,7 @@ Lazy-loaded routes keep cart browsing and staff screens out of the initial bundl
 
 | Nav entry | Gated by |
 | --- | --- |
-| Menu, New order | Always visible |
+| Menu, Order | Always visible |
 | Prep queue | `order.read.preparation_queue` |
 | Payments | `payment.accept` |
 | Reports | `report.sales.read` |
@@ -82,7 +82,7 @@ When a token carries no permission claim, gating falls back to "authenticated on
 │  koffchak                                             Ada Admin · admin  ▾   │
 ├────────────────┬─────────────────────────────────────────────────────────────┤
 │  ▸ Menu        │                                                             │
-│    New order   │                                                             │
+│    Order       │                                                             │
 │    Prep queue  │                       page content                          │
 │    Payments    │                                                             │
 │    Reports     │                                                             │
@@ -102,7 +102,7 @@ Top bar with a drawer; the same gated entries as the sidebar.
 │  ☰   koffchak              Cart 2  │   │  ☰   koffchak                ✕     │
 ├────────────────────────────────────┤   ├────────────────────────────────────┤
 │                                    │   │  Menu                              │
-│                                    │   │  New order                         │
+│                                    │   │  Order                             │
 │            page content            │   │  Prep queue                        │
 │                                    │   │  Payments                          │
 │                                    │   │  Reports                           │
@@ -209,8 +209,8 @@ Cart on the left, server-computed summary on the right. Staff can attach a custo
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │  koffchak                                             Ada Admin · admin  ▾   │
 ├─────────────────┬────────────────────────────────────────────────────────────┤
-│  Menu           │  New order                                                 │
-│  ▸ New order    │                                                            │
+│  Menu           │  Order                                                     │
+│  ▸ Order        │                                                            │
 │  Prep queue     │  ┌─ Cart ───────────────────────────┐ ┌─ Summary ─────────┐│
 │  Payments       │  │  Cappuccino                  1   │ │  Subtotal  $8.50  ││
 │  Reports        │  │    · Oat milk             +$0.75 │ │  Discount  $0.00  ││
@@ -329,7 +329,7 @@ Look up an order, read its balance and history, then record a payment or issue a
 │  koffchak                                          Cass Cashier · cashier ▾  │
 ├─────────────────┬────────────────────────────────────────────────────────────┤
 │  Menu           │  Payments & refunds                                        │
-│  New order      │                                                            │
+│  Order          │                                                            │
 │  Prep queue     │  Order number   ┌────────────────────┐   [ Look up ]       │
 │  Payments       │                 │ 1042               │                     │
 │                 │                 └────────────────────┘                     │
@@ -358,7 +358,7 @@ Look up an order, read its balance and history, then record a payment or issue a
 │  koffchak                                             Ada Admin · admin  ▾   │
 ├─────────────────┬────────────────────────────────────────────────────────────┤
 │  Menu           │  Reports             [ Today ] [ 7 days ] [ 30 days ]      │
-│  New order      │                                                            │
+│  Order          │                                                            │
 │  Prep queue     │  ┌─ Net sales ┐ ┌─ Gross ────┐ ┌─ Orders ┐ ┌─ Avg ──────┐  │
 │  Payments       │  │  $377.20   │ │  $381.75   │ │  51     │ │  $7.40     │  │
 │  Reports        │  └────────────┘ └────────────┘ └─────────┘ └────────────┘  │
@@ -385,8 +385,8 @@ Signed-in landing page. Cards are role-aware: each card is rendered only when th
 ├─────────────────┬────────────────────────────────────────────────────────────┤
 │  Home           │  Good afternoon, Ada                                       │
 │  Menu           │                                                            │
-│  New order      │  ┌─────────────────────────┐ ┌─────────────────────────┐   │
-│  Prep queue     │  │  New order              │ │  Preparation queue (4)  │   │
+│  Order          │  ┌─────────────────────────┐ ┌─────────────────────────┐   │
+│  Prep queue     │  │  Order                  │ │  Preparation queue (4)  │   │
 │  Payments       │  │  Take an order          │ │  Oldest waiting 12:03   │   │
 │  Reports        │  └─────────────────────────┘ └─────────────────────────┘   │
 │                 │  ┌─────────────────────────┐ ┌─────────────────────────┐   │

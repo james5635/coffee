@@ -35,7 +35,7 @@ describe('ShellComponent', () => {
   it('always shows the catalog and order cards', async () => {
     await setup([]);
     expect(screen.getByText('Menu')).toBeTruthy();
-    expect(screen.getByText('New order')).toBeTruthy();
+    expect(screen.getByText('Order')).toBeTruthy();
   });
 
   it('hides staff cards without permission', async () => {

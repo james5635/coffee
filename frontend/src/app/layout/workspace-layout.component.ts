@@ -190,7 +190,7 @@ export class WorkspaceLayoutComponent implements OnInit {
   protected readonly nav = computed<NavEntry[]>(() => {
     const entries: NavEntry[] = [
       { label: 'Menu', icon: 'pi pi-shopping-cart', route: '/menu' },
-      { label: 'New order', icon: 'pi pi-receipt', route: '/order' },
+      { label: 'Order', icon: 'pi pi-receipt', route: '/order' },
     ];
     if (this.canViewPrepQueue()) {
       entries.push({ label: 'Prep queue', icon: 'pi pi-clock', route: '/prep' });
