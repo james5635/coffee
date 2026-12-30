@@ -95,12 +95,12 @@ flowchart LR
 ## 2. Use Case Diagram
 
 ```mermaid
-usecase
+usecase-beta
   direction LR
   actor Admin
   actor Cashier
   actor Barista
-  actor Customer("Customer / Guest")
+  actor Customer
 
   systemBoundary App["koffchak"]
     SignIn("Sign in / refresh session")
@@ -169,3 +169,4 @@ usecase
   Admin --> ViewAudit
   Admin --> UseChat
 ```
+
