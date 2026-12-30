@@ -37,7 +37,7 @@ describe('app routes', () => {
     expect(menu?.canActivate).toBeUndefined();
   });
 
-  it('exposes /order as a public guest checkout route', () => {
+  it('exposes /order as a public customer checkout route', () => {
     const order = layoutChildren().find((route) => route.path === 'order');
 
     expect(order?.component).toBeUndefined();

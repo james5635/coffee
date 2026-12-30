@@ -40,13 +40,13 @@ Created by `task seed`. Every account uses the password **`password123`**.
 The schema lives under [`backend/graphql/schema/`](backend/graphql/schema/) (split by domain). Implemented operations:
 
 - Public menu browsing: categories, available products, modifier groups.
-- Guest and authenticated order placement; prices, line totals, and tax are computed server-side and snapshotted.
+- Customer order placement (anonymous or authenticated); prices, line totals, and tax are computed server-side and snapshotted.
 - Preparation queue and validated order status transitions.
 - Offline payment/refund recording against order balances (records events; does not charge cards).
 - Auth: `login`, `refreshToken`, `logout` (in-memory access token, HttpOnly refresh cookie).
 - Staff sales reports (`salesSummary`), gated by `report.sales.read`.
 
-Protected operations read the principal from the request context and fail closed without one; public menu reads and guest ordering are intentional exceptions. Inventory and staff administration workflows are not implemented yet.
+Protected operations read the principal from the request context and fail closed without one; public menu reads and anonymous customer ordering are intentional exceptions. Inventory and staff administration workflows are not implemented yet.
 
 ## Common tasks
 

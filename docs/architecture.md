@@ -64,7 +64,7 @@ PostgreSQL
 
 - Services own validation, permissions, state machines and calculations: `AuthService`, `MenuService`, `OrderService`, `PaymentService`, `ReportsService`, `InventoryService`, `SettingsService`, `MediaService`.
 - Shared business vocabulary lives next to its domain: `Money`/`TaxRate` aliases and decimal helpers in `money.go`, order views and constants in `orders.go`, report aggregates in `reports.go`, payment types in `payments.go`, menu views in `menu.go`, contracts in `contracts.go`.
-- Protected operations read the caller from the context (`utils.PrincipalFromContext`) and check permissions (`requirePermission`). Public reads and guest order placement are intentional exceptions.
+- Protected operations read the caller from the context (`utils.PrincipalFromContext`) and check permissions (`requirePermission`). Public reads and anonymous customer order placement are intentional exceptions.
 - The service layer is the permission boundary; the GraphQL layer never authorizes by itself.
 
 ### 2.4 `backend/graphql/` — transport

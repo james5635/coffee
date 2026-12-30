@@ -14,7 +14,7 @@ export const serverRoutes: ServerRoute[] = [
     renderMode: RenderMode.Client,
   },
   {
-    // Guest checkout reads the menu and places orders in the browser.
+    // Customer checkout reads the menu and places orders in the browser.
     path: 'order',
     renderMode: RenderMode.Client,
   },

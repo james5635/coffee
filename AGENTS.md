@@ -41,6 +41,7 @@ GraphQL resolvers → service/ → repository/ → generated db/ queries
 ### Roles and access
 
 - Exactly four roles: `admin`, `cashier`, `barista`, `customer` (BR-GEN-01). Permissions come from database role grants and are carried in the access-token principal.
+- Terminology: use **Customer** for the fourth role and for anonymous menu browsing/ordering actors everywhere (docs, diagrams, UI copy, comments). Never use "Guest" or "Customer / Guest".
 - Protected service operations read the principal from context and check permissions there. They fail closed without a valid token.
 - `bearerMiddleware` (`backend/main.go`) populates the principal from the JWT.
 - Anonymous access is limited to the public catalog: active categories, available products, prices, customizations (BR-ACC-04).

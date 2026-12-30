@@ -8,7 +8,7 @@ flowchart LR
     ADMIN["Admin"]
     CASHIER["Cashier"]
     BARISTA["Barista"]
-    CUSTOMER["Customer / Guest"]
+    CUSTOMER["Customer"]
   end
 
   LLM["Model endpoint<br/>(external system)"]

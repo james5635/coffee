@@ -128,7 +128,7 @@ export class WorkspaceLayoutComponent implements OnInit {
 
   protected readonly roleLabel = computed(() => {
     const role = this.profile()?.roles[0];
-    return role ?? (this.isAuthenticated() ? 'Account' : 'Guest');
+    return role ?? (this.isAuthenticated() ? 'Account' : 'Customer');
   });
 
   protected readonly canViewPrepQueue = computed(() =>

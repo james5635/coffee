@@ -8,11 +8,11 @@ web
 
 ## Users
 
-Staff-first, guests welcome. The primary users are the owner, manager, cashier, and barista of a single independent coffee shop — taking orders at the counter, working the preparation queue, taking and refunding payments, and reading sales reports during or after a shift. Guests browse the menu and place orders without an account; the public screens serve them, but design decisions prioritize the person mid-shift over the casual browser.
+Staff-first, customers welcome. The primary users are the owner, manager, cashier, and barista of a single independent coffee shop — taking orders at the counter, working the preparation queue, taking and refunding payments, and reading sales reports during or after a shift. Customers browse the menu and place orders without an account; the public screens serve them, but design decisions prioritize the person mid-shift over the casual browser.
 
 ## Product Purpose
 
-A single-shop, self-hosted coffee-shop operations app, end to end: public menu browsing, guest and authenticated ordering, a preparation queue with validated status transitions, payments and refunds recorded offline at the counter, and sales reporting — one app from the first order of the day to close-of-day numbers. Success means staff run a full shift without paper tickets or spreadsheets, and guests order from their phone while standing at the counter.
+A single-shop, self-hosted coffee-shop operations app, end to end: public menu browsing, anonymous and authenticated customer ordering, a preparation queue with validated status transitions, payments and refunds recorded offline at the counter, and sales reporting — one app from the first order of the day to close-of-day numbers. Success means staff run a full shift without paper tickets or spreadsheets, and customers order from their phone while standing at the counter.
 
 ## Positioning
 
@@ -22,7 +22,7 @@ Single-shop, self-hosted ops: a no-subscription, no-vendor-lock-in alternative t
 
 One independent coffee shop, counter service.
 
-- Cashier takes the order (guest or authenticated), confirms the total, and hands off to the counter for payment recording.
+- Cashier takes the order (anonymous customer or authenticated customer), confirms the total, and hands off to the counter for payment recording.
 - Barista works a queue of accepted orders and moves them through preparation to ready.
 - Manager/owner checks the day at a glance: today vs yesterday, weekly trend, top items, hourly load, payment split, refunds.
 - Offline-friendly by design: no payment-provider calls; amounts, totals, and tax are computed by the server.
@@ -32,7 +32,7 @@ One independent coffee shop, counter service.
 
 Confirmed capabilities (all shipped and tested):
 
-- Public menu browsing — categories, products, modifier groups; guest order placement.
+- Public menu browsing — categories, products, modifier groups; anonymous customer order placement.
 - Staff: ordering/checkout with confirmation, prep queue (advance ACCEPTED→PREPARING→READY, cancel), payments & refunds (record counter payments, issue refunds; `INSUFFICIENT_BALANCE` handling), sales reports dashboard (`report.sales.read`).
 - Auth: login/refresh/logout with short-lived access JWT (memory only) + HttpOnly refresh cookie, boot restore, auth guard; 401 refresh orchestration.
 - Staff screens hide actions the current user cannot perform (decoded JWT claims + auth-only fallback); the backend service layer enforces permissions (`order.read.preparation_queue`, `order.update_status`, `payment.accept`, `payment.refund`, `report.sales.read`) and remains the permission boundary.
@@ -50,7 +50,7 @@ Explicitly undecided / not built (future work must not fabricate):
 - Customer accounts beyond the `customer` role; loyalty, order history for customers.
 - Profit/margin reporting — cost prices do not exist; sales reports deliberately show revenue/volume, not margin.
 - Inventory operations, staff administration (users/roles), menu CRUD, shop settings UI.
-- Ready→completed order retrieval; persistent order tracking for guests (immediate confirmation only).
+- Ready→completed order retrieval; persistent order tracking for customers (immediate confirmation only).
 - The product name is "koffchak"; no external brand commitment exists yet.
 
 ## Brand Commitments

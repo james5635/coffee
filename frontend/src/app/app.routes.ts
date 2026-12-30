@@ -7,7 +7,7 @@ import { ShellComponent } from './pages/shell/shell.component';
 export const routes: Routes = [
   // Every route except /login renders inside the shared workspace layout
   // (left sidebar with the app navigation, mobile top bar + drawer). The
-  // layout itself is public — guests get Menu and New order; staff links are
+  // layout itself is public — customers get Menu and New order; staff links are
   // permission-gated inside the layout and the backend remains the boundary.
   {
     path: '',
@@ -18,9 +18,9 @@ export const routes: Routes = [
         title: 'Coffee Shop — Menu',
         component: MenuComponent,
       },
-      // Guest checkout stays public; the staff payment panel inside is gated
+      // Customer checkout stays public; the staff payment panel inside is gated
       // by the decoded `payment.accept` permission and the backend
-      // independently. Lazy-loaded so guest checkout code is not part of the
+      // independently. Lazy-loaded so customer checkout code is not part of the
       // initial bundle until the customer actually starts an order.
       {
         path: 'order',

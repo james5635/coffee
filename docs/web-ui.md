@@ -238,7 +238,7 @@ Anonymous visitors can build a cart but must sign in before placing it (BR-ACC-0
 ```text
         ┌──────────────────────────────────────────────┐
         │  Sign in to place your order                 │
-        │  You can keep browsing the menu as a guest.  │
+        │  Keep browsing the menu as a customer.       │
         │                                              │
         │  ┌──────────────┐   ┌────────────────────┐   │
         │  │   Sign in    │   │  Create account    │   │
