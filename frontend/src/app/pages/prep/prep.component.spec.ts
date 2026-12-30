@@ -76,6 +76,26 @@ describe('PrepComponent', () => {
     expect(orders['preparationQueue']).toHaveBeenLastCalledWith(false);
   });
 
+  it('does not flash the empty state while switching to All', async () => {
+    let resolveAll!: (rows: unknown[]) => void;
+    orders['preparationQueue'].mockImplementation((includeReady: boolean) =>
+      includeReady
+        ? new Promise<unknown[]>((resolve) => {
+            resolveAll = resolve;
+          })
+        : Promise.resolve([]),
+    );
+    await setup();
+    expect(await screen.findByText('Nothing waiting. The counter is clear.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /All/ }));
+    expect(screen.queryByText('No preparation orders yet.')).toBeNull();
+    expect(screen.queryByText('Nothing waiting. The counter is clear.')).toBeNull();
+
+    resolveAll([{ ...acceptedOrder, id: 'o2', orderNumber: '1041', status: 'READY' }]);
+    expect(await screen.findByText('#1041')).toBeTruthy();
+  });
+
   it('starts preparing an accepted order and reloads the queue', async () => {
     await setup();
     fireEvent.click(await screen.findByRole('button', { name: /Start preparing/ }));

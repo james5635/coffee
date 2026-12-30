@@ -30,6 +30,8 @@ export class PrepComponent implements OnInit {
 
   protected readonly OrderStatus = OrderStatus;
   protected readonly tab = signal<'queue' | 'all'>('queue');
+  protected readonly loadedTab = signal<'queue' | 'all' | null>(null);
+  protected readonly switching = signal(false);
   protected readonly queue = signal<Order[]>([]);
   protected readonly loading = this.queueSkeleton.showSkeleton;
   protected readonly error = signal<string | null>(null);
@@ -52,6 +54,8 @@ export class PrepComponent implements OnInit {
     } catch {
       this.error.set('Unable to load the preparation queue.');
     } finally {
+      this.loadedTab.set(this.tab());
+      this.switching.set(false);
       await this.queueSkeleton.finish();
     }
   }
@@ -60,6 +64,8 @@ export class PrepComponent implements OnInit {
     if (this.tab() === tab) {
       return;
     }
+    this.switching.set(true);
+    this.loadedTab.set(null);
     this.tab.set(tab);
     await this.load();
   }
