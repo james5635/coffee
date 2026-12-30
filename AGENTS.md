@@ -181,7 +181,7 @@ Read before the relevant work:
 | `docs/architecture.md` | Runtime pieces, backend layering, request flow, data/configuration, codegen pipeline and design decisions. |
 | `docs/business-rules.md` | `BR-*` rules. **Authoritative:** if a requirement and a rule disagree, the rule wins. |
 | `docs/functional-requirements.md` | Product requirements. Read with the business rules before implementing or reviewing backend behavior. |
-| `docs/diagram.md` | Data-flow diagrams: runtime, auth, four roles, order/payment/prep, chat and audit. |
+| `docs/diagram.md` | Mermaid diagrams: data flow (DFD), UML use cases for the four roles, and entity–relationship (ERD) schema. |
 | `docs/development-workflow.md` | Setup, environment configuration, Task reference, testing/verification, SDD/TDD, generated files and commits. |
 | `docs/web-ui.md` | Angular frontend stack, structure, routes/access, screens, auth/session model, styling conventions and testing expectations. |
 | `README.md` | Runbook, shipped scope, roles and permission model. |

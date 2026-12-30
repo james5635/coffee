@@ -101,7 +101,7 @@ Top-level guides in [`docs/`](docs/):
 | [`docs/architecture.md`](docs/architecture.md) | Runtime pieces, backend layering, request flow, data/configuration, code generation pipeline, testing and design decisions. |
 | [`docs/functional-requirements.md`](docs/functional-requirements.md) | Product requirements (`FR-*`): actors, access matrix and what each module must do. |
 | [`docs/business-rules.md`](docs/business-rules.md) | Authoritative invariants (`BR-*`) and their test mappings; wins when a requirement and a rule disagree. |
-| [`docs/diagram.md`](docs/diagram.md) | Data-flow diagrams: runtime, auth, four roles, order/payment/preparation, chat and audit. |
+| [`docs/diagram.md`](docs/diagram.md) | Mermaid diagrams: data flow (DFD), UML use cases for the four roles, and entity–relationship (ERD) schema. |
 | [`docs/development-workflow.md`](docs/development-workflow.md) | Setup, environment configuration, daily loop, Task reference, SDD/TDD, generated files, commits and troubleshooting. |
 | [`docs/web-ui.md`](docs/web-ui.md) | Angular frontend stack, structure, routes/access, screens, auth/session model, styling conventions and testing expectations. |
 
