@@ -97,6 +97,10 @@ ascii-image-converter <image-path> -d <width>,<height>
 
 Prefer explicit dimensions (and a small crop when the target is a single element) so the shape or text is legible; cross-check the ASCII against the code before acting on it.
 
+### Project-wide consistency
+
+Any change — terminology, role names, behavior, schema, or configuration — must be reflected across the entire project: code, UI copy, GraphQL schema and generated files, docs (`README.md`, `AGENTS.md`, `PRODUCT.md`, `DESIGN.md`, `docs/*.md`), diagrams (`docs/diagram.md`), tests, and deploy/config files. Search for the old term or behavior with `git grep` and update every reference in the same change; do not stop at the single file that was named.
+
 ### Spec-driven development
 
 Spec before code for multi-step or user-facing work. Write a short spec in `docs/superpowers/specs/` covering:
@@ -165,6 +169,7 @@ Every implementation ships with tests in the same change: features, bug fixes, r
 
 - [ ] Tests written and committed, including a regression test for any bug fix.
 - [ ] `task verify` green, for changes that affect shipped behavior. Docs-only changes need neither tests nor `task verify`, unless they describe behavior changed in the same work.
+- [ ] All references across the project updated consistently (docs, diagrams, UI copy, code, tests, config) for any terminology or behavior change.
 - [ ] No secrets in the diff. No build output committed.
 
 ## Safety
