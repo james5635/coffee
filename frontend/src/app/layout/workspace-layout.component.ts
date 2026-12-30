@@ -9,6 +9,7 @@ import { MenuModule } from '@openng/optimus-ui/menu';
 import { TagModule } from '@openng/optimus-ui/tag';
 import { ToastModule } from '@openng/optimus-ui/toast';
 import { TooltipModule } from '@openng/optimus-ui/tooltip';
+import { avatarColor } from '../utils/avatar';
 
 const SIDEBAR_MIN_WIDTH = 220;
 const SIDEBAR_MAX_WIDTH = 420;
@@ -78,23 +79,53 @@ export class WorkspaceLayoutComponent implements OnInit {
     { id: 'language', label: 'Language', icon: 'pi pi-globe' },
   ];
 
-  protected readonly themeOptions: { value: ThemePreference; label: string; icon: string; description: string }[] = [
-    { value: 'light', label: 'Light', icon: 'pi pi-sun', description: 'Always use the light theme.' },
+  protected readonly themeOptions: {
+    value: ThemePreference;
+    label: string;
+    icon: string;
+    description: string;
+  }[] = [
+    {
+      value: 'light',
+      label: 'Light',
+      icon: 'pi pi-sun',
+      description: 'Always use the light theme.',
+    },
     { value: 'dark', label: 'Dark', icon: 'pi pi-moon', description: 'Always use the dark theme.' },
-    { value: 'system', label: 'System', icon: 'pi pi-desktop', description: 'Follow your device setting.' },
+    {
+      value: 'system',
+      label: 'System',
+      icon: 'pi pi-desktop',
+      description: 'Follow your device setting.',
+    },
   ];
 
-  protected readonly languageOptions: { value: LanguagePreference; label: string; nativeLabel: string; description: string }[] = [
-    { value: 'en', label: 'English', nativeLabel: 'English', description: 'Default interface language.' },
-    { value: 'km', label: 'Khmer', nativeLabel: 'ខ្មែរ', description: 'Interface language in Khmer.' },
+  protected readonly languageOptions: {
+    value: LanguagePreference;
+    label: string;
+    nativeLabel: string;
+    description: string;
+  }[] = [
+    {
+      value: 'en',
+      label: 'English',
+      nativeLabel: 'English',
+      description: 'Default interface language.',
+    },
+    {
+      value: 'km',
+      label: 'Khmer',
+      nativeLabel: 'ខ្មែរ',
+      description: 'Interface language in Khmer.',
+    },
   ];
 
   /** Desktop sidebar state (collapsible rail + drag/keyboard resize). */
   protected readonly sidebarCollapsed = signal(false);
   protected readonly sidebarWidth = signal(SIDEBAR_DEFAULT_WIDTH);
   protected readonly resizing = signal(false);
-  protected readonly sidebarWidthPx = computed(() =>
-    `${this.sidebarCollapsed() ? SIDEBAR_COLLAPSED_WIDTH : this.sidebarWidth()}px`,
+  protected readonly sidebarWidthPx = computed(
+    () => `${this.sidebarCollapsed() ? SIDEBAR_COLLAPSED_WIDTH : this.sidebarWidth()}px`,
   );
 
   constructor() {
@@ -102,7 +133,11 @@ export class WorkspaceLayoutComponent implements OnInit {
       return;
     }
     const savedWidth = Number(window.localStorage.getItem(WIDTH_STORAGE_KEY));
-    if (Number.isFinite(savedWidth) && savedWidth >= SIDEBAR_MIN_WIDTH && savedWidth <= SIDEBAR_MAX_WIDTH) {
+    if (
+      Number.isFinite(savedWidth) &&
+      savedWidth >= SIDEBAR_MIN_WIDTH &&
+      savedWidth <= SIDEBAR_MAX_WIDTH
+    ) {
       this.sidebarWidth.set(savedWidth);
     }
     this.sidebarCollapsed.set(window.localStorage.getItem(COLLAPSED_STORAGE_KEY) === 'true');
@@ -125,6 +160,8 @@ export class WorkspaceLayoutComponent implements OnInit {
     const name = this.profile()?.displayName?.trim();
     return name ? name[0].toUpperCase() : '?';
   });
+
+  protected readonly avatarBackground = computed(() => avatarColor(this.profile()?.id));
 
   protected readonly roleLabel = computed(() => {
     const role = this.profile()?.roles[0];
@@ -219,7 +256,8 @@ export class WorkspaceLayoutComponent implements OnInit {
     }
     const preference = this.themePreference();
     const prefersDark =
-      typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches;
     const dark = preference === 'dark' || (preference === 'system' && prefersDark);
     document.documentElement.classList.toggle('dark', dark);
   }
@@ -301,7 +339,9 @@ export class WorkspaceLayoutComponent implements OnInit {
   }
 
   private setSidebarWidth(value: number): void {
-    this.sidebarWidth.set(Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, Math.round(value))));
+    this.sidebarWidth.set(
+      Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, Math.round(value))),
+    );
   }
 
   private persistSidebar(): void {

@@ -1,10 +1,14 @@
-<div class="flex h-dvh overflow-hidden bg-white text-surface-900 dark:bg-surface-950 dark:text-surface-0">
+<div
+  class="flex h-dvh overflow-hidden bg-white text-surface-900 dark:bg-surface-950 dark:text-surface-0"
+>
   <!-- Mobile top bar -->
   <header
     class="fixed inset-x-0 top-0 z-30 flex items-center justify-between gap-3 border-b border-surface-200 bg-surface-0 px-4 py-2 md:hidden dark:border-surface-800 dark:bg-surface-900"
   >
     <a routerLink="/" class="flex items-center gap-2" aria-label="koffchak home">
-      <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-contrast">
+      <span
+        class="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-contrast"
+      >
         <i class="pi pi-box" aria-hidden="true"></i>
       </span>
       <span class="text-base font-semibold tracking-tight">koffchak</span>
@@ -25,10 +29,15 @@
     class="hidden h-full shrink-0 flex-col overflow-hidden border-r border-surface-200 bg-surface-0 md:flex dark:border-surface-800 dark:bg-surface-900"
     aria-label="Workspace"
   >
-    <div class="flex items-center justify-between gap-2 px-4 py-6" [class.justify-center]="sidebarCollapsed()">
+    <div
+      class="flex items-center justify-between gap-2 px-4 py-6"
+      [class.justify-center]="sidebarCollapsed()"
+    >
       @if (!sidebarCollapsed()) {
         <a routerLink="/" class="flex min-w-0 items-center gap-3" aria-label="koffchak home">
-          <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-contrast">
+          <span
+            class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-contrast"
+          >
             <i class="pi pi-box text-xl" aria-hidden="true"></i>
           </span>
           <span class="block truncate text-lg font-semibold tracking-tight">koffchak</span>
@@ -75,11 +84,20 @@
           aria-haspopup="menu"
           aria-label="Account menu"
         >
-          <p-avatar [label]="profileInitial()" shape="circle" />
+          <p-avatar
+            [label]="profileInitial()"
+            shape="circle"
+            [style]="{ backgroundColor: avatarBackground(), color: '#ffffff' }"
+          />
           @if (!sidebarCollapsed()) {
             <span class="min-w-0 flex-1">
-              <span class="block truncate text-sm font-medium">{{ profile()?.displayName ?? 'Signed in' }}</span>
-              <span class="block text-[10px] font-semibold uppercase tracking-[0.18em] text-primary">{{ roleLabel() }}</span>
+              <span class="block truncate text-sm font-medium">{{
+                profile()?.displayName ?? 'Signed in'
+              }}</span>
+              <span
+                class="block text-[10px] font-semibold uppercase tracking-[0.18em] text-primary"
+                >{{ roleLabel() }}</span
+              >
             </span>
             <i class="pi pi-chevron-down text-xs" aria-hidden="true"></i>
           }
@@ -120,7 +138,13 @@
   }
 
   <!-- Mobile drawer -->
-  <p-drawer [(visible)]="drawerOpen" position="left" styleClass="w-72" appendTo="body" (onHide)="closeDrawer()">
+  <p-drawer
+    [(visible)]="drawerOpen"
+    position="left"
+    styleClass="w-72"
+    appendTo="body"
+    (onHide)="closeDrawer()"
+  >
     <ng-template pTemplate="header">
       <span class="flex items-center gap-2 text-base font-semibold">
         <i class="pi pi-box" aria-hidden="true"></i>
@@ -175,9 +199,17 @@
   <p-menu #profileMenuToggle [model]="profileMenu()" [popup]="true" appendTo="body" />
 
   <!-- Settings dialog -->
-  <p-dialog header="Settings" [(visible)]="settingsVisible" [modal]="true" [style]="{ width: '52rem', maxWidth: '95vw' }">
+  <p-dialog
+    header="Settings"
+    [(visible)]="settingsVisible"
+    [modal]="true"
+    [style]="{ width: '52rem', maxWidth: '95vw' }"
+  >
     <div class="flex flex-col gap-6 sm:flex-row">
-      <nav aria-label="Settings sections" class="flex shrink-0 flex-row gap-1 overflow-x-auto sm:w-44 sm:flex-col sm:overflow-visible">
+      <nav
+        aria-label="Settings sections"
+        class="flex shrink-0 flex-row gap-1 overflow-x-auto sm:w-44 sm:flex-col sm:overflow-visible"
+      >
         @for (section of settingsSections; track section.id) {
           <button
             type="button"
@@ -203,7 +235,12 @@
           @case ('general') {
             <h3 class="mb-4 text-base font-semibold">General</h3>
             <div class="flex items-center gap-3">
-              <p-avatar [label]="profileInitial()" shape="circle" size="large" />
+              <p-avatar
+                [label]="profileInitial()"
+                shape="circle"
+                size="large"
+                [style]="{ backgroundColor: avatarBackground(), color: '#ffffff' }"
+              />
               <div class="min-w-0">
                 <p class="truncate font-medium">{{ profile()?.displayName ?? 'Signed in' }}</p>
                 <p class="truncate text-sm text-surface-500">{{ profile()?.email ?? '—' }}</p>
@@ -232,7 +269,9 @@
           }
           @case ('theme') {
             <h3 class="mb-1 text-base font-semibold">Theme</h3>
-            <p class="mb-4 text-sm text-surface-500">Choose how Coffee Shop looks on this device.</p>
+            <p class="mb-4 text-sm text-surface-500">
+              Choose how Coffee Shop looks on this device.
+            </p>
             <div class="space-y-2" role="group" aria-label="Theme">
               @for (option of themeOptions; track option.value) {
                 <button
@@ -280,7 +319,9 @@
                 >
                   <span class="min-w-0 flex-1">
                     <span class="block font-medium">{{ option.label }}</span>
-                    <span class="block text-xs text-surface-500">{{ option.nativeLabel }} · {{ option.description }}</span>
+                    <span class="block text-xs text-surface-500"
+                      >{{ option.nativeLabel }} · {{ option.description }}</span
+                    >
                   </span>
                   @if (languagePreference() === option.value) {
                     <i class="pi pi-check text-primary" aria-hidden="true"></i>

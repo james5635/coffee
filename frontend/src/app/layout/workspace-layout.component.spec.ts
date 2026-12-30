@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../services/auth.service';
 import { AuthStateService } from '../services/auth-state.service';
 import { ProfileService } from '../services/profile.service';
+import { avatarColor } from '../utils/avatar';
 import { WorkspaceLayoutComponent } from './workspace-layout.component';
 
 @Component({ selector: 'app-blank', template: '' })
@@ -32,12 +33,18 @@ describe('WorkspaceLayoutComponent', () => {
     localStorage.clear();
     authState = {
       isAuthenticated: vi.fn().mockReturnValue(true),
-      hasPermission: vi.fn().mockImplementation((permission: string) => permission === 'payment.accept'),
+      hasPermission: vi
+        .fn()
+        .mockImplementation((permission: string) => permission === 'payment.accept'),
       roles: vi.fn().mockReturnValue(['cashier']),
     };
     auth = { logout: vi.fn().mockResolvedValue(undefined) };
     profile = {
-      profile: vi.fn().mockReturnValue({ displayName: 'Cass Cashier', roles: ['cashier'] }),
+      profile: vi.fn().mockReturnValue({
+        id: 'opaque-user-1',
+        displayName: 'Cass Cashier',
+        roles: ['cashier'],
+      }),
       load: vi.fn().mockResolvedValue(true),
       clear: vi.fn(),
     };
@@ -54,6 +61,26 @@ describe('WorkspaceLayoutComponent', () => {
       ],
     });
   }
+
+  it('shows the display-name initial in white on a user-id-colored avatar', async () => {
+    const { fixture } = await setup();
+    const avatars = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('p-avatar'),
+    ) as HTMLElement[];
+    expect(avatars.length).toBeGreaterThan(0);
+    for (const avatar of avatars) {
+      expect(avatar.textContent?.trim()).toBe('C');
+      expect(avatar.style.color).toBe('rgb(255, 255, 255)');
+      expect(avatar.style.backgroundColor).not.toBe('');
+    }
+    const expected = avatarColor('opaque-user-1');
+    const toHex = (rgb: string) =>
+      `#${rgb
+        .match(/\d+/g)
+        ?.map((part) => Number(part).toString(16).padStart(2, '0'))
+        .join('')}`;
+    expect(toHex(avatars[0].style.backgroundColor)).toBe(expected);
+  });
 
   it('shows always-available entries and gates the rest by permission', async () => {
     await setup();
@@ -128,9 +155,12 @@ describe('WorkspaceLayoutComponent', () => {
     fireEvent.click(within(settings).getByText('Settings'));
     const dialog = await screen.findByRole('dialog', { name: 'Settings' });
     fireEvent.click(
-      within(within(dialog).getByRole('navigation', { name: 'Settings sections' })).getByRole('button', {
-        name: /Theme/,
-      }),
+      within(within(dialog).getByRole('navigation', { name: 'Settings sections' })).getByRole(
+        'button',
+        {
+          name: /Theme/,
+        },
+      ),
     );
 
     fireEvent.click(within(dialog).getByRole('button', { name: /Dark/ }));
@@ -149,9 +179,12 @@ describe('WorkspaceLayoutComponent', () => {
     fireEvent.click(within(settings).getByText('Settings'));
     const dialog = await screen.findByRole('dialog', { name: 'Settings' });
     fireEvent.click(
-      within(within(dialog).getByRole('navigation', { name: 'Settings sections' })).getByRole('button', {
-        name: /Language/,
-      }),
+      within(within(dialog).getByRole('navigation', { name: 'Settings sections' })).getByRole(
+        'button',
+        {
+          name: /Language/,
+        },
+      ),
     );
 
     fireEvent.click(within(dialog).getByRole('button', { name: /Khmer/ }));
