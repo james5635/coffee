@@ -1,6 +1,6 @@
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { CardModule } from '@openng/optimus-ui/card';
 import { CheckboxModule } from '@openng/optimus-ui/checkbox';
@@ -20,7 +20,7 @@ type ProductGroup = Product['modifierGroups'][number];
 
 /**
  * Public menu: categories, available products and the modifier dialog. Adding
- * a product puts it in the shared cart and opens the order screen.
+ * a product puts it in the shared cart without leaving the menu.
  */
 @Component({
   selector: 'app-menu',
@@ -41,7 +41,6 @@ type ProductGroup = Product['modifierGroups'][number];
 })
 export class MenuComponent implements OnInit {
   private readonly catalog = inject(CatalogService);
-  private readonly router = inject(Router);
   protected readonly cart = inject(CartService);
   private readonly skeleton = createDelayedLoading(inject(DestroyRef));
 
@@ -159,6 +158,5 @@ export class MenuComponent implements OnInit {
       instructions: this.instructions().trim(),
     });
     this.dialogVisible.set(false);
-    void this.router.navigate(['/order']);
   }
 }

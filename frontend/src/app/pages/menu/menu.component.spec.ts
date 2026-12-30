@@ -98,7 +98,7 @@ describe('MenuComponent', () => {
 
     await waitFor(() => expect(cart.lines()).toHaveLength(1));
     expect(cart.lines()[0].modifiers[0].name).toBe('Oat milk');
-    expect(navigate).toHaveBeenCalledWith(['/order']);
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('does not flash a skeleton when the menu loads quickly', async () => {
