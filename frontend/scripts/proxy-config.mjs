@@ -18,10 +18,15 @@ const proxy = {
     changeOrigin: true,
     secure: false,
   },
+  '/login-screen': {
+    target: backendUrl,
+    changeOrigin: true,
+    secure: false,
+  },
 };
 
 writeFileSync(
   new URL('../proxy.conf.generated.json', import.meta.url),
   `${JSON.stringify(proxy, null, 2)}\n`,
 );
-console.log(`proxy: /query and /products -> ${backendUrl}`);
+console.log(`proxy: /query, /products and /login-screen -> ${backendUrl}`);

@@ -1,0 +1,43 @@
+query ActiveLoginScreenImage {
+  activeLoginScreenImage {
+    id
+    imageUrl
+    altText
+    isActive
+    createdAt
+  }
+}
+
+query LoginScreenImages {
+  loginScreenImages {
+    id
+    imageUrl
+    altText
+    isActive
+    createdAt
+  }
+}
+
+mutation UploadLoginScreenImage($file: Upload!) {
+  uploadLoginScreenImage(file: $file) {
+    id
+    imageUrl
+    altText
+    isActive
+    createdAt
+  }
+}
+
+mutation SetActiveLoginScreenImage($id: ID!) {
+  setActiveLoginScreenImage(id: $id) {
+    id
+    imageUrl
+    altText
+    isActive
+    createdAt
+  }
+}
+
+mutation DeleteLoginScreenImage($id: ID!) {
+  deleteLoginScreenImage(id: $id)
+}

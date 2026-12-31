@@ -705,6 +705,7 @@ var businessRuleTests = map[string][]string{
 	"BR-MEDIA-02": {"TestMediaUploadValidatesContent", "TestMediaUploadDerivesTypeFromContentAndGeneratesKey"},
 	"BR-MEDIA-03": {"TestMediaUploadDerivesTypeFromContentAndGeneratesKey"},
 	"BR-MEDIA-04": {"TestImageReplacementDeletesTheOldObjectAfterTheUpdate", "TestFailedImageUpdateKeepsTheOldObject"},
+	"BR-MEDIA-05": {"TestLoginScreenActiveImageIsPublicButManagementRequiresPermission", "TestLoginScreenFirstUploadBecomesActiveAndMutationsAreAudited", "TestLoginScreenDeleteRemovesObjectAndLeavesNoActiveImage", "TestLoginScreenUploadDeletesObjectWhenInsertFails", "TestMediaUploadLoginScreenImage", "TestMediaHandlerServesLoginScreenImage"},
 
 	// Chat storage.
 	"BR-CHAT-01": {"TestChatOperationsRequireAuthentication"},

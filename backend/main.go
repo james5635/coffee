@@ -123,13 +123,15 @@ func runServer(cmd *cobra.Command) error {
 	// clients never talk to SeaweedFS directly.
 	objects := storage.New(storageCfg)
 	resolvers.Media = service.NewMediaService(objects)
+	resolvers.LoginScreen = service.NewLoginScreenService(store, resolvers.Media)
 
 	router := gin.Default()
 	// Only trust X-Forwarded-For from loopback and private networks (Caddy runs
 	// on the Compose bridge), so external clients cannot spoof their source IP.
 	router.SetTrustedProxies([]string{"127.0.0.1", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"})
 	router.POST("/query", sourceIPMiddleware(), bearerMiddleware(authService, logger), graphqlHandler(resolvers, logger))
-	router.GET("/products/*path", mediaHandler(objects))
+	router.GET("/products/*path", mediaHandler(objects, "products/"))
+	router.GET("/login-screen/*path", mediaHandler(objects, "login-screen/"))
 	router.GET("/", playgroundHandler())
 	if err := router.Run(config.Addr()); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("run HTTP server: %w", err)

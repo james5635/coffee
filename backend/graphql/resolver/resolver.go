@@ -20,6 +20,7 @@ type Resolver struct {
 	CustomerService  service.CustomerService
 	Settings         service.SettingsService
 	Media            service.MediaService
+	LoginScreen      service.LoginScreenService
 	Audit            service.AuditService
 	ChatService      service.ChatService
 }

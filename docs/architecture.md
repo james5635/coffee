@@ -9,7 +9,7 @@ Browser
   │
   ▼
 Angular frontend (SSR, :4200 in dev)
-  │  /query, /products  (dev proxy -> BACKEND_URL)
+  │  /query, /products, /login-screen  (dev proxy -> BACKEND_URL)
   ▼
 Go backend (GraphQL API, default 127.0.0.1:8030)
   ├── PostgreSQL     (business data, via database/sql + pgx)
@@ -20,7 +20,7 @@ Go backend (GraphQL API, default 127.0.0.1:8030)
 - **Frontend:** Angular application in `frontend/` (Apollo Client, GraphQL Code Generator).
 - **Infrastructure:** PostgreSQL 17 and SeaweedFS, started with Docker Compose (`compose.yaml`) and driven by Task (`Taskfile.yml`).
 
-The backend is a GraphQL API built with gqlgen. The frontend talks to it over HTTP; in development the Angular dev server proxies `/query` and `/products` to the backend (see `frontend/scripts/proxy-config.mjs`).
+The backend is a GraphQL API built with gqlgen. The frontend talks to it over HTTP; in development the Angular dev server proxies `/query`, `/products` and `/login-screen` to the backend (see `frontend/scripts/proxy-config.mjs`).
 
 ## 2. Backend layering
 
@@ -84,7 +84,7 @@ PostgreSQL
 
 - `main.go` builds the cobra root command (`koffchak`) with `--host`/`--port` flags, opens the database, wires services and resolvers, and starts Gin.
 - `config.go` resolves the listen address with precedence **flag > environment > default** (`BACKEND_HOST`/`BACKEND_PORT`, defaults `127.0.0.1:8030`).
-- `media.go` serves public product media at `/products/*` from SeaweedFS.
+- `media.go` serves public media at `/products/*` and `/login-screen/*` from SeaweedFS (same handler, per-prefix).
 - `cmd/seed/` is a separate `main` package that seeds demo data through the service layer.
 
 ## 3. Request flow
@@ -117,7 +117,7 @@ Errors from the service layer are converted by `resolver.ErrorPresenter` into Gr
 
 A refresh-token cookie is issued or cleared by inspecting the buffered GraphQL response (`refreshCookieAction` in `main.go`).
 
-Media flow: `GET /products/<name>` → `mediaHandler` → `storage.Store.Get("products/<name>")` → SeaweedFS. Writes happen through `MediaService` during seeding (and future admin uploads).
+Media flow: `GET /products/<name>` → `mediaHandler` → `storage.Store.Get("products/<name>")` → SeaweedFS. Login-screen images use the same handler under `login-screen/`; writes happen through `MediaService` during seeding (and admin uploads via `LoginScreenService`).
 
 ## 4. Frontend
 

@@ -1,68 +1,87 @@
-<div class="flex min-h-dvh items-center justify-center bg-surface-100 p-4 dark:bg-surface-950">
-  <p-card styleClass="w-full max-w-md">
-    <ng-template pTemplate="header">
+<div class="relative min-h-dvh overflow-hidden bg-stone-950">
+  @if (backgroundImage(); as backdrop) {
+    <!-- Full-screen photo backdrop (decorative; the form carries the content). -->
+    <img
+      class="absolute inset-0 h-full w-full object-cover"
+      [src]="backdrop.imageUrl"
+      [alt]="backdrop.altText || 'Coffee shop interior'"
+    />
+    <div class="absolute inset-0 bg-stone-950/45" aria-hidden="true"></div>
+  } @else {
+    <!-- Gradient fallback until (or unless) an active image exists. -->
+    <div
+      class="absolute inset-0 bg-gradient-to-br from-amber-900 via-stone-900 to-stone-950"
+      aria-hidden="true"
+    ></div>
+  }
+
+  <div class="relative flex min-h-dvh items-center justify-center p-4">
+    <!-- Floating sign-in panel: Honey 50 at partial opacity over the photo. -->
+    <div
+      class="w-full max-w-md rounded-2xl bg-amber-50/80 shadow-2xl ring-1 ring-amber-100/60 backdrop-blur-md"
+    >
       <div class="flex flex-col items-center gap-2 px-6 pt-8">
-        <span class="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-primary-contrast">
+        <span
+          class="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-primary-contrast"
+        >
           <i class="pi pi-box text-2xl" aria-hidden="true"></i>
         </span>
         <h1 class="text-2xl font-semibold tracking-tight">Coffee Shop</h1>
-        <p class="text-sm text-surface-500">The counter at dawn</p>
+        <p class="text-sm text-surface-600">The counter at dawn</p>
       </div>
-    </ng-template>
 
-    <form class="flex flex-col gap-4 px-2 pb-2" [formGroup]="form" (ngSubmit)="submit()">
-      <h2 class="text-lg font-medium">
-        {{ mode() === 'login' ? 'Sign in' : 'Create account' }}
-      </h2>
+      <form class="flex flex-col gap-4 px-6 pb-2" [formGroup]="form" (ngSubmit)="submit()">
+        <h2 class="text-lg font-medium">
+          {{ mode() === 'login' ? 'Sign in' : 'Create account' }}
+        </h2>
 
-      @if (errorMessage()) {
-        <p-message severity="error" [text]="errorMessage()!" />
-      }
-      @if (successMessage()) {
-        <p-message severity="success" [text]="successMessage()!" />
-      }
+        @if (errorMessage()) {
+          <p-message severity="error" [text]="errorMessage()!" />
+        }
+        @if (successMessage()) {
+          <p-message severity="success" [text]="successMessage()!" />
+        }
 
-      @if (mode() === 'register') {
+        @if (mode() === 'register') {
+          <div class="flex flex-col gap-1.5">
+            <label for="displayName" class="text-sm font-medium">Display name</label>
+            <input pInputText id="displayName" formControlName="displayName" autocomplete="name" />
+          </div>
+        }
+
         <div class="flex flex-col gap-1.5">
-          <label for="displayName" class="text-sm font-medium">Display name</label>
-          <input pInputText id="displayName" formControlName="displayName" autocomplete="name" />
+          <label for="email" class="text-sm font-medium">Email</label>
+          <input pInputText id="email" type="email" formControlName="email" autocomplete="email" />
         </div>
-      }
 
-      <div class="flex flex-col gap-1.5">
-        <label for="email" class="text-sm font-medium">Email</label>
-        <input pInputText id="email" type="email" formControlName="email" autocomplete="email" />
-      </div>
+        <div class="flex flex-col gap-1.5">
+          <label for="password" class="text-sm font-medium">Password</label>
+          <p-password
+            inputId="password"
+            formControlName="password"
+            [toggleMask]="true"
+            [feedback]="mode() === 'register'"
+            autocomplete="current-password"
+          />
+        </div>
 
-      <div class="flex flex-col gap-1.5">
-        <label for="password" class="text-sm font-medium">Password</label>
-        <p-password
-          inputId="password"
-          formControlName="password"
-          [toggleMask]="true"
-          [feedback]="mode() === 'register'"
-          autocomplete="current-password"
+        <p-button
+          type="submit"
+          styleClass="w-full"
+          [label]="mode() === 'login' ? 'Sign in' : 'Create account'"
+          [loading]="loading()"
         />
-      </div>
+      </form>
 
-      <p-button
-        type="submit"
-        styleClass="w-full"
-        [label]="mode() === 'login' ? 'Sign in' : 'Create account'"
-        [loading]="loading()"
-      />
-    </form>
-
-    <ng-template pTemplate="footer">
-      <div class="flex items-center justify-center gap-1 pb-2 text-sm">
+      <div class="flex items-center justify-center gap-1 px-6 pb-6 text-sm">
         @if (mode() === 'login') {
-          <span class="text-surface-500">New here?</span>
+          <span class="text-surface-600">New here?</span>
           <p-button label="Create account" [link]="true" (onClick)="switchMode('register')" />
         } @else {
-          <span class="text-surface-500">Already have an account?</span>
+          <span class="text-surface-600">Already have an account?</span>
           <p-button label="Sign in" [link]="true" (onClick)="switchMode('login')" />
         }
       </div>
-    </ng-template>
-  </p-card>
+    </div>
+  </div>
 </div>

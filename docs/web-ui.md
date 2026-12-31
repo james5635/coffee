@@ -42,6 +42,7 @@ GraphQL documents live in `frontend/src/graphql/operations/*.graphql`; the gener
 | `/prep` | Preparation | Signed in (`authGuard`) |
 | `/payments` | Payments & refunds | Signed in (`authGuard`) |
 | `/reports` | Sales reports | Signed in (`authGuard`) |
+| `/login-screen` | Login Screen (admin image management) | Signed in (`authGuard`) |
 | `/` | Workspace cards | Signed in (`authGuard`) |
 | `**` | Redirect to `/menu` | Public |
 
@@ -57,12 +58,14 @@ Lazy-loaded routes keep order browsing and staff screens out of the initial bund
 | Preparation | `order.read.preparation_queue` |
 | Payments | `payment.accept` |
 | Reports | `report.sales.read` |
+| Login Screen | `login_screen.manage` |
 
 When a token carries no permission claim, gating falls back to "authenticated only" so a signed-in user is not locked out; the backend still decides.
 
 ## 5. Screens
 
-- **Login** (`/login`): email/password sign-in; stores the access token in memory and relies on the HttpOnly refresh cookie.
+- **Login** (`/login`): email/password sign-in; stores the access token in memory and relies on the HttpOnly refresh cookie. The active login-screen photo covers the full viewport behind a floating, translucent Honey-50 panel; with no active image (or a failed fetch) a warm gradient is shown instead.
+- **Login Screen** (`/login-screen`): admin management of the sign-in backdrop photo — upload (image allowlist, ≤5 MiB), list, set the single active image, delete. Gated by `login_screen.manage` in the sidebar; the backend enforces it.
 - **Menu** (`/menu`): categories and available products with modifier choices.
 - **Order** (`/order`): lists all orders visible to the caller (staff see all orders, customers see their own); clicking an order opens its detail (items, totals, status actions, payment/promotion/discount panels, payments and receipt) with a Breadcrumb `Order / Order #<number>` back to the list. Checkout happens in the Cart dialog on `/menu`.
 - **Preparation** (`/prep`): incoming orders with items/customizations; staff advance status (`accepted → preparing → ready → completed`).
@@ -146,6 +149,10 @@ Outside the workspace layout. No navigation; only the form.
 │                                                                              │
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
+
+The backdrop is the active login-screen photo (full-screen, `object-cover`)
+behind a translucent Honey-50 panel; with no active image the backdrop is a
+warm gradient. Admins manage the photo at `/login-screen`.
 
 ### 5.5 Menu (`/menu`)
 

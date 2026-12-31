@@ -69,6 +69,12 @@ func Seed(ctx context.Context, conn *sql.DB, objects *storage.Store) error {
 	if err := seedProductImages(ctx, menuService, objects, productIDs); err != nil {
 		return err
 	}
+	if objects != nil {
+		loginScreenService := service.NewLoginScreenService(store, service.NewMediaService(objects))
+		if err := seedLoginScreenImages(ctx, loginScreenService); err != nil {
+			return err
+		}
+	}
 	return orderService.ImportReportDemo(ctx)
 }
 
@@ -79,7 +85,7 @@ func withSeedPrincipal(ctx context.Context, userID int64) context.Context {
 		"settings.read", "settings.manage", "report.sales.read",
 		"order.create", "order.update_status", "order.cancel",
 		"order.read.all", "order.read.preparation_queue",
-		"payment.accept", "payment.refund",
+		"payment.accept", "payment.refund", "login_screen.manage",
 	})
 	return utils.WithPrincipal(ctx, principal)
 }
@@ -332,6 +338,19 @@ func seedProductImages(ctx context.Context, menuService service.MenuService, obj
 		return nil
 	}
 	return syncImages(ctx, objects)
+}
+
+// seedLoginScreenImages uploads the bundled login-screen photos once; later
+// seeds keep the existing rows so admin choices are preserved.
+func seedLoginScreenImages(ctx context.Context, loginScreenService service.LoginScreenService) error {
+	existing, err := loginScreenService.List(ctx)
+	if err != nil {
+		return fmt.Errorf("list login-screen images: %w", err)
+	}
+	if len(existing) > 0 {
+		return nil
+	}
+	return syncLoginScreenImages(ctx, loginScreenService, loginScreenImages)
 }
 
 func stringPointer(value string) *string { return &value }

@@ -88,7 +88,7 @@ Resolvers translate GraphQL inputs/outputs, services enforce business rules and 
 
 ## Notes
 
-- Product images are embedded in the Go seeder (`backend/cmd/seed/images/`), uploaded to `my-bucket/products/`, and served through the backend at `/products/*`. [`config/s3.json`](config/s3.json) holds dev-only credentials (anonymous read; `admin/secret` for signed writes).
+- Product images are embedded in the Go seeder (`backend/cmd/seed/images/`), uploaded to `my-bucket/products/`, and served through the backend at `/products/*`. Login-screen backdrop photos are seeded the same way under `login-screen/` (first becomes active) and served at `/login-screen/*`; admins manage them from the **Login Screen** sidebar entry. [`config/s3.json`](config/s3.json) holds dev-only credentials (anonymous read; `admin/secret` for signed writes).
 - After schema changes: `cd backend && go run github.com/99designs/gqlgen generate`. After query changes: `task generate`.
 - The seed is idempotent (`task seed` can be run repeatedly).
 

@@ -184,6 +184,7 @@
 - **BR-MEDIA-02:** Uploads are limited to an allowlist of image content types and a maximum size; the stored content type is derived from validated content, not the filename.
 - **BR-MEDIA-03:** Object keys are server-generated, sanitized paths; clients never choose arbitrary keys and never receive storage credentials. **(MUST)**
 - **BR-MEDIA-04:** Replacing a product image keeps the old object until the product update commits, then deletes it.
+- **BR-MEDIA-05:** Login-screen images use the same upload validation and server-generated `login-screen/` keys as product media. The single active image is publicly readable (anonymous); upload, set-active, and delete require the `login_screen.manage` permission (admin only) and are audited in the same transaction. Deleting the active image leaves no active image.
 
 ## 17. Chat storage (`BR-CHAT`)
 

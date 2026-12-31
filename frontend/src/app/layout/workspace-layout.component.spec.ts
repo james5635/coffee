@@ -100,6 +100,13 @@ describe('WorkspaceLayoutComponent', () => {
 
     expect(within(sidebar).getByRole('link', { name: 'Preparation' })).toBeTruthy();
     expect(within(sidebar).getByRole('link', { name: 'Reports' })).toBeTruthy();
+    expect(within(sidebar).getByRole('link', { name: 'Login Screen' })).toBeTruthy();
+  });
+
+  it('hides the Login Screen entry without the login_screen.manage permission', async () => {
+    await setup();
+    const sidebar = screen.getByRole('complementary', { name: 'Workspace' });
+    expect(within(sidebar).queryByRole('link', { name: 'Login Screen' })).toBeNull();
   });
 
   it('hides the Chat entry for non-admins', async () => {

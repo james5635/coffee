@@ -1,0 +1,25 @@
+# --- Login-screen backdrop images (BR-MEDIA-05) ---
+
+type LoginScreenImage {
+  id: ID!
+  imageUrl: String!
+  altText: String!
+  isActive: Boolean!
+  createdAt: Time!
+}
+
+extend type Query {
+  # Public: the single active login-screen image, or null when none is set.
+  activeLoginScreenImage: LoginScreenImage
+  # Admin only: every uploaded login-screen image.
+  loginScreenImages: [LoginScreenImage!]!
+}
+
+extend type Mutation {
+  # Admin only: upload a backdrop image; the first upload becomes active.
+  uploadLoginScreenImage(file: Upload!): LoginScreenImage!
+  # Admin only: make one image the active backdrop.
+  setActiveLoginScreenImage(id: ID!): LoginScreenImage!
+  # Admin only: delete an image record and its stored object.
+  deleteLoginScreenImage(id: ID!): Boolean!
+}

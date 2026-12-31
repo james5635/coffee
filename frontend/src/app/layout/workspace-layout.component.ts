@@ -187,6 +187,10 @@ export class WorkspaceLayoutComponent implements OnInit {
     return roles !== null ? roles.includes('admin') : this.authState.isAuthenticated();
   });
 
+  protected readonly canManageLoginScreen = computed(() =>
+    this.authState.hasPermission('login_screen.manage'),
+  );
+
   protected readonly nav = computed<NavEntry[]>(() => {
     const entries: NavEntry[] = [
       { label: 'Menu', icon: 'pi pi-shopping-cart', route: '/menu' },
@@ -203,6 +207,9 @@ export class WorkspaceLayoutComponent implements OnInit {
     }
     if (this.canViewChat()) {
       entries.push({ label: 'Chat', icon: 'pi pi-comments', route: '/chat' });
+    }
+    if (this.canManageLoginScreen()) {
+      entries.push({ label: 'Login Screen', icon: 'pi pi-image', route: '/login-screen' });
     }
     return entries;
   });

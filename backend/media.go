@@ -16,9 +16,9 @@ type objectStore interface {
 	Get(ctx context.Context, key string) (io.ReadCloser, string, error)
 }
 
-// mediaHandler serves public product media from object storage at
-// /products/*path. Objects are stored under the products/ prefix.
-func mediaHandler(store objectStore) gin.HandlerFunc {
+// mediaHandler serves public media from object storage at /<prefix>/*path.
+// Objects are stored under the given prefix (products/, login-screen/).
+func mediaHandler(store objectStore, prefix string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		raw := c.Param("path")
 		for _, segment := range strings.Split(raw, "/") {
@@ -36,7 +36,7 @@ func mediaHandler(store objectStore) gin.HandlerFunc {
 			c.Status(503)
 			return
 		}
-		body, contentType, err := store.Get(c.Request.Context(), "products/"+key)
+		body, contentType, err := store.Get(c.Request.Context(), prefix+key)
 		if err != nil {
 			if isObjectNotFound(err) {
 				c.Status(404)

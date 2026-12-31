@@ -371,6 +371,14 @@ type IssueRefundInput struct {
 	ExternalReference *string       `json:"externalReference,omitempty"`
 }
 
+type LoginScreenImage struct {
+	ID        string    `json:"id"`
+	ImageURL  string    `json:"imageUrl"`
+	AltText   string    `json:"altText"`
+	IsActive  bool      `json:"isActive"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
 type Modifier struct {
 	ID         string `json:"id"`
 	Name       string `json:"name"`

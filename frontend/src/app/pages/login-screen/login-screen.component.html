@@ -1,0 +1,78 @@
+<section class="mx-auto max-w-5xl p-4 md:p-8">
+  <header class="mb-6">
+    <h1 class="text-3xl font-semibold tracking-tight">Login Screen</h1>
+    <p class="text-surface-500">
+      Manage the photo shown full-screen behind the sign-in panel. Exactly one
+      image is active at a time.
+    </p>
+  </header>
+
+  @if (errorMessage()) {
+    <p-message class="mb-4 block" severity="error" [text]="errorMessage()!" />
+  }
+  @if (notice()) {
+    <p-message class="mb-4 block" severity="success" [text]="notice()!" />
+  }
+
+  <form class="mb-8 flex flex-wrap items-end gap-3" (submit)="$event.preventDefault()">
+    <div class="flex flex-col gap-1.5">
+      <label for="loginImage" class="text-sm font-medium">Image</label>
+      <input
+        id="loginImage"
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        (change)="onFileSelected($event)"
+      />
+    </div>
+    <p-button
+      type="button"
+      label="Upload image"
+      [loading]="uploading()"
+      [disabled]="!selectedFile()"
+      (onClick)="upload()"
+    />
+  </form>
+
+  @if (loading()) {
+    <p class="text-sm text-surface-500">Loading images…</p>
+  } @else if (images().length === 0) {
+    <p class="text-sm text-surface-500">
+      No login-screen images yet. Upload one to show a photo behind sign-in.
+    </p>
+  } @else {
+    <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      @for (image of images(); track image.id) {
+        <li class="overflow-hidden rounded-2xl bg-white ring-1 ring-stone-200 dark:bg-stone-900">
+          <img
+            class="aspect-video w-full object-cover"
+            [src]="image.imageUrl"
+            [alt]="image.altText || 'Login-screen photo'"
+          />
+          <div class="flex items-center justify-between gap-2 p-3">
+            <span class="flex items-center gap-2">
+              @if (image.isActive) {
+                <p-tag value="Active" severity="success" />
+              }
+              <span class="text-xs text-surface-500">{{ image.createdAt }}</span>
+            </span>
+            <span class="flex gap-1">
+              @if (!image.isActive) {
+                <p-button
+                  size="small"
+                  label="Set active"
+                  (onClick)="setActive(image.id)"
+                />
+              }
+              <p-button
+                size="small"
+                severity="danger"
+                label="Delete"
+                (onClick)="remove(image.id)"
+              />
+            </span>
+          </div>
+        </li>
+      }
+    </ul>
+  }
+</section>

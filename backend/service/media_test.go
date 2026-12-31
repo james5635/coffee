@@ -124,6 +124,35 @@ func TestMediaUploadDerivesTypeFromContentAndGeneratesKey(t *testing.T) {
 	}
 }
 
+// Covers BR-MEDIA-05: login-screen uploads require login_screen.manage,
+// validate content like product images, and get server-generated keys under
+// the login-screen/ prefix.
+func TestMediaUploadLoginScreenImage(t *testing.T) {
+	store := newFakeObjectStore()
+	svc := NewMediaService(store)
+	admin := mediaUploadContext("admin", "login_screen.manage")
+
+	if _, err := svc.UploadLoginScreenImage(mediaUploadContext("admin", "product.manage"), int64(len(pngBytes)), bytes.NewReader(pngBytes)); !errors.Is(err, ErrForbidden) {
+		t.Errorf("product.manage only: expected ErrForbidden, got %v", err)
+	}
+	if _, err := svc.UploadLoginScreenImage(admin, int64(len(pngBytes)), bytes.NewReader(pngBytes)); err != nil {
+		t.Fatalf("UploadLoginScreenImage: %v", err)
+	}
+	path, err := svc.UploadLoginScreenImage(admin, int64(len(pngBytes)), bytes.NewReader(pngBytes))
+	if err != nil {
+		t.Fatalf("second UploadLoginScreenImage: %v", err)
+	}
+	if !strings.HasPrefix(path, "/login-screen/") || !strings.HasSuffix(path, ".png") {
+		t.Errorf("path = %q, want /login-screen/<generated>.png", path)
+	}
+	if err := svc.DeleteObject(admin, path); err != nil {
+		t.Fatalf("DeleteObject(login-screen): %v", err)
+	}
+	if len(store.deleted) != 1 {
+		t.Errorf("deleted = %v, want the login-screen object removed", store.deleted)
+	}
+}
+
 func TestMediaDeleteRemovesOnlyProductObjects(t *testing.T) {
 	store := newFakeObjectStore()
 	svc := NewMediaService(store)

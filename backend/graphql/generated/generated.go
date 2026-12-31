@@ -246,6 +246,14 @@ type ComplexityRoot struct {
 		Stock       func(childComplexity int) int
 	}
 
+	LoginScreenImage struct {
+		AltText   func(childComplexity int) int
+		CreatedAt func(childComplexity int) int
+		ID        func(childComplexity int) int
+		ImageURL  func(childComplexity int) int
+		IsActive  func(childComplexity int) int
+	}
+
 	Modifier struct {
 		ID         func(childComplexity int) int
 		Name       func(childComplexity int) int
@@ -264,72 +272,75 @@ type ComplexityRoot struct {
 	}
 
 	Mutation struct {
-		AdjustStock             func(childComplexity int, input model.AdjustStockInput) int
-		AdvanceOrderStatus      func(childComplexity int, orderID string, status model.OrderStatus) int
-		AnonymizeCustomer       func(childComplexity int, id string) int
-		AppendChatMessages      func(childComplexity int, chatID string, messages []*model.ChatMessageInput) int
-		ApplyManualDiscount     func(childComplexity int, orderID string, amount string, reason string) int
-		ApplyOrderPromotion     func(childComplexity int, orderID string, code string) int
-		ArchiveCategory         func(childComplexity int, input model.ArchiveCategoryInput) int
-		ArchiveProduct          func(childComplexity int, input model.ArchiveProductInput) int
-		AttachModifierGroup     func(childComplexity int, input model.AttachModifierGroupInput) int
-		CancelPurchaseOrder     func(childComplexity int, id string) int
-		CompleteOrder           func(childComplexity int, orderID string, forceReason *string) int
-		CreateCategory          func(childComplexity int, input model.CreateCategoryInput) int
-		CreateChat              func(childComplexity int, title *string) int
-		CreateEmployee          func(childComplexity int, input model.CreateEmployeeInput) int
-		CreateExpense           func(childComplexity int, input model.CreateExpenseInput) int
-		CreateInventoryItem     func(childComplexity int, input model.CreateInventoryItemInput) int
-		CreateModifier          func(childComplexity int, input model.CreateModifierInput) int
-		CreateModifierGroup     func(childComplexity int, input model.CreateModifierGroupInput) int
-		CreateProduct           func(childComplexity int, input model.CreateProductInput) int
-		CreatePromotion         func(childComplexity int, input model.CreatePromotionInput) int
-		CreatePurchaseOrder     func(childComplexity int, input model.CreatePurchaseOrderInput) int
-		CreatePurchaseOrderLine func(childComplexity int, input model.CreatePurchaseOrderLineInput) int
-		CreateRecipe            func(childComplexity int, input model.CreateRecipeInput) int
-		CreateStaffUser         func(childComplexity int, input model.CreateStaffUserInput) int
-		CreateSupplier          func(childComplexity int, input model.CreateSupplierInput) int
-		DeactivateEmployee      func(childComplexity int, id string) int
-		DeactivatePromotion     func(childComplexity int, id string) int
-		DeleteChat              func(childComplexity int, id string) int
-		DeleteExpense           func(childComplexity int, id string) int
-		DeletePurchaseOrderLine func(childComplexity int, input model.DeletePurchaseOrderLineInput) int
-		DeleteRecipe            func(childComplexity int, input model.DeleteRecipeInput) int
-		DetachModifierGroup     func(childComplexity int, input model.DetachModifierGroupInput) int
-		IssueRefund             func(childComplexity int, input model.IssueRefundInput) int
-		Login                   func(childComplexity int, email string, password string) int
-		Logout                  func(childComplexity int) int
-		OrderPurchaseOrder      func(childComplexity int, id string) int
-		PlaceOrder              func(childComplexity int, input model.PlaceOrderInput) int
-		ReceivePurchaseOrder    func(childComplexity int, input model.ReceivePurchaseOrderInput) int
-		RecordPayment           func(childComplexity int, input model.RecordPaymentInput) int
-		RefreshToken            func(childComplexity int) int
-		RegisterCustomer        func(childComplexity int, input model.RegisterCustomerInput) int
-		RenameChat              func(childComplexity int, id string, title string) int
-		RestoreCategory         func(childComplexity int, input model.RestoreCategoryInput) int
-		RestoreProduct          func(childComplexity int, input model.RestoreProductInput) int
-		SetProductImage         func(childComplexity int, input model.SetProductImageInput) int
-		SetUserActive           func(childComplexity int, userID string, isActive bool) int
-		SetUserRole             func(childComplexity int, userID string, role string) int
-		UpdateCategory          func(childComplexity int, input model.UpdateCategoryInput) int
-		UpdateCustomer          func(childComplexity int, id string, displayName *string, phone *string) int
-		UpdateEmployee          func(childComplexity int, id string, input model.UpdateEmployeeInput) int
-		UpdateEmployeeRole      func(childComplexity int, id string, role string) int
-		UpdateExpense           func(childComplexity int, id string, input model.UpdateExpenseInput) int
-		UpdateInventoryItem     func(childComplexity int, input model.UpdateInventoryItemInput) int
-		UpdateModifier          func(childComplexity int, input model.UpdateModifierInput) int
-		UpdateModifierGroup     func(childComplexity int, input model.UpdateModifierGroupInput) int
-		UpdatePassword          func(childComplexity int, currentPassword string, newPassword string) int
-		UpdateProduct           func(childComplexity int, input model.UpdateProductInput) int
-		UpdateProfile           func(childComplexity int, input model.UpdateProfileInput) int
-		UpdatePromotion         func(childComplexity int, id string, input model.UpdatePromotionInput) int
-		UpdatePurchaseOrder     func(childComplexity int, input model.UpdatePurchaseOrderInput) int
-		UpdatePurchaseOrderLine func(childComplexity int, input model.UpdatePurchaseOrderLineInput) int
-		UpdateRecipe            func(childComplexity int, input model.UpdateRecipeInput) int
-		UpdateShopSettings      func(childComplexity int, input model.UpdateShopSettingsInput) int
-		UpdateSupplier          func(childComplexity int, input model.UpdateSupplierInput) int
-		UpdateUser              func(childComplexity int, userID string, input model.UpdateUserInput) int
-		UploadProductImage      func(childComplexity int, productID string, file graphql.Upload) int
+		AdjustStock               func(childComplexity int, input model.AdjustStockInput) int
+		AdvanceOrderStatus        func(childComplexity int, orderID string, status model.OrderStatus) int
+		AnonymizeCustomer         func(childComplexity int, id string) int
+		AppendChatMessages        func(childComplexity int, chatID string, messages []*model.ChatMessageInput) int
+		ApplyManualDiscount       func(childComplexity int, orderID string, amount string, reason string) int
+		ApplyOrderPromotion       func(childComplexity int, orderID string, code string) int
+		ArchiveCategory           func(childComplexity int, input model.ArchiveCategoryInput) int
+		ArchiveProduct            func(childComplexity int, input model.ArchiveProductInput) int
+		AttachModifierGroup       func(childComplexity int, input model.AttachModifierGroupInput) int
+		CancelPurchaseOrder       func(childComplexity int, id string) int
+		CompleteOrder             func(childComplexity int, orderID string, forceReason *string) int
+		CreateCategory            func(childComplexity int, input model.CreateCategoryInput) int
+		CreateChat                func(childComplexity int, title *string) int
+		CreateEmployee            func(childComplexity int, input model.CreateEmployeeInput) int
+		CreateExpense             func(childComplexity int, input model.CreateExpenseInput) int
+		CreateInventoryItem       func(childComplexity int, input model.CreateInventoryItemInput) int
+		CreateModifier            func(childComplexity int, input model.CreateModifierInput) int
+		CreateModifierGroup       func(childComplexity int, input model.CreateModifierGroupInput) int
+		CreateProduct             func(childComplexity int, input model.CreateProductInput) int
+		CreatePromotion           func(childComplexity int, input model.CreatePromotionInput) int
+		CreatePurchaseOrder       func(childComplexity int, input model.CreatePurchaseOrderInput) int
+		CreatePurchaseOrderLine   func(childComplexity int, input model.CreatePurchaseOrderLineInput) int
+		CreateRecipe              func(childComplexity int, input model.CreateRecipeInput) int
+		CreateStaffUser           func(childComplexity int, input model.CreateStaffUserInput) int
+		CreateSupplier            func(childComplexity int, input model.CreateSupplierInput) int
+		DeactivateEmployee        func(childComplexity int, id string) int
+		DeactivatePromotion       func(childComplexity int, id string) int
+		DeleteChat                func(childComplexity int, id string) int
+		DeleteExpense             func(childComplexity int, id string) int
+		DeleteLoginScreenImage    func(childComplexity int, id string) int
+		DeletePurchaseOrderLine   func(childComplexity int, input model.DeletePurchaseOrderLineInput) int
+		DeleteRecipe              func(childComplexity int, input model.DeleteRecipeInput) int
+		DetachModifierGroup       func(childComplexity int, input model.DetachModifierGroupInput) int
+		IssueRefund               func(childComplexity int, input model.IssueRefundInput) int
+		Login                     func(childComplexity int, email string, password string) int
+		Logout                    func(childComplexity int) int
+		OrderPurchaseOrder        func(childComplexity int, id string) int
+		PlaceOrder                func(childComplexity int, input model.PlaceOrderInput) int
+		ReceivePurchaseOrder      func(childComplexity int, input model.ReceivePurchaseOrderInput) int
+		RecordPayment             func(childComplexity int, input model.RecordPaymentInput) int
+		RefreshToken              func(childComplexity int) int
+		RegisterCustomer          func(childComplexity int, input model.RegisterCustomerInput) int
+		RenameChat                func(childComplexity int, id string, title string) int
+		RestoreCategory           func(childComplexity int, input model.RestoreCategoryInput) int
+		RestoreProduct            func(childComplexity int, input model.RestoreProductInput) int
+		SetActiveLoginScreenImage func(childComplexity int, id string) int
+		SetProductImage           func(childComplexity int, input model.SetProductImageInput) int
+		SetUserActive             func(childComplexity int, userID string, isActive bool) int
+		SetUserRole               func(childComplexity int, userID string, role string) int
+		UpdateCategory            func(childComplexity int, input model.UpdateCategoryInput) int
+		UpdateCustomer            func(childComplexity int, id string, displayName *string, phone *string) int
+		UpdateEmployee            func(childComplexity int, id string, input model.UpdateEmployeeInput) int
+		UpdateEmployeeRole        func(childComplexity int, id string, role string) int
+		UpdateExpense             func(childComplexity int, id string, input model.UpdateExpenseInput) int
+		UpdateInventoryItem       func(childComplexity int, input model.UpdateInventoryItemInput) int
+		UpdateModifier            func(childComplexity int, input model.UpdateModifierInput) int
+		UpdateModifierGroup       func(childComplexity int, input model.UpdateModifierGroupInput) int
+		UpdatePassword            func(childComplexity int, currentPassword string, newPassword string) int
+		UpdateProduct             func(childComplexity int, input model.UpdateProductInput) int
+		UpdateProfile             func(childComplexity int, input model.UpdateProfileInput) int
+		UpdatePromotion           func(childComplexity int, id string, input model.UpdatePromotionInput) int
+		UpdatePurchaseOrder       func(childComplexity int, input model.UpdatePurchaseOrderInput) int
+		UpdatePurchaseOrderLine   func(childComplexity int, input model.UpdatePurchaseOrderLineInput) int
+		UpdateRecipe              func(childComplexity int, input model.UpdateRecipeInput) int
+		UpdateShopSettings        func(childComplexity int, input model.UpdateShopSettingsInput) int
+		UpdateSupplier            func(childComplexity int, input model.UpdateSupplierInput) int
+		UpdateUser                func(childComplexity int, userID string, input model.UpdateUserInput) int
+		UploadLoginScreenImage    func(childComplexity int, file graphql.Upload) int
+		UploadProductImage        func(childComplexity int, productID string, file graphql.Upload) int
 	}
 
 	Order struct {
@@ -457,47 +468,49 @@ type ComplexityRoot struct {
 	}
 
 	Query struct {
-		ActivePromotions      func(childComplexity int) int
-		AuditLogs             func(childComplexity int, entity *string, actorID *string, from *time.Time, to *time.Time, pageSize *int32, pageOffset *int32) int
-		Categories            func(childComplexity int, includeInactive *bool, pageSize *int32, pageOffset *int32) int
-		Chat                  func(childComplexity int, id string) int
-		Chats                 func(childComplexity int, pageSize *int32, pageOffset *int32) int
-		Customer              func(childComplexity int, id string) int
-		CustomerOrders        func(childComplexity int, customerID string, pageSize *int32, pageOffset *int32) int
-		Customers             func(childComplexity int, q *string, pageSize *int32, pageOffset *int32) int
-		Dashboard             func(childComplexity int) int
-		Employee              func(childComplexity int, id string) int
-		Employees             func(childComplexity int) int
-		Expense               func(childComplexity int, id string) int
-		Expenses              func(childComplexity int, category *string, startDate *string, endDate *string, pageSize *int32, pageOffset *int32) int
-		ExportFinancialReport func(childComplexity int, start time.Time, end time.Time) int
-		ExportInventoryReport func(childComplexity int, start time.Time, end time.Time) int
-		ExportSalesReport     func(childComplexity int, start time.Time, end time.Time) int
-		FinancialReport       func(childComplexity int, start time.Time, end time.Time) int
-		InventoryItem         func(childComplexity int, id string) int
-		InventoryItems        func(childComplexity int) int
-		InventoryReport       func(childComplexity int, start time.Time, end time.Time) int
-		LowStockInventory     func(childComplexity int) int
-		Me                    func(childComplexity int) int
-		MyOrders              func(childComplexity int, pageSize *int32, pageOffset *int32) int
-		Order                 func(childComplexity int, id string) int
-		Orders                func(childComplexity int, status *model.OrderStatus, pageSize *int32, pageOffset *int32) int
-		PreparationQueue      func(childComplexity int, includeReady *bool) int
-		Products              func(childComplexity int, categoryID *string, includeUnavailable *bool, pageSize *int32, pageOffset *int32) int
-		Promotion             func(childComplexity int, id string) int
-		Promotions            func(childComplexity int, isActive *bool, pageSize *int32, pageOffset *int32) int
-		PurchaseOrder         func(childComplexity int, id string) int
-		PurchaseOrders        func(childComplexity int, pageSize *int32, pageOffset *int32) int
-		Receipt               func(childComplexity int, orderID string) int
-		Recipes               func(childComplexity int, productID string) int
-		Roles                 func(childComplexity int) int
-		SalesReport           func(childComplexity int, start time.Time, end time.Time) int
-		SalesSummary          func(childComplexity int) int
-		ShopSettings          func(childComplexity int) int
-		StockMovements        func(childComplexity int, inventoryItemID string, limit *int32) int
-		Supplier              func(childComplexity int, id string) int
-		Suppliers             func(childComplexity int) int
-		Users                 func(childComplexity int, q *string, pageSize *int32, pageOffset *int32) int
+		ActiveLoginScreenImage func(childComplexity int) int
+		ActivePromotions       func(childComplexity int) int
+		AuditLogs              func(childComplexity int, entity *string, actorID *string, from *time.Time, to *time.Time, pageSize *int32, pageOffset *int32) int
+		Categories             func(childComplexity int, includeInactive *bool, pageSize *int32, pageOffset *int32) int
+		Chat                   func(childComplexity int, id string) int
+		Chats                  func(childComplexity int, pageSize *int32, pageOffset *int32) int
+		Customer               func(childComplexity int, id string) int
+		CustomerOrders         func(childComplexity int, customerID string, pageSize *int32, pageOffset *int32) int
+		Customers              func(childComplexity int, q *string, pageSize *int32, pageOffset *int32) int
+		Dashboard              func(childComplexity int) int
+		Employee               func(childComplexity int, id string) int
+		Employees              func(childComplexity int) int
+		Expense                func(childComplexity int, id string) int
+		Expenses               func(childComplexity int, category *string, startDate *string, endDate *string, pageSize *int32, pageOffset *int32) int
+		ExportFinancialReport  func(childComplexity int, start time.Time, end time.Time) int
+		ExportInventoryReport  func(childComplexity int, start time.Time, end time.Time) int
+		ExportSalesReport      func(childComplexity int, start time.Time, end time.Time) int
+		FinancialReport        func(childComplexity int, start time.Time, end time.Time) int
+		InventoryItem          func(childComplexity int, id string) int
+		InventoryItems         func(childComplexity int) int
+		InventoryReport        func(childComplexity int, start time.Time, end time.Time) int
+		LoginScreenImages      func(childComplexity int) int
+		LowStockInventory      func(childComplexity int) int
+		Me                     func(childComplexity int) int
+		MyOrders               func(childComplexity int, pageSize *int32, pageOffset *int32) int
+		Order                  func(childComplexity int, id string) int
+		Orders                 func(childComplexity int, status *model.OrderStatus, pageSize *int32, pageOffset *int32) int
+		PreparationQueue       func(childComplexity int, includeReady *bool) int
+		Products               func(childComplexity int, categoryID *string, includeUnavailable *bool, pageSize *int32, pageOffset *int32) int
+		Promotion              func(childComplexity int, id string) int
+		Promotions             func(childComplexity int, isActive *bool, pageSize *int32, pageOffset *int32) int
+		PurchaseOrder          func(childComplexity int, id string) int
+		PurchaseOrders         func(childComplexity int, pageSize *int32, pageOffset *int32) int
+		Receipt                func(childComplexity int, orderID string) int
+		Recipes                func(childComplexity int, productID string) int
+		Roles                  func(childComplexity int) int
+		SalesReport            func(childComplexity int, start time.Time, end time.Time) int
+		SalesSummary           func(childComplexity int) int
+		ShopSettings           func(childComplexity int) int
+		StockMovements         func(childComplexity int, inventoryItemID string, limit *int32) int
+		Supplier               func(childComplexity int, id string) int
+		Suppliers              func(childComplexity int) int
+		Users                  func(childComplexity int, q *string, pageSize *int32, pageOffset *int32) int
 	}
 
 	Receipt struct {
@@ -755,6 +768,9 @@ type MutationResolver interface {
 	DeleteRecipe(ctx context.Context, input model.DeleteRecipeInput) (*model.DeleteRecipePayload, error)
 	CreateSupplier(ctx context.Context, input model.CreateSupplierInput) (*model.CreateSupplierPayload, error)
 	UpdateSupplier(ctx context.Context, input model.UpdateSupplierInput) (*model.UpdateSupplierPayload, error)
+	UploadLoginScreenImage(ctx context.Context, file graphql.Upload) (*model.LoginScreenImage, error)
+	SetActiveLoginScreenImage(ctx context.Context, id string) (*model.LoginScreenImage, error)
+	DeleteLoginScreenImage(ctx context.Context, id string) (bool, error)
 	PlaceOrder(ctx context.Context, input model.PlaceOrderInput) (*model.Order, error)
 	AdvanceOrderStatus(ctx context.Context, orderID string, status model.OrderStatus) (*model.Order, error)
 	ApplyOrderPromotion(ctx context.Context, orderID string, code string) (*model.Order, error)
@@ -798,6 +814,8 @@ type QueryResolver interface {
 	Suppliers(ctx context.Context) ([]*model.Supplier, error)
 	Supplier(ctx context.Context, id string) (*model.Supplier, error)
 	Recipes(ctx context.Context, productID string) ([]*model.RecipeLine, error)
+	ActiveLoginScreenImage(ctx context.Context) (*model.LoginScreenImage, error)
+	LoginScreenImages(ctx context.Context) ([]*model.LoginScreenImage, error)
 	Order(ctx context.Context, id string) (*model.Order, error)
 	Orders(ctx context.Context, status *model.OrderStatus, pageSize *int32, pageOffset *int32) ([]*model.Order, error)
 	MyOrders(ctx context.Context, pageSize *int32, pageOffset *int32) ([]*model.Order, error)
@@ -1547,6 +1565,37 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.InventoryReport.Stock(childComplexity), true
 
+	case "LoginScreenImage.altText":
+		if e.ComplexityRoot.LoginScreenImage.AltText == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LoginScreenImage.AltText(childComplexity), true
+	case "LoginScreenImage.createdAt":
+		if e.ComplexityRoot.LoginScreenImage.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LoginScreenImage.CreatedAt(childComplexity), true
+	case "LoginScreenImage.id":
+		if e.ComplexityRoot.LoginScreenImage.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LoginScreenImage.ID(childComplexity), true
+	case "LoginScreenImage.imageUrl":
+		if e.ComplexityRoot.LoginScreenImage.ImageURL == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LoginScreenImage.ImageURL(childComplexity), true
+	case "LoginScreenImage.isActive":
+		if e.ComplexityRoot.LoginScreenImage.IsActive == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LoginScreenImage.IsActive(childComplexity), true
+
 	case "Modifier.id":
 		if e.ComplexityRoot.Modifier.ID == nil {
 			break
@@ -1934,6 +1983,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.DeleteExpense(childComplexity, args["id"].(string)), true
+	case "Mutation.deleteLoginScreenImage":
+		if e.ComplexityRoot.Mutation.DeleteLoginScreenImage == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_deleteLoginScreenImage_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DeleteLoginScreenImage(childComplexity, args["id"].(string)), true
 	case "Mutation.deletePurchaseOrderLine":
 		if e.ComplexityRoot.Mutation.DeletePurchaseOrderLine == nil {
 			break
@@ -2089,6 +2149,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.RestoreProduct(childComplexity, args["input"].(model.RestoreProductInput)), true
+	case "Mutation.setActiveLoginScreenImage":
+		if e.ComplexityRoot.Mutation.SetActiveLoginScreenImage == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setActiveLoginScreenImage_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetActiveLoginScreenImage(childComplexity, args["id"].(string)), true
 	case "Mutation.setProductImage":
 		if e.ComplexityRoot.Mutation.SetProductImage == nil {
 			break
@@ -2320,6 +2391,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateUser(childComplexity, args["userId"].(string), args["input"].(model.UpdateUserInput)), true
+	case "Mutation.uploadLoginScreenImage":
+		if e.ComplexityRoot.Mutation.UploadLoginScreenImage == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_uploadLoginScreenImage_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UploadLoginScreenImage(childComplexity, args["file"].(graphql.Upload)), true
 	case "Mutation.uploadProductImage":
 		if e.ComplexityRoot.Mutation.UploadProductImage == nil {
 			break
@@ -2906,6 +2988,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.PurchaseOrderLine.UnitCost(childComplexity), true
 
+	case "Query.activeLoginScreenImage":
+		if e.ComplexityRoot.Query.ActiveLoginScreenImage == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.ActiveLoginScreenImage(childComplexity), true
 	case "Query.activePromotions":
 		if e.ComplexityRoot.Query.ActivePromotions == nil {
 			break
@@ -3107,6 +3195,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.InventoryReport(childComplexity, args["start"].(time.Time), args["end"].(time.Time)), true
+	case "Query.loginScreenImages":
+		if e.ComplexityRoot.Query.LoginScreenImages == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.LoginScreenImages(childComplexity), true
 	case "Query.lowStockInventory":
 		if e.ComplexityRoot.Query.LowStockInventory == nil {
 			break
@@ -4806,6 +4900,32 @@ extend type Mutation {
   updateSupplier(input: UpdateSupplierInput!): UpdateSupplierPayload!
 }
 `, BuiltIn: false},
+	{Name: "../schema/login_screen.graphqls", Input: `# --- Login-screen backdrop images (BR-MEDIA-05) ---
+
+type LoginScreenImage {
+  id: ID!
+  imageUrl: String!
+  altText: String!
+  isActive: Boolean!
+  createdAt: Time!
+}
+
+extend type Query {
+  # Public: the single active login-screen image, or null when none is set.
+  activeLoginScreenImage: LoginScreenImage
+  # Admin only: every uploaded login-screen image.
+  loginScreenImages: [LoginScreenImage!]!
+}
+
+extend type Mutation {
+  # Admin only: upload a backdrop image; the first upload becomes active.
+  uploadLoginScreenImage(file: Upload!): LoginScreenImage!
+  # Admin only: make one image the active backdrop.
+  setActiveLoginScreenImage(id: ID!): LoginScreenImage!
+  # Admin only: delete an image record and its stored object.
+  deleteLoginScreenImage(id: ID!): Boolean!
+}
+`, BuiltIn: false},
 	{Name: "../schema/orders.graphqls", Input: `enum OrderStatus {
   PENDING
   ACCEPTED
@@ -5744,6 +5864,22 @@ func (ec *executionContext) childFields_InventoryReport(ctx context.Context, fie
 		return ec.fieldContext_InventoryReport_consumption(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type InventoryReport", field.Name)
+}
+
+func (ec *executionContext) childFields_LoginScreenImage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_LoginScreenImage_id(ctx, field)
+	case "imageUrl":
+		return ec.fieldContext_LoginScreenImage_imageUrl(ctx, field)
+	case "altText":
+		return ec.fieldContext_LoginScreenImage_altText(ctx, field)
+	case "isActive":
+		return ec.fieldContext_LoginScreenImage_isActive(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_LoginScreenImage_createdAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type LoginScreenImage", field.Name)
 }
 
 func (ec *executionContext) childFields_Modifier(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -7002,6 +7138,20 @@ func (ec *executionContext) field_Mutation_deleteExpense_args(ctx context.Contex
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_deleteLoginScreenImage_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_deletePurchaseOrderLine_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -7197,6 +7347,20 @@ func (ec *executionContext) field_Mutation_restoreProduct_args(ctx context.Conte
 		return nil, err
 	}
 	args["input"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_setActiveLoginScreenImage_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
 	return args, nil
 }
 
@@ -7571,6 +7735,20 @@ func (ec *executionContext) field_Mutation_updateUser_args(ctx context.Context, 
 		return nil, err
 	}
 	args["input"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_uploadLoginScreenImage_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "file",
+		func(ctx context.Context, v any) (graphql.Upload, error) {
+			return ec.unmarshalNUpload2githubᚗcomᚋ99designsᚋgqlgenᚋgraphqlᚐUpload(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["file"] = arg0
 	return args, nil
 }
 
@@ -11241,6 +11419,121 @@ func (ec *executionContext) fieldContext_InventoryReport_consumption(_ context.C
 	return fc, nil
 }
 
+func (ec *executionContext) _LoginScreenImage_id(ctx context.Context, field graphql.CollectedField, obj *model.LoginScreenImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LoginScreenImage_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LoginScreenImage_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LoginScreenImage", field, false, false, "ID")
+}
+
+func (ec *executionContext) _LoginScreenImage_imageUrl(ctx context.Context, field graphql.CollectedField, obj *model.LoginScreenImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LoginScreenImage_imageUrl(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ImageURL, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LoginScreenImage_imageUrl(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LoginScreenImage", field, false, false, "String")
+}
+
+func (ec *executionContext) _LoginScreenImage_altText(ctx context.Context, field graphql.CollectedField, obj *model.LoginScreenImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LoginScreenImage_altText(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AltText, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LoginScreenImage_altText(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LoginScreenImage", field, false, false, "String")
+}
+
+func (ec *executionContext) _LoginScreenImage_isActive(ctx context.Context, field graphql.CollectedField, obj *model.LoginScreenImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LoginScreenImage_isActive(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IsActive, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LoginScreenImage_isActive(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LoginScreenImage", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _LoginScreenImage_createdAt(ctx context.Context, field graphql.CollectedField, obj *model.LoginScreenImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LoginScreenImage_createdAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LoginScreenImage_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LoginScreenImage", field, false, false, "Time")
+}
+
 func (ec *executionContext) _Modifier_id(ctx context.Context, field graphql.CollectedField, obj *model.Modifier) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -13532,6 +13825,138 @@ func (ec *executionContext) fieldContext_Mutation_updateSupplier(ctx context.Con
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_updateSupplier_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_uploadLoginScreenImage(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_uploadLoginScreenImage(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UploadLoginScreenImage(ctx, fc.Args["file"].(graphql.Upload))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.LoginScreenImage) graphql.Marshaler {
+			return ec.marshalNLoginScreenImage2ᚖgithubᚗcomᚋjames5635ᚋcoffeeᚋbackendᚋgraphqlᚋmodelᚐLoginScreenImage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_uploadLoginScreenImage(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_LoginScreenImage(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_uploadLoginScreenImage_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_setActiveLoginScreenImage(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_setActiveLoginScreenImage(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetActiveLoginScreenImage(ctx, fc.Args["id"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.LoginScreenImage) graphql.Marshaler {
+			return ec.marshalNLoginScreenImage2ᚖgithubᚗcomᚋjames5635ᚋcoffeeᚋbackendᚋgraphqlᚋmodelᚐLoginScreenImage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_setActiveLoginScreenImage(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_LoginScreenImage(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setActiveLoginScreenImage_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_deleteLoginScreenImage(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_deleteLoginScreenImage(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().DeleteLoginScreenImage(ctx, fc.Args["id"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_deleteLoginScreenImage(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_deleteLoginScreenImage_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -17482,6 +17907,70 @@ func (ec *executionContext) fieldContext_Query_recipes(ctx context.Context, fiel
 	if fc.Args, err = ec.field_Query_recipes_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_activeLoginScreenImage(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_activeLoginScreenImage(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().ActiveLoginScreenImage(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.LoginScreenImage) graphql.Marshaler {
+			return ec.marshalOLoginScreenImage2ᚖgithubᚗcomᚋjames5635ᚋcoffeeᚋbackendᚋgraphqlᚋmodelᚐLoginScreenImage(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Query_activeLoginScreenImage(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_LoginScreenImage(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_loginScreenImages(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_loginScreenImages(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().LoginScreenImages(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.LoginScreenImage) graphql.Marshaler {
+			return ec.marshalNLoginScreenImage2ᚕᚖgithubᚗcomᚋjames5635ᚋcoffeeᚋbackendᚋgraphqlᚋmodelᚐLoginScreenImageᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_loginScreenImages(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_LoginScreenImage(ctx, field)
+		},
 	}
 	return fc, nil
 }
@@ -26711,6 +27200,59 @@ func (ec *executionContext) _InventoryReport(ctx context.Context, sel ast.Select
 	return out
 }
 
+var loginScreenImageImplementors = []string{"LoginScreenImage"}
+
+func (ec *executionContext) _LoginScreenImage(ctx context.Context, sel ast.SelectionSet, obj *model.LoginScreenImage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, loginScreenImageImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("LoginScreenImage")
+		case "id":
+			out.Values[i] = ec._LoginScreenImage_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "imageUrl":
+			out.Values[i] = ec._LoginScreenImage_imageUrl(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "altText":
+			out.Values[i] = ec._LoginScreenImage_altText(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "isActive":
+			out.Values[i] = ec._LoginScreenImage_isActive(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createdAt":
+			out.Values[i] = ec._LoginScreenImage_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var modifierImplementors = []string{"Modifier"}
 
 func (ec *executionContext) _Modifier(ctx context.Context, sel ast.SelectionSet, obj *model.Modifier) graphql.Marshaler {
@@ -27166,6 +27708,27 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "updateSupplier":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_updateSupplier(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "uploadLoginScreenImage":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_uploadLoginScreenImage(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "setActiveLoginScreenImage":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setActiveLoginScreenImage(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "deleteLoginScreenImage":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_deleteLoginScreenImage(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -28220,6 +28783,18 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_recipes(ctx, field)
+				})
+		case "activeLoginScreenImage":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_activeLoginScreenImage(ctx, field)
+				})
+		case "loginScreenImages":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_loginScreenImages(ctx, field)
 				})
 		case "order":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
@@ -30741,6 +31316,30 @@ func (ec *executionContext) marshalNJSON2githubᚗcomᚋjames5635ᚋcoffeeᚋbac
 	return v
 }
 
+func (ec *executionContext) marshalNLoginScreenImage2ᚕᚖgithubᚗcomᚋjames5635ᚋcoffeeᚋbackendᚋgraphqlᚋmodelᚐLoginScreenImageᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.LoginScreenImage) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNLoginScreenImage2ᚖgithubᚗcomᚋjames5635ᚋcoffeeᚋbackendᚋgraphqlᚋmodelᚐLoginScreenImage(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNLoginScreenImage2ᚖgithubᚗcomᚋjames5635ᚋcoffeeᚋbackendᚋgraphqlᚋmodelᚐLoginScreenImage(ctx context.Context, sel ast.SelectionSet, v *model.LoginScreenImage) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "LoginScreenImage!")
+		return graphql.Null
+	}
+	return ec._LoginScreenImage(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNModifier2ᚕᚖgithubᚗcomᚋjames5635ᚋcoffeeᚋbackendᚋgraphqlᚋmodelᚐModifierᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.Modifier) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -31970,6 +32569,13 @@ func (ec *executionContext) marshalOInt2ᚖint32(ctx context.Context, sel ast.Se
 	_ = ctx
 	res := graphql.MarshalInt32(*v)
 	return res
+}
+
+func (ec *executionContext) marshalOLoginScreenImage2ᚖgithubᚗcomᚋjames5635ᚋcoffeeᚋbackendᚋgraphqlᚋmodelᚐLoginScreenImage(ctx context.Context, sel ast.SelectionSet, v *model.LoginScreenImage) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._LoginScreenImage(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOOrder2ᚖgithubᚗcomᚋjames5635ᚋcoffeeᚋbackendᚋgraphqlᚋmodelᚐOrder(ctx context.Context, sel ast.SelectionSet, v *model.Order) graphql.Marshaler {

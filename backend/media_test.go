@@ -28,7 +28,8 @@ func mediaRequest(t *testing.T, store objectStore, target string) *httptest.Resp
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	router.GET("/products/*path", mediaHandler(store))
+	router.GET("/products/*path", mediaHandler(store, "products/"))
+	router.GET("/login-screen/*path", mediaHandler(store, "login-screen/"))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, target, nil))
 	return recorder
@@ -60,6 +61,17 @@ func TestMediaHandlerNestedKey(t *testing.T) {
 	mediaRequest(t, store, "/products/menu/latte.png")
 	if store.key != "products/menu/latte.png" {
 		t.Errorf("key = %q, want products/menu/latte.png", store.key)
+	}
+}
+
+func TestMediaHandlerServesLoginScreenImage(t *testing.T) {
+	store := &fakeObjectStore{body: io.NopCloser(strings.NewReader("x"))}
+	recorder := mediaRequest(t, store, "/login-screen/hero.png")
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
+	}
+	if store.key != "login-screen/hero.png" {
+		t.Errorf("key = %q, want login-screen/hero.png", store.key)
 	}
 }
 

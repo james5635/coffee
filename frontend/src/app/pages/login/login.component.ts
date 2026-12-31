@@ -1,12 +1,13 @@
-import { Component, inject, signal } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import { Component, inject, OnInit, PLATFORM_ID, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ButtonModule } from '@openng/optimus-ui/button';
-import { CardModule } from '@openng/optimus-ui/card';
 import { InputTextModule } from '@openng/optimus-ui/inputtext';
 import { MessageModule } from '@openng/optimus-ui/message';
 import { PasswordModule } from '@openng/optimus-ui/password';
 import { AuthError, AuthService } from '../../services/auth.service';
+import { LoginScreenImage, LoginScreenService } from '../../services/login-screen.service';
 
 type Mode = 'login' | 'register';
 
@@ -19,17 +20,28 @@ type Mode = 'login' | 'register';
   imports: [
     ReactiveFormsModule,
     ButtonModule,
-    CardModule,
     InputTextModule,
     MessageModule,
     PasswordModule,
   ],
   templateUrl: './login.component.html',
 })
-export class LoginComponent {
+export class LoginComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly loginScreen = inject(LoginScreenService);
+  private readonly platformId = inject(PLATFORM_ID);
+
+  /** The active login-screen backdrop, or `null` for the gradient fallback. */
+  protected readonly backgroundImage = signal<LoginScreenImage | null>(null);
+
+  ngOnInit(): void {
+    if (!isPlatformBrowser(this.platformId)) {
+      return;
+    }
+    void this.loginScreen.activeImage().then((image) => this.backgroundImage.set(image));
+  }
 
   protected readonly mode = signal<Mode>('login');
   protected readonly loading = signal(false);

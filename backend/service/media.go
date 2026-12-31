@@ -28,6 +28,9 @@ type MediaService interface {
 	// UploadProductImage validates an image and stores it under a
 	// server-generated key. It returns the public API path for the image.
 	UploadProductImage(ctx context.Context, size int64, body io.Reader) (string, error)
+	// UploadLoginScreenImage validates an image and stores it under the
+	// login-screen/ prefix. It returns the public API path for the image.
+	UploadLoginScreenImage(ctx context.Context, size int64, body io.Reader) (string, error)
 	// DeleteObject removes a stored object (used when replacing an image,
 	// BR-MEDIA-04).
 	DeleteObject(ctx context.Context, publicPath string) error
@@ -56,11 +59,22 @@ func (s *mediaService) EnsureBucket(ctx context.Context) error {
 // UploadProductImage stores an image under the products/ prefix. Only staff
 // with product.manage may upload.
 func (s *mediaService) UploadProductImage(ctx context.Context, size int64, body io.Reader) (string, error) {
+	return s.storeImage(ctx, "product.manage", "products", size, body)
+}
+
+// UploadLoginScreenImage stores a login-screen backdrop under the
+// login-screen/ prefix. Only callers with login_screen.manage may upload
+// (BR-MEDIA-05).
+func (s *mediaService) UploadLoginScreenImage(ctx context.Context, size int64, body io.Reader) (string, error) {
+	return s.storeImage(ctx, "login_screen.manage", "login-screen", size, body)
+}
+
+func (s *mediaService) storeImage(ctx context.Context, permission, prefix string, size int64, body io.Reader) (string, error) {
 	principal, err := principalFor(ctx)
 	if err != nil {
 		return "", err
 	}
-	if err := requirePermission(principal, "product.manage"); err != nil {
+	if err := requirePermission(principal, permission); err != nil {
 		return "", err
 	}
 	if size <= 0 || size > MaxProductImageSize {
@@ -82,17 +96,17 @@ func (s *mediaService) UploadProductImage(ctx context.Context, size int64, body 
 		return "", fmt.Errorf("generate media key: %w", err)
 	}
 	name := hex.EncodeToString(suffix) + extension
-	key := "products/" + name
+	key := prefix + "/" + name
 	reader := io.MultiReader(bytes.NewReader(head), io.LimitReader(body, MaxProductImageSize))
 	if err := s.store.Put(ctx, key, reader, contentType); err != nil {
 		return "", err
 	}
-	return "/products/" + name, nil
+	return "/" + key, nil
 }
 
 func (s *mediaService) DeleteObject(ctx context.Context, publicPath string) error {
 	key := strings.TrimPrefix(strings.TrimSpace(publicPath), "/")
-	if !strings.HasPrefix(key, "products/") || strings.Contains(key, "..") {
+	if (!strings.HasPrefix(key, "products/") && !strings.HasPrefix(key, "login-screen/")) || strings.Contains(key, "..") {
 		return nil
 	}
 	return s.store.Delete(ctx, key)

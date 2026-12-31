@@ -54,6 +54,13 @@ export const routes: Routes = [
         canActivate: [authGuard],
       },
       {
+        path: 'login-screen',
+        title: 'Coffee Shop — Login Screen',
+        loadComponent: () =>
+          import('./pages/login-screen/login-screen.component').then((m) => m.LoginScreenComponent),
+        canActivate: [authGuard],
+      },
+      {
         path: 'chat',
         title: 'Coffee Shop — Chat',
         loadComponent: () =>

@@ -53,6 +53,16 @@ type MenuRepository interface {
 	SetProductImageWithAudit(ctx context.Context, params db.SetProductImageParams, audit db.CreateAuditLogParams) error
 }
 
+// LoginScreenRepository owns the login-screen backdrop images (BR-MEDIA-05).
+type LoginScreenRepository interface {
+	ListLoginScreenImages(ctx context.Context) ([]db.LoginScreenImage, error)
+	GetActiveLoginScreenImage(ctx context.Context) (db.LoginScreenImage, error)
+	GetLoginScreenImageByID(ctx context.Context, id int64) (db.LoginScreenImage, error)
+	CreateLoginScreenImageWithAudit(ctx context.Context, params db.CreateLoginScreenImageParams, audit db.CreateAuditLogParams) (db.LoginScreenImage, error)
+	SetActiveLoginScreenImageWithAudit(ctx context.Context, id int64, audit db.CreateAuditLogParams) (db.LoginScreenImage, error)
+	DeleteLoginScreenImageWithAudit(ctx context.Context, id int64, audit db.CreateAuditLogParams) (db.LoginScreenImage, error)
+}
+
 // SettingsRepository owns the singleton shop settings row.
 type SettingsRepository interface {
 	GetShopSettings(ctx context.Context) (db.ShopSetting, error)

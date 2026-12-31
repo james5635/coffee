@@ -79,6 +79,16 @@ type InventoryItem struct {
 	UpdatedAt         time.Time
 }
 
+type LoginScreenImage struct {
+	ID        int64
+	ImageUrl  string
+	AltText   string
+	IsActive  bool
+	CreatedBy sql.NullInt64
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
 type Modifier struct {
 	ID          int64
 	GroupID     int64
