@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/james5635/coffee/backend/db"
+	"github.com/james5635/coffee/backend/repository"
 )
 
 // fakeLoginScreenRepository is an in-memory LoginScreenRepository.
@@ -32,7 +33,7 @@ func (f *fakeLoginScreenRepository) GetActiveLoginScreenImage(context.Context) (
 			return row, nil
 		}
 	}
-	return db.LoginScreenImage{}, ErrNotFound
+	return db.LoginScreenImage{}, repository.ErrNotFound
 }
 
 func (f *fakeLoginScreenRepository) GetLoginScreenImageByID(_ context.Context, id int64) (db.LoginScreenImage, error) {
@@ -41,7 +42,7 @@ func (f *fakeLoginScreenRepository) GetLoginScreenImageByID(_ context.Context, i
 			return row, nil
 		}
 	}
-	return db.LoginScreenImage{}, ErrNotFound
+	return db.LoginScreenImage{}, repository.ErrNotFound
 }
 
 func (f *fakeLoginScreenRepository) CreateLoginScreenImageWithAudit(_ context.Context, params db.CreateLoginScreenImageParams, _ db.CreateAuditLogParams) (db.LoginScreenImage, error) {
@@ -71,7 +72,7 @@ func (f *fakeLoginScreenRepository) SetActiveLoginScreenImageWithAudit(_ context
 			return f.rows[i], nil
 		}
 	}
-	return db.LoginScreenImage{}, ErrNotFound
+	return db.LoginScreenImage{}, repository.ErrNotFound
 }
 
 func (f *fakeLoginScreenRepository) DeleteLoginScreenImageWithAudit(_ context.Context, id int64, _ db.CreateAuditLogParams) (db.LoginScreenImage, error) {
@@ -82,7 +83,7 @@ func (f *fakeLoginScreenRepository) DeleteLoginScreenImageWithAudit(_ context.Co
 			return row, nil
 		}
 	}
-	return db.LoginScreenImage{}, ErrNotFound
+	return db.LoginScreenImage{}, repository.ErrNotFound
 }
 
 // fakeLoginScreenMedia records uploads and deletions.

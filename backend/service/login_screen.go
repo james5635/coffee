@@ -48,7 +48,20 @@ func NewLoginScreenService(repo repository.LoginScreenRepository, media LoginScr
 }
 
 func (s *loginScreenService) ActiveImage(ctx context.Context) (db.LoginScreenImage, error) {
-	return s.repository.GetActiveLoginScreenImage(ctx)
+	image, err := s.repository.GetActiveLoginScreenImage(ctx)
+	if err != nil {
+		return db.LoginScreenImage{}, translateNotFound(err)
+	}
+	return image, nil
+}
+
+// translateNotFound converts the repository's not-found sentinel into the
+// service-level one callers (and the resolver) recognize.
+func translateNotFound(err error) error {
+	if errors.Is(err, repository.ErrNotFound) {
+		return ErrNotFound
+	}
+	return err
 }
 
 func (s *loginScreenService) List(ctx context.Context) ([]db.LoginScreenImage, error) {
@@ -76,7 +89,7 @@ func (s *loginScreenService) Upload(ctx context.Context, size int64, body io.Rea
 	// The first image becomes active; later uploads wait for an explicit
 	// set-active so the current backdrop never changes unexpectedly.
 	_, activeErr := s.repository.GetActiveLoginScreenImage(ctx)
-	if activeErr != nil && !errors.Is(activeErr, ErrNotFound) {
+	if activeErr != nil && !errors.Is(activeErr, repository.ErrNotFound) {
 		return db.LoginScreenImage{}, fmt.Errorf("check active login-screen image: %w", activeErr)
 	}
 	publicPath, err := s.media.UploadLoginScreenImage(ctx, size, body)
@@ -107,14 +120,14 @@ func (s *loginScreenService) SetActive(ctx context.Context, id int64) (db.LoginS
 	}
 	current, err := s.repository.GetLoginScreenImageByID(ctx, id)
 	if err != nil {
-		return db.LoginScreenImage{}, err
+		return db.LoginScreenImage{}, translateNotFound(err)
 	}
 	image, err := s.repository.SetActiveLoginScreenImageWithAudit(ctx, id, db.CreateAuditLogParams{
 		ActorID: auditActorID(principal.UserID), Action: "activate", Entity: "login_screen_image",
 		BeforeSummary: fmt.Sprintf("active=%v", current.IsActive), AfterSummary: "active=true",
 	})
 	if err != nil {
-		return db.LoginScreenImage{}, err
+		return db.LoginScreenImage{}, translateNotFound(err)
 	}
 	return image, nil
 }
@@ -129,14 +142,14 @@ func (s *loginScreenService) Delete(ctx context.Context, id int64) error {
 	}
 	current, err := s.repository.GetLoginScreenImageByID(ctx, id)
 	if err != nil {
-		return err
+		return translateNotFound(err)
 	}
 	deleted, err := s.repository.DeleteLoginScreenImageWithAudit(ctx, id, db.CreateAuditLogParams{
 		ActorID: auditActorID(principal.UserID), Action: "delete", Entity: "login_screen_image",
 		BeforeSummary: current.ImageUrl, AfterSummary: "",
 	})
 	if err != nil {
-		return err
+		return translateNotFound(err)
 	}
 	// The row committed: remove the stored object (BR-MEDIA-04 pattern).
 	_ = s.media.DeleteObject(ctx, deleted.ImageUrl)
