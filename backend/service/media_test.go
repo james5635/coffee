@@ -175,3 +175,34 @@ func TestMediaDeleteRemovesOnlyProductObjects(t *testing.T) {
 		t.Errorf("deleted = %v, want no additional deletion", store.deleted)
 	}
 }
+
+// seekableStore mimics the S3 SDK: Put seeks the body to the start before
+// reading (to compute the payload hash) and rejects non-seekable streams.
+type seekableStore struct{ *fakeObjectStore }
+
+func (s seekableStore) Put(ctx context.Context, key string, body io.Reader, contentType string) error {
+	seeker, ok := body.(io.Seeker)
+	if !ok {
+		return errors.New("request stream is not seekable")
+	}
+	if _, err := seeker.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	return s.fakeObjectStore.Put(ctx, key, body, contentType)
+}
+
+// Covers BR-MEDIA-05: login-screen uploads must reach storage with a
+// seekable body, or the S3 PutObject fails to hash the payload.
+func TestMediaUploadLoginScreenImageUsesSeekableBody(t *testing.T) {
+	store := seekableStore{newFakeObjectStore()}
+	svc := NewMediaService(store)
+	admin := mediaUploadContext("admin", "login_screen.manage")
+
+	path, err := svc.UploadLoginScreenImage(admin, int64(len(pngBytes)), bytes.NewReader(pngBytes))
+	if err != nil {
+		t.Fatalf("UploadLoginScreenImage: %v", err)
+	}
+	if !strings.HasPrefix(path, "/login-screen/") {
+		t.Errorf("path = %q, want the login-screen/ prefix", path)
+	}
+}

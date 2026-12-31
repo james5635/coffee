@@ -80,12 +80,20 @@ func (s *mediaService) storeImage(ctx context.Context, permission, prefix string
 	if size <= 0 || size > MaxProductImageSize {
 		return "", fmt.Errorf("%w: image exceeds the upload limit", ErrInvalidInput)
 	}
-	head := make([]byte, 512)
-	n, err := io.ReadFull(body, head)
-	if err != nil && err != io.ErrUnexpectedEOF && err != io.EOF {
+	// Buffer the whole upload (bounded by the size limit) so the stored
+	// body is a seekable bytes.Reader: the S3 SDK must seek to the start
+	// to compute the payload hash and rejects non-seekable streams.
+	content, err := io.ReadAll(io.LimitReader(body, MaxProductImageSize+1))
+	if err != nil {
 		return "", fmt.Errorf("%w: cannot read image", ErrInvalidInput)
 	}
-	head = head[:n]
+	if int64(len(content)) > MaxProductImageSize {
+		return "", fmt.Errorf("%w: image exceeds the upload limit", ErrInvalidInput)
+	}
+	head := content
+	if len(head) > 512 {
+		head = head[:512]
+	}
 	contentType := http.DetectContentType(head)
 	extension, allowed := allowedImageTypes[contentType]
 	if !allowed {
@@ -97,8 +105,7 @@ func (s *mediaService) storeImage(ctx context.Context, permission, prefix string
 	}
 	name := hex.EncodeToString(suffix) + extension
 	key := prefix + "/" + name
-	reader := io.MultiReader(bytes.NewReader(head), io.LimitReader(body, MaxProductImageSize))
-	if err := s.store.Put(ctx, key, reader, contentType); err != nil {
+	if err := s.store.Put(ctx, key, bytes.NewReader(content), contentType); err != nil {
 		return "", err
 	}
 	return "/" + key, nil
